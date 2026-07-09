@@ -1,7 +1,7 @@
 # Start Here
 
-Last Updated: 2026-06-29
-Status: Graphify function acceleration plan active — Phase 2 CNS complete, speed/boundary reset documented
+Last Updated: 2026-07-08
+Status: Phase 2 CNS complete — architectural convergence session complete — Verandi build pending
 Owner: Adam Goodwin
 
 ## Fast Startup
@@ -14,12 +14,50 @@ historical build log by default.
 2. Read `AGENTS.md`.
 3. For Graphify CNS/API/store/speed work, read `docs/2026-06-29 - Graphify Quantum Speed Execution Plan.md`.
 4. Read `docs/specs/2026-06-29 - Graphify Function Boundary And Speed Doctrine.md` before changing CNS boundaries, write lanes, context packets, or latency guarantees.
-5. For cockpit Map/UI or original backend work, read `docs/relationship-map-plan.md`.
-6. Use `docs/2026-06-27 - next-phase-builder-wishlist.md` only as historical strategic framing; its pre-implementation write-path and gate statements are superseded by 2026-06-29 docs.
-7. Open `docs/workspace-scope-and-signal-plan.md` only for completed scope/signal evidence.
-8. Open `docs/stabilization-plan.md` only for completed stabilization evidence.
-9. Open `docs/current-build-pathway.md` only when investigating old chunk
+5. For Phase 3 CNS substrate work (Hebbian weighting, invariant monitoring, temporal memory, event push, CQL), read `docs/2026-07-07 - Phase 3 Epistemic Infrastructure Plan.md`.
+6. For architectural convergence, GAIL OS status, or Verandi, read `docs/2026-07-08 - Architectural Convergence Handover.md`.
+7. For cockpit Map/UI or original backend work, read `docs/relationship-map-plan.md`.
+8. Open `docs/workspace-scope-and-signal-plan.md` only for completed scope/signal evidence.
+9. Open `docs/stabilization-plan.md` only for completed stabilization evidence.
+10. Open `docs/current-build-pathway.md` only when investigating old chunk
    history, validation evidence, or regressions from the original 0-to-1 build.
+
+## State at Pause (2026-07-08)
+
+Architectural convergence session complete. No code was modified. Two firm
+decisions were made by Adam; a new system was named. See
+`docs/2026-07-08 - Architectural Convergence Handover.md` for full detail.
+
+**Decision 1 — GAIL OS is eliminated (final):**
+GAIL OS was a function (M365 integration, API gateway) masquerading as a system.
+No governance logic was ever built into it. Its functions redistribute: M365
+connectors and tool routing into Freedom; constitutional validation into CNS
+policy entities applied by Freedom. The 20E spec is superseded — do not
+implement. The 20D contract (CNS write lanes) is unaffected.
+
+**Decision 2 — Verandi is the new tactile OS layer:**
+Verandi is the name for the operating system / tactile portion now being designed
+by a parallel agent in the Freedom workspace. It handles tool access, API
+surface, connectors, and execution bridging. Hold this repo's architectural
+decisions until Verandi's shape is ready.
+
+**Architecture (converged):**
+```
+Graphify / CNS  ⟺  Freedom (near-borderless coupling — being designed)
+                         ↓
+                      Verandi (tactile OS — being built)
+                         ↓
+                    AG Operations (field execution)
+```
+
+**What can build now in parallel:**
+- Phase 3 Cluster 1: Chunk B+C (Invariant Monitoring, no gate) — safest entry
+- Phase 3 Cluster 1: Chunk D (Temporal Entity Memory) — time-sensitive, before M365 ingestion
+- Phase 3 Cluster 1: Chunk A (Hebbian Weighting) — requires ADR-010 first
+
+**Core principle to carry forward:** Functions are not systems. Before creating
+any new named layer, verify it has an independent vantage point, authority, and
+lifecycle. If not, it is a capability that belongs inside an existing system.
 
 ## State at Pause (2026-06-29)
 
@@ -33,7 +71,7 @@ historical build log by default.
 - Active plan: `docs/2026-06-29 - Graphify Quantum Speed Execution Plan.md`.
 - Boundary doctrine: `docs/specs/2026-06-29 - Graphify Function Boundary And Speed Doctrine.md`.
 
-Next priority for this repo:
+Next priority for this repo (as of 2026-06-29; see 2026-07-08 pause state above for current):
 - GQ-0: land the planning reset and stale-doc routing cleanup.
 - GQ-1: align implemented endpoint/write-lane docs with current code.
 - GQ-2: design and implement the bounded hot context packet API for Freedom.
@@ -387,11 +425,12 @@ Open owner-review flags before future implementation:
 
 | What | Where |
 |------|-------|
+| Architectural convergence decisions (2026-07-08) | `docs/2026-07-08 - Architectural Convergence Handover.md` |
 | Active Graphify CNS speed/function plan | `docs/2026-06-29 - Graphify Quantum Speed Execution Plan.md` |
 | Graphify CNS function boundary doctrine | `docs/specs/2026-06-29 - Graphify Function Boundary And Speed Doctrine.md` |
 | Historical Phase 3 briefing | `docs/2026-06-27 - next-phase-builder-wishlist.md` |
 | CNS API contract and approved write lanes | `docs/specs/2026-06-28 - Graphify CNS Connectome Contract.md` (20D) |
-| GAIL OS GraphFact extraction boundary | `docs/specs/2026-06-28 - GAIL Graph Fact Import Boundary.md` (20E) |
+| GAIL OS GraphFact extraction boundary (SUPERSEDED — GAIL OS eliminated) | `docs/specs/2026-06-28 - GAIL Graph Fact Import Boundary.md` (20E) — do not implement |
 | CNS endpoint family map | `docs/specs/2026-06-28 - Graphify Endpoint Family Map.md` |
 | Active relationship map plan (Map/UI) | `docs/relationship-map-plan.md` |
 | Completed workspace scope + signal history | `docs/workspace-scope-and-signal-plan.md` |

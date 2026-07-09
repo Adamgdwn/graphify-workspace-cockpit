@@ -27,7 +27,8 @@ Keep these files compact. They should route to durable docs, not duplicate them.
 |---|---|
 | Graphify CNS speed/function planning, hot-path context packets, or next chunks | `docs/2026-06-29 - Graphify Quantum Speed Execution Plan.md` |
 | CNS API contract, write lanes, or Graphify integration boundaries | `docs/specs/2026-06-29 - Graphify Function Boundary And Speed Doctrine.md`, then `docs/specs/2026-06-28 - Graphify CNS Connectome Contract.md` (20D) |
-| GAIL OS GraphFact extraction pipeline spec or accepted emitters | `docs/specs/2026-06-28 - GAIL Graph Fact Import Boundary.md` (20E) |
+| Architectural convergence, system layer decisions, GAIL OS status, or Verandi | `docs/2026-07-08 - Architectural Convergence Handover.md` |
+| GAIL OS GraphFact extraction pipeline spec (SUPERSEDED — GAIL OS eliminated 2026-07-08) | `docs/specs/2026-06-28 - GAIL Graph Fact Import Boundary.md` (20E) — archive only, do not implement |
 | CNS endpoint list, query patterns, or SLA table | `docs/specs/2026-06-28 - Graphify Endpoint Family Map.md` |
 | Current plan, chunking, validation, or handoff | `docs/2026-06-29 - Graphify Quantum Speed Execution Plan.md` for CNS/API/store/speed work; `docs/relationship-map-plan.md` for Map/UI work; use `docs/workspace-scope-and-signal-plan.md` only for completed scope/signal evidence; use `docs/stabilization-plan.md` only for completed stabilization evidence; use `docs/current-build-pathway.md` only for archived build history |
 | Relationship map, physical connections, overlap, gaps, and decision overlay | `docs/relationship-map-plan.md` |
@@ -41,6 +42,7 @@ Keep these files compact. They should route to durable docs, not duplicate them.
 | Use-case controls, risk tier, governance level, or owner decisions | `docs/standards/engineering-governance-by-use-case.md` |
 | Completion labels, Definition of Shipped, release evidence, or finish reports | `docs/standards/ship-ready-engineering-standard.md` |
 | Historical Phase 3 framing or cross-repo integration background | `docs/2026-06-27 - next-phase-builder-wishlist.md` — historical after the 2026-06-29 boundary/speed reset |
+| Phase 3 CNS substrate chunks (Hebbian weighting, invariant monitoring, temporal memory, event push, CQL, or cluster-gated items) | `docs/2026-07-07 - Phase 3 Epistemic Infrastructure Plan.md` — active plan for CNS substrate work |
 | Architecture decisions or system shape | `docs/2026-06-24 - architecture.md` and relevant ADRs |
 | Domain terms or naming | `docs/2026-06-15 - domain-language.md` |
 | Deployment, release, rollback, or environment changes | `docs/2026-06-24 - deployment-guide.md`, `docs/2026-06-26 - runbook.md`, and release standards |
