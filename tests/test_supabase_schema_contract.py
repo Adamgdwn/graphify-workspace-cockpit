@@ -48,6 +48,14 @@ def test_supabase_migration_adds_current_recommendation_and_action_columns() -> 
     assert "ALTER TABLE actions" in migration
 
 
+def test_supabase_migration_adds_decision_proof_receipt_array() -> None:
+    migration = (REPO_ROOT / "db/migrations/003_decision_proof_receipts.sql").read_text()
+
+    assert "ALTER TABLE decisions" in migration
+    assert "ADD COLUMN IF NOT EXISTS proof_receipts JSONB" in migration
+    assert "DEFAULT '[]'::JSONB" in migration
+
+
 def test_storage_status_reports_ready_when_supabase_columns_exist(monkeypatch) -> None:
     monkeypatch.setattr(main, "STORAGE_BACKEND", "supabase")
     monkeypatch.setattr(
