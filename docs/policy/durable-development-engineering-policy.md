@@ -78,6 +78,21 @@ The agent should not blindly regenerate code from specs while ignoring the condi
 
 The central question is not only "Did the code run?" The central question is: "Is this codebase becoming easier or harder to change?"
 
+### Use control-flow complexity as a signal
+
+Cyclomatic complexity is a rough count of the decision routes through a function. Use
+it as a prompt to inspect responsibilities, failure paths, and test evidence—not as a
+standalone judgment of quality.
+
+For changed code, the default bands are 1-10 for ordinary review, 11-20 for explicit
+design and branch-test review, and 21 or above for a coherent refactor or recorded
+exception. Projects may tune these bands for their language, tooling, baseline, and
+risk. Do not create shallow wrappers merely to lower the score or turn an existing
+baseline into an immediate blocking gate.
+
+The full control, rollout stages, and exception requirements are in
+`docs/standards/code-complexity-control-standard.md`.
+
 ### Shared design concept before coding
 
 Before meaningful implementation work, reach a shared design concept.
@@ -174,6 +189,19 @@ Every meaningful change should invest in the design of the system.
 Do not only make the requested change. Leave the touched area slightly clearer, better named, better tested, easier to understand, or easier to modify.
 
 This is not permission for broad rewrites. Prefer small, safe design improvements near the work being performed.
+
+### Work with current coding agents
+
+Added 2026-11-08 from current model-lab and practitioner guidance:
+
+- Deterministic checks come before model judgment. Tests, types, linters, schema checks, and policy-as-code decide whether work is correct; a model reviewer adds signal on top.
+- Never change or delete an existing test to make it pass. Fix the code, or record why the test itself is wrong and get it reviewed.
+- Completion needs evidence a reviewer can check: the command and its output, a screenshot of the running feature, or a passing check. A summary of intent is not evidence.
+- Review the plan before the code. A wrong plan produces a large, plausible, wrong diff.
+- One agent writes to a set of files at a time; additional agents research, test, or review with a fresh context.
+- Confirm that a package, MCP server, or skill exists and is the one you meant before adding it, and pin its version. Agent-suggested package names are sometimes invented.
+- Hard rules live in hooks, deny rules, sandbox settings, and CI, not only in prose.
+- Each project type has a build playbook (`docs/build-playbook.md`) with the type-specific done-criteria, verification, and failure modes.
 
 ## Stack Guidance
 

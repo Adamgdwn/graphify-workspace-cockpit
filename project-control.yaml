@@ -33,8 +33,11 @@ controls:
     - docs/roadmap.md
     - docs/policy/durable-development-engineering-policy.md
     - docs/standards/README.md
+    - docs/standards/code-complexity-control-standard.md
     - docs/standards/engineering-governance-by-use-case.md
+    - docs/standards/governance-source-alignment-standard.md
     - docs/standards/ship-ready-engineering-standard.md
+    - docs/build-playbook.md
     - docs/deployment-guide.md
     - docs/runbook.md
     - docs/CHANGELOG.md
@@ -44,6 +47,83 @@ controls:
     - lint
     - tests
     - secret-scan
+quality_controls:
+  cyclomatic_complexity:
+    mode: advisory
+    review_above: 10
+    refactor_or_exception_above: 20
+    scope: changed-code
+governance_alignment:
+  source: New Build Governance Agent
+  mode: review-before-apply
+  review_cadence_days: 90
+  last_reviewed: "2026-12-01"
+  next_review: "2027-03-01"
+  reviews:
+    - date: "2026-12-01T11:27:20-06:00"
+      reviewer: coding agent (Claude Code); owner review of proposals pending
+      source_revision: "9866848 (2026-11-26)"
+      method: >-
+        Compared the source standards index, the five shared governance docs
+        (hash and diff), the project-control template, and the source
+        change-control `propose` manifest. Nothing from the source was applied.
+      controls_reviewed:
+        - code complexity control
+        - governance source alignment
+        - durable development policy
+        - engineering governance by use case
+        - ship-ready engineering (incl. absorbed deployment, agent governance, harness controls)
+        - context hygiene (incl. next-chunk handover, compact writing for agents)
+        - build playbook
+        - agentic_coding context limits
+        - build-to-sale lifecycle
+        - GitHub resource efficiency
+      adopted:
+        - This governance_alignment record.
+        - Owner approved the three recommendations on 2026-12-01. Applied the
+          same day from the source project templates
+          (templates/project/docs), not the source's own docs, because the
+          templates are written for projects and link only to standards a
+          project carries.
+        - Added code-complexity-control-standard.md and
+          governance-source-alignment-standard.md, listed both in
+          required_docs, and added quality_controls.cyclomatic_complexity in
+          advisory mode.
+        - Synced the policy, use-case, context hygiene and standards README
+          docs to their templates; ship-ready already matched. Kept the local
+          rule that the active plan is named in START_HERE.md (this repo's
+          current-build-pathway.md is archived). The sync removed a
+          Linux-only path from the context hygiene standard.
+        - Added the agent build playbook as docs/build-playbook.md (the
+          propose tool chose the application playbook because it infers the
+          profile from repo files, not project-control.yaml). Its
+          docs/harness/README.md is created at Chunk 7.
+      rollback: >-
+        Revert the adoption commit; the files are plain copies with no code
+        dependencies.
+      deferred:
+        - Managed instruction blocks and the source context limits (AGENTS.md
+          4 KB, CLAUDE.md 1 KB as an @AGENTS.md import, START_HERE.md
+          conditional) go to Chunk 3. Measured 2026-12-01 against the local
+          6 KB targets, AGENTS.md is 8.8 KB, START_HERE.md 25.8 KB and
+          CLAUDE.md 4.6 KB. The source portable Graphify block is the basis for
+          removing Linux-only paths.
+        - Risk tier reassessment at Chunk 7 (new read-only interface for
+          external callers, local MCP server). Local risk_tier low and
+          governance_level 1 are preserved.
+        - data_classification reassessment before Chunk 11 (business
+          documents and SharePoint content).
+      rejected:
+        - Appending the 12 managed blocks as proposed. AGENTS.md already
+          carries the policy, use-case, ship-ready and Graphify guidance
+          unmarked, so appending would duplicate it and grow a file already
+          over target.
+      not_applicable:
+        - Build-to-sale lifecycle (owner decision 2026-12-01; internal open source).
+      already_satisfied:
+        - GitHub resource efficiency for generated output (.gitignore covers
+          graphify-out/, workspace/state/, workspace/out/, virtual
+          environments, node_modules and dist).
 exceptions: []
 agent_controls:
   applicable: true

@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-01T11:18:07-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunk 0 is next
+Last updated: 2026-12-01T11:27:20-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunk 0 task complete; Chunk 1 is next
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -63,6 +63,14 @@ Each chunk has one objective and ends with its validation recorded here.
 - Also record: `AGENTS.md` is 8.7 KB and `START_HERE.md` 25 KB against 6 KB
   always-loaded targets.
 - Target label: Task complete.
+- Result (2026-12-01): Task complete. Record is in `project-control.yaml`
+  under `governance_alignment`. The owner approved all three recommended
+  adoptions the same day (complexity and alignment standards with advisory
+  complexity control; governance docs synced to the source project
+  templates; agent build playbook). They were applied after that approval
+  and committed with the record.
+  Instruction-file size limits and portable Graphify text moved to Chunk 3.
+  Risk tier to be reassessed at Chunk 7, data classification before Chunk 11.
 
 ### Chunk 1: Graphify version trial and pin
 
@@ -142,6 +150,9 @@ Each chunk has one objective and ends with its validation recorded here.
   and a command line.
 - Risk note: this is a new interface for external callers. Keep it read-only,
   local by default, and behind the existing API key when exposed.
+- First step: create `docs/harness/README.md` from the governance source
+  harness template and answer the open questions in `docs/build-playbook.md`;
+  reassess `risk_tier` (see `project-control.yaml` governance_alignment).
 - Done when: each surface answers the same question identically and the tool
   permission matrix and architecture docs are updated.
 - Target label: Integration complete.
@@ -194,3 +205,10 @@ Each chunk has one objective and ends with its validation recorded here.
 
 - 2026-12-01T11:18:07-06:00: plan created. Governance preflight passed with 0
   warnings. Working tree had only the three new docs and pointer edits.
+- 2026-12-01T11:27:20-06:00: Chunk 0. Source revision 9866848 (2026-11-26).
+  Five shared docs differ from the source; the source `propose` manifest
+  listed 3 missing files and 12 managed-block appends. Preflight passed with
+  0 warnings before and after the record was added.
+- 2026-12-01T11:30:08-06:00: Chunk 0 adoptions applied after owner approval.
+  `project-control.yaml` parses; preflight passed with 0 warnings; no machine
+  paths in the copied docs.

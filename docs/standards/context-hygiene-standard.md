@@ -91,8 +91,12 @@ For meaningful tasks, prefer a scoped work packet with:
 
 ## Agent Routing
 
-Use one main editing agent by default. Add subagents only when they reduce
-context pollution or provide independent review.
+Use one main editing agent by default. Add subagents for parallel independent
+work, to keep noisy exploration out of the main session, or for independent
+review with a fresh context. Protecting context capacity is no longer a reason
+on its own: current models have about 1M tokens of context and compact
+automatically, and every subagent multiplies token cost. One agent writes; the
+others advise.
 
 Use read-only scouts for high-volume discovery, log review, dependency survey,
 test-gap review, migration impact review, or security review. Scout outputs
@@ -111,6 +115,8 @@ Root instructions should stay compact. Place detailed guidance near the relevant
 
 Disable or avoid unused tools, connectors, MCP servers, and background integrations when they are not helping the current task. Tool metadata and unused integration context can crowd out useful working memory.
 
+Keep always-loaded instruction files to standing rules. Dated status, change history and finished-work notes belong in dated documents, linked from the instruction file with the condition for reading them.
+
 ### Lean Startup And Preflight
 
 Start every repo session with the smallest safe orientation:
@@ -124,27 +130,57 @@ For low-risk targeted work, do not run full governance preflight or read every g
 
 Run governance preflight and deeper standards review when the task involves production, deployment, authentication, authorization, payments, secrets, sensitive data, database migrations, customer communications, external side effects, infrastructure or provider settings, destructive actions, autonomous tool use, risk classification, governance policy changes, or release readiness.
 
-Use Graphify for broad architecture, cross-repo routing, dependency or path analysis, unfamiliar large surfaces, and explicit `/graphify` requests. For known files, build or test errors, small scoped edits, and routine docs checks, use normal repo inspection first.
+Use Graphify for broad architecture, cross-repo routing, dependency or path analysis, unfamiliar large surfaces, and explicit `/graphify` requests. For known files, build or test errors, small scoped edits, and routine docs checks, use normal repo inspection first. Do not trigger a full `/graphify` rebuild to answer a question, at session start, or after a context clear; query the existing graph instead.
 
 Use specialized plugins, MCP servers, hooks, and provider tools when they are relevant to the current task. Do not make one-off tool use permanent startup load unless repeated need, startup cost, narrow scope, and rollback path are documented.
 
 Temporary lean-out guides may be used during cleanup, but they should not become permanent mandatory startup reads.
 
-Integration note: `/home/adamgoodwin/Downloads/cost_effective_agentic_coding_context_standard.md` was integrated into this standard on 2026-06-13. Do not add that downloaded standard as a new mandatory startup read.
+Integration note: An external cost-effective agentic coding context standard was integrated into this standard on 2026-06-13. Do not add that external document as a new mandatory startup read.
 
 ### Work In Phases
 
 Divide substantial work into clear phases such as discovery, planning, implementation, testing, cleanup, and handoff.
 
-At phase boundaries, write or update a short durable summary instead of relying on transcript history. For governed builds, the active plan named in `START_HERE.md` is the preferred live handoff location.
+At phase boundaries, write or update a short durable summary instead of relying on transcript history. For governed builds, the preferred live handoff location is the active plan named in `START_HERE.md`.
 
 For meaningful tasks, separate discovery from implementation from review when
 the cost or risk justifies it. Tiny tasks may combine phases, but the agent
 should still avoid reading unrelated files.
 
+### Hand Over Through The Next Ready Chunk
+
+At a chunk close-out, the handover is the next ready chunk in the active plan, so the next session starts working instead of rebuilding context. On one governed build this cut start-up reading by at least 80%. The ready chunk gives:
+
+- the objective and completion target
+- the files to read first, with line ranges and what each range holds
+- facts that save reads: decisions already made, where the seams are, how validation runs
+- acceptance criteria, validation commands and a stop condition
+
+`CARRY_FORWARD.md` opens with one line naming the next chunk and where it is. Keep each flag to one or two lines that point to the detail.
+
+Line ranges drift as files change. Before closing a chunk, check the next ready chunk's references against what this chunk changed and fix them; that is the one edit outside the finished chunk. If the plan was written up front, refresh the next chunk; if chunks are written one at a time, write it now.
+
+### Write Compactly For Agents
+
+Write text that agents read in compact plain English, not shorthand. Common words are already one token each, so abbreviations, symbols and emoji rarely save tokens, and an unusual format that suits one model can mislead another. The savings come from structure: loading less, pointing instead of restating, and dropping filler.
+
+- Point to the file and line range instead of restating it. State each rule once, in one place, and make cross-references explicit.
+- Write short assertions with explicit conditions. Fragments and `Label:` lines are fine; filler and context the reader already has are not.
+- Use ordinary words and abbreviations already standard in code. Do not invent abbreviations, legends, private symbols or encodings.
+- Never cut the payload: obligations, prohibitions and permissions; negations and exceptions; scope, conditions, order and dependencies; defaults, numbers, units and bounds; acceptance criteria; exact names, paths, commands and literal values; examples that define behavior; warnings left by past mistakes.
+- Keep uncertainty visible: say what is fact, assumption, proposal, open question or verified result.
+- Stop cutting when the next cut would make a reader guess. Leave text that is already dense alone.
+- Keep text people review in readable prose: plans, carry-forward flags and reports. Text a person cannot read cannot be checked for drift, mistakes or injected instructions.
+- Use portable Markdown that any agent can read in shared files. Vendor-specific syntax belongs in that vendor's own files.
+- Compress only text that is loaded repeatedly, such as always-loaded instructions, skill bodies and tool descriptions. A handover read once or twice costs more to compress than it saves.
+- When the saving matters, measure tokens with an open tokenizer; characters and word counts mislead.
+
 ### Compact Or Reset Before Drift
 
-Do not wait until the context window is nearly exhausted. Summarize or reset when signal quality starts dropping.
+On current models (2026), running out of room is rare: windows are about 1M tokens and compact automatically near the top. Cost and drift are the real constraints. Start each new chunk or unrelated task in a fresh session, with the handoff as its written definition of done. Within a task, prefer automatic or focused compaction to a reset. After two failed corrections, clear the session and restate the task more precisely instead of correcting a third time.
+
+Summarize or reset when signal quality starts dropping, not when the window is nearly full.
 
 Use compaction or a fresh handoff when:
 
@@ -157,6 +193,15 @@ Use compaction or a fresh handoff when:
 - the next step can be stated more clearly than the transcript can preserve it
 
 After compaction, restate critical constraints: architecture decisions, safety limits, acceptance criteria, project risk, validation expectations, and exact next objective.
+
+On restart after compaction or a context clear:
+
+- treat the latest handoff or work packet as the resume point
+- run `git status --short`
+- read the short repo-local agent instructions
+- open `START_HERE.md` and the active plan only when the task needs material-work routing
+- avoid archived logs, superseded plans, generated output, and broad source scans unless the next objective requires them
+- query existing Graphify output for orientation instead of triggering a full semantic rebuild
 
 ### Control Repository Scope
 
@@ -241,6 +286,22 @@ Exact next step:
 
 Keep handoffs short enough to be read at the start of the next session.
 
+## Next-Chunk Handover Template
+
+At a chunk close-out, the handover is the next ready chunk itself, in the active plan's chunk format (see Hand Over Through The Next Ready Chunk):
+
+```md
+Next chunk: <name>, ready at <active plan>:<start>-<end>
+  (the first line of CARRY_FORWARD.md)
+
+Objective:
+Read first: `path/to/file:10-40` (what the range holds)
+Facts: one fact per line that saves a read
+Acceptance criteria:
+Validation:
+Stop condition:
+```
+
 ## Token-Friendly Done
 
 A task is token-friendly done when:
@@ -253,6 +314,7 @@ A task is token-friendly done when:
 - tests or checks were run, or the reason they were not run is documented
 - decisions were captured in a pathway note, handoff, ADR, or controlled doc
 - the next agent can continue without reading the chat thread
+- the next session can start from a ready chunk that names its reads with line ranges
 - stale context was compacted, cleared, or summarized before it polluted the next phase
 
 ## Reusable Agent Prompt Block
@@ -297,3 +359,4 @@ Before declaring substantial agent work complete, check:
 - the completion status is honest and evidence-backed
 - low-yield loops stopped with a clear blocker or next decision
 - handoff notes are short enough for another agent to use
+- the next ready chunk names its files with line ranges, the facts that save reads, criteria, validation and a stop condition
