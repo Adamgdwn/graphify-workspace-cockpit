@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Iterable, Iterator, Literal, Sequence
 
-from backend.services.lookup_index import SCHEMA_VERSION, label_words
+from .lookup_index import SCHEMA_VERSION, label_words
 
 Status = Literal["ok", "nothing_found", "not_indexed", "ambiguous"]
 Direction = Literal["out", "in", "both"]

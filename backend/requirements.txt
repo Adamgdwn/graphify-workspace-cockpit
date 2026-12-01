@@ -11,3 +11,5 @@ pytest>=8.2.0
 # Pinned after the 2026-12-01 version trial (docs/2026-12-01-agent-lookup-engine-plan.md, Chunk 1).
 # Keep the extras: sql changes graph content, mcp provides the upstream MCP server.
 graphifyy[mcp,sql]==0.9.124
+# The lookup MCP server (backend/lookup.py) uses the mcp 2.x API (MCPServer); graphifyy[mcp] allows >=1,<3.
+mcp==2.3.0

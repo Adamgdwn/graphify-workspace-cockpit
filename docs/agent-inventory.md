@@ -2,7 +2,7 @@
 
 Document ID: AGT-INV-001
 Status: current
-Last Updated: 2026-06-23
+Last Updated: 2026-12-01
 
 | Agent ID | Name | Purpose | Autonomy | Model | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -12,6 +12,7 @@ Last Updated: 2026-06-23
 | AG-004 | Action Executor | Execute approved actions from work queue with dry-run first, explicit approval gate, rollback note, and execution report | A2 (requires explicit human approval before execution) | N/A (shell/git subprocess) | Adam Goodwin | Implemented (Chunk 8) |
 | AG-005 | AI Assistant | Stream conversational responses from Ollama using cluster-filtered graph context; read-only; cannot trigger actions, decisions, or mutations; session records saved to `state/chat-sessions/` | A1 (read-only) | Ollama local (required for chat) | Adam Goodwin | Implemented (Chunk 17) |
 | AG-006 | Graph Build Router | Decide whether selected workspace graph generation should stay local or use configured elevated Graphify extraction | A1 for local routing; external call only when `GRAPH_ESCALATION_ENABLED=true` and provider credentials are configured | Ollama local router plus configured Graphify extract backend | Adam Goodwin | Implemented (2026-06-23) |
+| AG-007 | Coding agents as lookup callers | External coding agents (Claude Code, Codex) that call the read-only lookup tools `search`, `trace`, `impact` and `findings` over MCP, `POST /api/graph/query` or the command line. They run in their own harness; this project provides only the tools | A1 (the tools are read-only; the callers' own permissions are set in their harness) | The caller's own model; the lookup engine has none | Adam Goodwin | Implemented (lookup engine Chunk 7, 2026-12-01) |
 
 ## Autonomy Level Reference
 

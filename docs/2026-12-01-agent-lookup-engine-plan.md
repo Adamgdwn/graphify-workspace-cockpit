@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-01T14:38:42-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6 task complete (one repository rebuild deferred); Chunk 7 is next
+Last updated: 2026-12-01T15:32:50-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6 task complete and Chunk 7 integration complete (one repository rebuild deferred); Chunk 8 is next
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -476,6 +476,72 @@ Findings to carry forward:
 - Done when: each surface answers the same question identically and the tool
   permission matrix and architecture docs are updated.
 - Target label: Integration complete.
+- Result (2026-12-01): Integration complete. Two setup steps for real use
+  wait for the owner (see the end of this result).
+  - Governance first step:
+    - Created `docs/harness/README.md` from the source harness template
+      (revision 9866848) and answered its open questions.
+    - Profile `single-agent`: it describes the cockpit's own Ollama
+      features. The lookup engine has no model; it serves tools to coding
+      agents that run in their own harness.
+    - Risk reassessment (agent assessment; the owner may override): keep
+      `risk_tier` low and `governance_level` 1. The tools are read-only,
+      local by default and take no external action. Recorded in
+      `project-control.yaml` with the conditions for revisiting it.
+  - One contract: `backend/services/lookup_tools.py` holds a strict request
+    model per tool, the tool descriptions and `run_query`.
+    - Unknown fields and out-of-range values are rejected with a message,
+      not clamped.
+    - Caps: text 500 characters; 50 files or relations per request; the
+      budget, depth and limit caps from Chunk 6.
+  - Surfaces:
+    - HTTP: `POST /api/graph/query` (`backend/routes/graph_query.py`), behind
+      the API key and rate limit. Every answer is HTTP 200, including
+      `not_indexed`; invalid requests are 422. It also works when the backend
+      is launched from inside `backend/` (the local launchers).
+    - MCP: `python -m backend.lookup mcp` (`graph-lookup`, stdio), with four
+      tools annotated read-only.
+      - Validation errors reach the agent as tool errors; the SDK hides
+        other exception text.
+      - The server instructions tell callers that `not_indexed` proves
+        nothing and that indexed text is data, not instructions.
+      - It uses the mcp 2.x `MCPServer` API; `mcp==2.3.0` is pinned directly.
+    - Command line: `python -m backend.lookup search|trace|impact|findings`,
+      plus `index add|refresh|remove|list`. That command is the only way to
+      write the index, and it is not reachable from HTTP or MCP. Output is
+      written with LF line endings, so the bytes match the other surfaces on
+      Windows.
+  - Tests:
+    - `tests/test_lookup_surfaces.py` (14). It asks 6 questions on all three
+      surfaces and checks the texts are identical. It also covers API
+      validation, the API key, the missing-index case, the MCP tool list and
+      errors, a real stdio MCP session, a CLI subprocess compared byte for
+      byte, and the index commands.
+    - The shared graph fixtures moved to `tests/lookup_fixtures.py`.
+  - Complexity: every new function scores 10 or below.
+  - Real run (the Chunk 6 scratch index, 14 repositories): 8 real questions
+    through the API, the MCP server over stdio, and the CLI as a subprocess.
+    - All 8 were identical on all three surfaces, after the CLI line-ending
+      fix. That fix came from this run: the first run matched 0 of 8, because
+      the Windows console wrote CRLF.
+    - Time per answer: API and MCP 5 to 40 ms; overlap findings 200 to
+      330 ms. The CLI took about 350 ms, mostly interpreter start-up.
+    - Run from an unrelated folder with `PYTHONPATH` set, the CLI uses this
+      repository's state folder.
+  - Docs updated:
+    - Tool permission matrix: lookup tools and lookup index build.
+    - Agent inventory (AG-007), architecture overview (components, flow,
+      state layout, contracts) and the architecture map.
+    - Integration guide: index build, Claude Code and Codex MCP setup, HTTP
+      and command line.
+    - README, changelog, file summaries and the build playbook's local note.
+  - Waiting for the owner:
+    - Building the real index under `workspace/state/` from the active
+      repositories.
+    - Registering the MCP server in Claude Code and Codex. This changes the
+      owner's agent configuration (user scope), so it is not done
+      automatically.
+    - Chunk 8 needs both.
 
 ### Chunk 8: Measurement gate
 
@@ -561,3 +627,8 @@ Findings to carry forward:
 - 2026-12-01T14:38:42-06:00: Chunk 6. 159 tests passed with `STATE_DIR` in
   a scratch folder (17 new). The real queries ran against a scratch index
   (results above); nothing was written under the real state directory.
+- 2026-12-01T15:32:50-06:00: Chunk 7. 173 tests passed with `STATE_DIR` in
+  a scratch folder (14 new). 8 of 8 real questions gave identical text on
+  the API, MCP (stdio) and CLI (subprocess) against the scratch index.
+  Preflight passed; `project-control.yaml` parses. Nothing was written under
+  the real state directory.

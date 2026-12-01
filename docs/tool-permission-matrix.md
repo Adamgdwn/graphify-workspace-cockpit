@@ -2,7 +2,7 @@
 
 Document ID: TPM-001
 Status: current
-Last Updated: 2026-06-23
+Last Updated: 2026-12-01
 
 Applies to all backend tools and agent actions in this cockpit.
 
@@ -19,5 +19,7 @@ Applies to all backend tools and agent actions in this cockpit.
 | Shell / file mutation | Execute approved workspace actions | Dry-run preview; explicit approved execution only | Any destructive action without dry-run and human approval | Yes — dry-run first, then explicit user approval for each action | Enabled only through the Chunk Eight dry-run and approval gate |
 | Supabase API | Cross-device shared state | Read/write decisions, recommendations, actions to Supabase tables when `STORAGE_BACKEND=supabase` | Send secrets, env values, or raw graph content | No (opt-in only; disabled when `STORAGE_BACKEND=file`) | Enabled in Chunk 11; requires `SUPABASE_URL` and `SUPABASE_KEY` env vars |
 | Microsoft OAuth / Graph API | Cloud knowledge base connectors (SharePoint + OneNote) | MSAL device code auth; read site/notebook content for graph sync | Write to Microsoft services; access any Microsoft resource beyond the configured site/notebook | No (user initiates sync via Settings) | Enabled in Chunk 14; requires `MS_CLIENT_ID`, `MS_TENANT_ID` env vars |
+| Lookup tools (`search`, `trace`, `impact`, `findings`) | Answer code and document questions from the lookup index for coding agents and the cockpit | Read the lookup index (opened read-only); check whether a path exists inside an indexed repository; read that repository's `.git/HEAD` and refs for freshness | Read source file contents; write anything; follow paths outside indexed repositories; take external actions | No | Same contract on three surfaces: MCP server over stdio (`python -m backend.lookup mcp`), `POST /api/graph/query` (behind `API_KEY` when set, with the app rate limit) and the command line. Requests use strict schemas with caps (`backend/services/lookup_tools.py`). Added 2026-12-01 (lookup engine Chunk 7) |
+| Lookup index build | Build or refresh the derived lookup index from each repository's `graphify-out/graph.json` | `python -m backend.lookup index add/refresh/remove/list`, run locally by the owner or an agent at the owner's request; write only the index file under the state directory | Run from the HTTP API or MCP server; write inside a synced folder (refused); index untrusted repositories | No (local command line only) | The index is derived data and can be deleted and rebuilt. Added 2026-12-01 (lookup engine Chunk 7) |
 | GitHub operations | Interact with GitHub repos | None | All GitHub operations | Not implemented — no current use case | Add via explicit ADR if a future chunk needs it |
 | Arbitrary external HTTP | Any non-local, non-configured HTTP call | None | All unconfigured external HTTP calls | Prohibited | Cockpit is local-first; all external integrations are explicitly enumerated above |

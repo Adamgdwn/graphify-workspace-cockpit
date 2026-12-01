@@ -1,6 +1,6 @@
 # Integration Guide
 
-Last Updated: 2026-06-16
+Last Updated: 2026-12-01
 
 This guide covers how external systems — particularly the User AI Operating
 System (UAOS) — consume the Graphify Workspace Cockpit API, the shape of the
@@ -385,3 +385,97 @@ is persisted as node attributes.
   `DELETE /connectors/microsoft/auth`
 - `workspace/state/` is already excluded from git; the connector-tokens
   subdirectory is additionally called out explicitly in `.gitignore` for clarity
+
+---
+
+## Agent Lookup (MCP, HTTP and command line)
+
+Added 2026-12-01 (lookup engine plan, Chunk 7). Coding agents ask code and
+document questions through four read-only tools: `search`, `trace`, `impact`
+and `findings`. The same request gets the same answer text on every surface.
+The request contract is in `backend/services/lookup_tools.py`, and the tool
+permissions are in `docs/tool-permission-matrix.md`.
+
+In the commands below, `<repo>` is the absolute path of this repository and
+`<python>` is its backend interpreter: `<repo>/backend/.venv/Scripts/python.exe`
+on Windows, or `<repo>/backend/.venv/bin/python` on Linux and macOS.
+
+### Build the index (the only write)
+
+Each repository needs a current `graphify-out/graph.json` (`graphify update .`).
+From `<repo>`:
+
+```bash
+<python> -m backend.lookup index add /path/to/some-repo        # name defaults to the folder name
+<python> -m backend.lookup index add /path/to/other --name other
+<python> -m backend.lookup index refresh                       # rebuild every indexed repository
+<python> -m backend.lookup index list
+```
+
+The index is written to `<state>/lookup-index.sqlite3`. That is
+`workspace/state/` unless `STATE_DIR` is set, and the index refuses synced
+folders such as OneDrive. It is derived data: delete it and run `index add`
+again at any time. Index only repositories you trust, because their names and
+docstrings reach the agent's context.
+
+### MCP server (Claude Code, Codex)
+
+The server runs over stdio from any working directory when `PYTHONPATH` points
+at `<repo>`.
+
+Claude Code:
+
+```bash
+claude mcp add graph-lookup --scope user -e PYTHONPATH=<repo> -- <python> -m backend.lookup mcp
+```
+
+Codex (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.graph-lookup]
+command = "<python>"
+args = ["-m", "backend.lookup", "mcp"]
+env = { PYTHONPATH = "<repo>" }
+```
+
+### HTTP
+
+`POST /api/graph/query` on the running backend. The API key applies when
+`API_KEY` is set, and so does the app rate limit. The body is one request
+selected by `tool`:
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/graph/query \
+  -H "Content-Type: application/json" -H "x-api-key: $API_KEY" \
+  -d '{"tool": "trace", "handle": "run_query", "direction": "in", "depth": 2}'
+```
+
+Every answer returns HTTP 200, including `not_indexed` and `nothing_found`.
+Invalid requests return 422 with the field that failed. The JSON holds the
+answer's fields (`status`, `items`, `total`, `truncated`, `freshness`,
+`notes`, `budget`, `tokens`) and `text`, the compact form that agents read.
+
+### Command line
+
+```bash
+<python> -m backend.lookup search "semantic edges"
+<python> -m backend.lookup trace "myrepo:src/app.py:120" --direction in --depth 2
+<python> -m backend.lookup trace handler --to helper --repo myrepo
+<python> -m backend.lookup impact --file src/app.py --repo myrepo
+<python> -m backend.lookup findings gap
+```
+
+Add `--json` for the HTTP payload. Add `--index PATH` to use another index
+file.
+
+### Reading an answer
+
+- `ok`: the results are listed.
+- `nothing_found`: the index covers the question and the answer is empty.
+- `not_indexed`: the index has no data (no index, unknown repository, or a
+  file that is not in the graph), so the empty answer proves nothing. Fall
+  back to reading files.
+- `ambiguous`: a name matches several symbols. Repeat with one of the listed
+  uids.
+- Freshness lines say when a graph or the index is out of date. Matches
+  found by name alone across repositories are marked `NAME_MATCH`.

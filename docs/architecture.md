@@ -24,6 +24,9 @@ Graphify Workspace Cockpit is a local web application that turns a Graphify `gra
 | Cluster Selector | Settings → Knowledge Sources | Source + cluster toggles; filters graph context for Ask, Chat, and Recommendations |
 | State Store | JSON files on disk | Decisions, recommendations, actions, sessions, chat sessions, settings, cluster selection |
 | Cloud Connectors | SharePoint + OneNote OAuth | Background sync from cloud knowledge bases into the graph |
+| Lookup Index | SQLite (WAL, FTS5) | Derived index over each repository's `graphify-out/graph.json`: stable node uids, links in both directions, unresolved references, full-text search, per-repository freshness. Built only by the local `index` command; lives under the state directory, never in a synced folder (`backend/services/lookup_index.py`) |
+| Lookup Query Core | Python module | Read-only `search`, `trace`, `impact` and `findings` over the index, with budgeted, freshness-stamped answers (`backend/services/lookup_query.py`) |
+| Lookup Surfaces | FastAPI route, MCP server (stdio), command line | One request contract (`backend/services/lookup_tools.py`) served as `POST /api/graph/query`, the `graph-lookup` MCP server and `python -m backend.lookup`; the same question gets the same text on each |
 
 ## Data Flow
 
@@ -36,6 +39,8 @@ Graphify Workspace Cockpit is a local web application that turns a Graphify `gra
 7. User approves action → backend runs dry-run preview first, then executes on approval, writes result + rollback note to action record
 8. User sends a chat message (AI assistant panel) → backend prepends cluster-filtered graph nodes as system context, streams SSE tokens from Ollama `/api/chat`; frontend displays tokens in real time via `ReadableStream`
 9. User generates a workspace map → backend asks the local Ollama router for a quick local/elevated decision; local route runs `graphify update --no-cluster`, elevated route runs configured `graphify extract --backend ... --no-cluster`; both routes pass through the same scope filtering and activation path
+
+10. A coding agent asks a code question → its MCP client (or an HTTP or command-line caller) sends one lookup request → the query core reads the lookup index read-only and returns `repo:path:line` handles with relation, confidence, a status (`ok`, `nothing_found`, `not_indexed`, `ambiguous`) and a freshness line, cut to a token budget. Source files are never read. The owner refreshes the index after graphs change with `python -m backend.lookup index refresh`
 
 No sensitive data flows through the backend by default. Graph files remain on local disk. Ollama is the default model call in the data path. If `GRAPH_ESCALATION_ENABLED=true`, selected graph extraction content may be sent to the configured Graphify backend during map generation.
 
@@ -61,6 +66,7 @@ workspace/state/
   overlap-status.json       (durable overlap triage/workflow states)
   settings.json
   graph-rebuild-status.json (background rebuild job state)
+  lookup-index.sqlite3      (derived lookup index; delete and rebuild with `python -m backend.lookup index`)
 ```
 
 ## Data Contracts
@@ -76,6 +82,10 @@ workspace/state/
 **Chat config:** system_prompt, model
 
 **Cluster selection:** sources (array of {id, name, enabled}), clusters (array of {id, name, enabled})
+
+**Lookup request:** `tool` (search / trace / impact / findings) plus that tool's fields; see `backend/services/lookup_tools.py`. Unknown fields and out-of-range values are rejected (HTTP 422)
+
+**Lookup answer:** tool, query, status (ok / nothing_found / not_indexed / ambiguous), items (handle, symbol, kind, relation, direction, confidence, score, depth, note), total, truncated, freshness, notes, budget, tokens, text
 
 **Overlap status record:** pair_key, status (untriaged / triaged / task-created / dismissed), triage verdict, triage confidence, triage action, timestamps
 

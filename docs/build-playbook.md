@@ -5,9 +5,10 @@ Status: active
 Owner: Technical Lead
 Last Updated: 2026-11-08
 Source: New Build Governance Agent, `templates/project/docs/playbooks/agent.template.md`
-Local note (2026-12-01): `docs/harness/README.md` does not exist yet. It is
-created from the source harness template at the start of Chunk 7 of the active
-plan, before the agent surfaces are built.
+Local note (2026-12-01): `docs/harness/README.md` was created from the source
+harness template at the start of Chunk 7 of the active plan, and its open
+questions are answered there. The lookup engine has no model; it serves
+read-only tools to coding agents that run in their own harness.
 
 Read this before you design, build, or verify a feature in this project. It adds
 agent-specific rules to `AGENTS.md`; where the two conflict, `AGENTS.md` and

@@ -6,6 +6,29 @@ changed, or fixed in that chunk.
 
 ---
 
+## Agent Lookup Over MCP, HTTP and Command Line (2026-12-01)
+
+### Added
+- `POST /api/graph/query`: read-only `search`, `trace`, `impact` and
+  `findings` over a local lookup index of each repository's Graphify graph.
+  The existing API key and rate limit apply.
+- `python -m backend.lookup`: the same four tools on the command line, plus
+  `index add/refresh/remove/list` to build the index (the only way to write
+  it).
+- `python -m backend.lookup mcp`: a read-only MCP server (`graph-lookup`) over
+  stdio for Claude Code and Codex. Setup is in `docs/integration-guide.md`.
+- Every surface uses one request contract, so the same question gets the same
+  answer text everywhere. Answers carry `repo:path:line` handles, relation
+  and confidence, a status that separates "not indexed" from "nothing
+  found", a freshness line, and a token budget.
+- `docs/harness/README.md` records the harness decisions.
+
+### Changed
+- `mcp==2.3.0` is now a direct dependency (it was already installed through
+  `graphifyy[mcp]`).
+
+---
+
 ## Semantic Overlap Skips Same-File Pairs (2026-12-01)
 
 ### Changed

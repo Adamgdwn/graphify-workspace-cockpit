@@ -37,6 +37,7 @@ try:
     from backend.routes import cluster_selection as _cluster_selection_routes
     from backend.routes import connectors as _connector_routes
     from backend.routes import decisions as _decision_routes
+    from backend.routes import graph_query as _graph_query_routes
     from backend.routes import runtime as _runtime_routes
     from backend.routes import workspace_scope as _workspace_scope_routes
     from backend.services.graphify_service import (
@@ -77,6 +78,7 @@ except ModuleNotFoundError:
     from routes import cluster_selection as _cluster_selection_routes
     from routes import connectors as _connector_routes
     from routes import decisions as _decision_routes
+    from routes import graph_query as _graph_query_routes
     from routes import runtime as _runtime_routes
     from routes import workspace_scope as _workspace_scope_routes
     from services.graphify_service import (
@@ -177,6 +179,7 @@ CONNECTORS_DIR = _config.CONNECTORS_DIR
 CLUSTER_SELECTION_FILE = _config.CLUSTER_SELECTION_FILE
 CHAT_CONFIG_FILE = _config.CHAT_CONFIG_FILE
 CHAT_SESSIONS_DIR = _config.CHAT_SESSIONS_DIR
+LOOKUP_INDEX_FILE = _config.LOOKUP_INDEX_FILE
 SCAN_DIRS_FILE = _config.SCAN_DIRS_FILE
 WORKSPACE_SCOPE_FILE = _config.WORKSPACE_SCOPE_FILE
 SEMANTIC_EDGES_FILE = _config.SEMANTIC_EDGES_FILE
@@ -961,6 +964,7 @@ def _ask_deps() -> AskDeps:
 
 _ask_router, ask = create_ask_router(_ask_deps)
 app.include_router(_ask_router)
+app.include_router(_graph_query_routes.create_graph_query_router(lambda: LOOKUP_INDEX_FILE))
 
 
 @app.get("/graph/summary")

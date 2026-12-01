@@ -115,6 +115,14 @@ governance_alignment:
         - Risk tier reassessment at Chunk 7 (new read-only interface for
           external callers, local MCP server). Local risk_tier low and
           governance_level 1 are preserved.
+          Chunk 7 result 2026-12-01 (agent assessment; owner may override),
+          keep risk_tier low and governance_level 1. The lookup tools are
+          read-only, contain no model, take no external action, run locally
+          (MCP over stdio, command line), and the HTTP route sits behind the
+          existing API key and rate limit. The index holds code structure,
+          not secrets. Revisit if business documents are indexed (Chunk 11),
+          the API is exposed without API_KEY, or untrusted repositories are
+          indexed. Harness decisions are in docs/harness/README.md.
         - data_classification reassessment before Chunk 11 (business
           documents and SharePoint content).
       rejected:
@@ -132,6 +140,8 @@ exceptions: []
 agent_controls:
   applicable: true
   autonomy_level: A2
+  harness_profile: single-agent  # cockpit features; the lookup engine has no model (docs/harness/README.md)
+  harness_manifest: docs/harness/README.md
   model_registry: []
   prompt_registry: []
 agentic_coding:

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import os
 import sqlite3
 from pathlib import Path
@@ -9,110 +8,12 @@ import pytest
 
 from backend.services import lookup_index as index
 from backend.services import lookup_query as lq
-
-
-def _node(node_id: str, label: str, source_file: str = "", line: int | None = None, **extra) -> dict:
-    node = {"id": node_id, "label": label, "source_file": source_file, "file_type": "code", **extra}
-    if line is not None:
-        node["source_location"] = f"L{line}"
-    return node
-
-
-def _link(source: str, target: str, relation: str, confidence: str = "EXTRACTED", score: float = 1.0) -> dict:
-    return {"source": source, "target": target, "relation": relation, "confidence": confidence,
-            "confidence_score": score}
-
-
-def _write_repo(root: Path, nodes: list[dict], links: list[dict], commit: str) -> Path:
-    graph_path = root / "graphify-out" / "graph.json"
-    graph_path.parent.mkdir(parents=True, exist_ok=True)
-    graph_path.write_text(json.dumps({
-        "graph": {"graphify_version": "0.9.124"},
-        "nodes": nodes,
-        "links": links,
-        "built_at_commit": commit,
-    }))
-    git = root / ".git"
-    (git / "refs" / "heads").mkdir(parents=True, exist_ok=True)
-    (git / "HEAD").write_text("ref: refs/heads/main\n")
-    (git / "refs" / "heads" / "main").write_text(commit + "\n")
-    return root
-
-
-def _alpha(root: Path) -> Path:
-    """Python code: a handler calls run_query, which calls helper and Store.__init__."""
-    doc = {"file_type": "document"}
-    heading = {"file_type": "document", "node_kind": "heading"}
-    nodes = [
-        _node("svc", "svc.py", "app/svc.py", 1),
-        _node("store", "Store", "app/svc.py", 3),
-        _node("store_init", ".__init__()", "app/svc.py", 4),
-        _node("run_query", "run_query()", "app/svc.py", 20),
-        _node("why", "Run a query against the store.", "app/svc.py", 21, file_type="rationale"),
-        _node("helper", "helper()", "app/svc.py", 30),
-        _node("api", "api.py", "app/api.py", 1),
-        _node("handler", "handler()", "app/api.py", 5),
-        _node("limit_a", "LIMIT", "app/api.py", 9),
-        _node("timeout_a", "TIMEOUT", "app/api.py", 9),
-        _node("test_file", "test_svc.py", "tests/test_svc.py", 1),
-        _node("test_run", "test_run_query()", "tests/test_svc.py", 3),
-        _node("std", "standard.md", "docs/standard.md", 1, **doc),
-        _node("std_a", "Scope", "docs/standard.md", 3, **heading),
-        _node("std_b", "Rules", "docs/standard.md", 5, **heading),
-        _node("std_c", "Evidence", "docs/standard.md", 7, **heading),
-        _node("other", "other.md", "docs/other.md", 1, **doc),
-        _node("other_a", "Scope", "docs/other.md", 3, **heading),
-        _node("other_b", "Rules", "docs/other.md", 5, **heading),
-        _node("requests", "requests", external=True, file_type="concept"),
-        _node("basemodel", "BaseModel"),
-    ]
-    links = [
-        _link("svc", "store", "contains"), _link("store", "store_init", "method"),
-        _link("svc", "run_query", "contains"), _link("svc", "helper", "contains"),
-        _link("api", "handler", "contains"), _link("test_file", "test_run", "contains"),
-        _link("why", "run_query", "rationale_for"),
-        _link("handler", "run_query", "calls"),
-        _link("run_query", "helper", "calls"),
-        _link("run_query", "store_init", "calls", "INFERRED", 0.8),
-        _link("test_run", "run_query", "calls"),
-        _link("api", "svc", "imports_from"),
-        _link("svc", "requests", "imports"),
-        _link("store", "basemodel", "inherits"),
-        _link("std", "std_a", "contains"), _link("std", "std_b", "contains"), _link("std", "std_c", "contains"),
-    ]
-    (root / "docs").mkdir(parents=True, exist_ok=True)
-    (root / "docs" / "notes.md").write_text("not in the graph")
-    return _write_repo(root, nodes, links, commit="a" * 40)
-
-
-def _beta(root: Path) -> Path:
-    """Another repo: calls run_query by name, has its own helper, and a copied standard."""
-    heading = {"file_type": "document", "node_kind": "heading"}
-    nodes = [
-        _node("client", "client.py", "tools/client.py", 1),
-        _node("call_alpha", "call_alpha()", "tools/client.py", 4),
-        _node("helper", "helper()", "tools/client.py", 9),
-        _node("run_query_ref", "run_query"),
-        _node("std", "standard.md", "docs/standard.md", 1, file_type="document"),
-        _node("std_c", "Evidence", "docs/standard.md", 2, **heading),
-        _node("std_a", "Scope", "docs/standard.md", 4, **heading),
-        _node("std_b", "Rules", "docs/standard.md", 6, **heading),
-    ]
-    links = [
-        _link("client", "call_alpha", "contains"), _link("client", "helper", "contains"),
-        _link("call_alpha", "run_query_ref", "calls"),
-    ]
-    return _write_repo(root, nodes, links, commit="b" * 40)
+from lookup_fixtures import build_index, link, node, write_repo
 
 
 @pytest.fixture
 def built(tmp_path: Path):
-    db_path = tmp_path / "state" / "lookup-index.sqlite3"
-    writer = index.connect(db_path)
-    index.build_repo(writer, "alpha", _alpha(tmp_path / "alpha"))
-    index.build_repo(writer, "beta", _beta(tmp_path / "beta"))
-    writer.close()
-    return db_path
+    return build_index(tmp_path)
 
 
 @pytest.fixture
@@ -337,12 +238,12 @@ def test_findings_gap_reports_stale_repositories(conn, tmp_path: Path) -> None:
 
 
 def test_answers_fit_the_budget_and_say_when_cut(tmp_path: Path) -> None:
-    nodes = [_node("big", "big.py", "big.py", 1)]
-    nodes += [_node(f"f{i}", f"process_record_{i}()", "big.py", i + 2) for i in range(300)]
-    links = [_link("big", f"f{i}", "contains") for i in range(300)]
+    nodes = [node("big", "big.py", "big.py", 1)]
+    nodes += [node(f"f{i}", f"process_record_{i}()", "big.py", i + 2) for i in range(300)]
+    links = [link("big", f"f{i}", "contains") for i in range(300)]
     db_path = tmp_path / "index.sqlite3"
     writer = index.connect(db_path)
-    index.build_repo(writer, "big", _write_repo(tmp_path / "big", nodes, links, commit="d" * 40))
+    index.build_repo(writer, "big", write_repo(tmp_path / "big", nodes, links, commit="d" * 40))
     writer.close()
     conn = lq.open_index(db_path)
 

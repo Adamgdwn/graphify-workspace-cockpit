@@ -64,6 +64,7 @@ The cockpit is a UI layer on top of that graph. All credit for the core extracti
 | **Work Queue** | Approval-gated action queue with dry-run previews, rollback notes, and execution reports |
 | **Settings** | Graph upload, Ollama status, source + cluster toggles, AI assistant configuration, and graph rebuild |
 | **AI Assistant** | Floating draggable/resizable chat panel — available in every tab. Streams responses from Ollama using your active cluster context. Collapse to a button when not needed. |
+| **Agent lookup** | Read-only `search`, `trace`, `impact` and `findings` across your repositories' graphs for coding agents, over an MCP server, `POST /api/graph/query` or a command line. Answers are compact, freshness-stamped and budgeted. Setup is in [docs/integration-guide.md](docs/integration-guide.md#agent-lookup-mcp-http-and-command-line). |
 
 ---
 
@@ -379,6 +380,7 @@ development.
 - [docs/CHANGELOG.md](docs/CHANGELOG.md) — chunk-by-chunk change history
 - [docs/agent-inventory.md](docs/agent-inventory.md) — agent definitions and autonomy levels
 - [docs/tool-permission-matrix.md](docs/tool-permission-matrix.md) — what the cockpit can and cannot do
+- [docs/harness/README.md](docs/harness/README.md) — AI harness decisions, including the agent lookup tools
 - [docs/risks/risk-register.md](docs/risks/risk-register.md) — known risks and controls
 - [docs/vision.md](docs/vision.md) — strategic direction and multi-device architecture
 
