@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # 2: FTS uses the Porter stemmer
 
 # Relations that place one node inside another; used to qualify repeated names.
 _CONTAINER_RELATIONS = ("contains", "method")
@@ -101,7 +101,7 @@ CREATE TABLE IF NOT EXISTS unresolved (
 CREATE INDEX IF NOT EXISTS unresolved_by_name ON unresolved(name);
 CREATE INDEX IF NOT EXISTS unresolved_by_node ON unresolved(node_id);
 CREATE INDEX IF NOT EXISTS unresolved_by_repo ON unresolved(repo_id);
-CREATE VIRTUAL TABLE IF NOT EXISTS node_fts USING fts5(label, path, words);
+CREATE VIRTUAL TABLE IF NOT EXISTS node_fts USING fts5(label, path, words, tokenize = 'porter unicode61');
 """
 
 _TABLES = ("node_fts", "unresolved", "links", "nodes", "repo_meta", "repos", "schema_info")
@@ -314,7 +314,7 @@ def _to_node(node: dict, graph_id: str, path: str) -> _Node:
         line=_parse_line(node.get("source_location")),
         file_type=_optional_str(node.get("file_type")),
         node_kind=_optional_str(node.get("node_kind")),
-        words=" ".join(word for source in word_sources for word in _label_words(source)),
+        words=" ".join(word for source in word_sources for word in label_words(source)),
     )
 
 
@@ -431,7 +431,7 @@ def _parse_line(location: object) -> int | None:
     return int(match.group(1)) if match else None
 
 
-def _label_words(text: str) -> list[str]:
+def label_words(text: str) -> list[str]:
     """Split identifiers into lowercase words: ``runGraphifyAsk`` -> run graphify ask."""
     spaced = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", text)
     spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", spaced)

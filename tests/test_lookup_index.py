@@ -308,6 +308,6 @@ def test_refuses_index_inside_synced_folder(tmp_path: Path, monkeypatch) -> None
 
 
 def test_label_words_split_identifiers() -> None:
-    assert index._label_words("runGraphifyAsk()") == ["run", "graphify", "ask"]
-    assert index._label_words("HTTPServer_config") == ["http", "server", "config"]
+    assert index.label_words("runGraphifyAsk()") == ["run", "graphify", "ask"]
+    assert index.label_words("HTTPServer_config") == ["http", "server", "config"]
     assert index.mint_uid("repo", "a/b.py", "C.d()") == "repo:a/b.py#C.d()"

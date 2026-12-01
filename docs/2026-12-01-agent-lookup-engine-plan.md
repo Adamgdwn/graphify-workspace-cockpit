@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-01T14:23:27-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 5 task complete (one repository rebuild deferred); Chunk 6 is next
+Last updated: 2026-12-01T14:38:42-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6 task complete (one repository rebuild deferred); Chunk 7 is next
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -383,6 +383,84 @@ Findings to carry forward:
   bodies.
 - Done when: unit tests cover each tool, including the not-indexed case.
 - Target label: Task complete.
+- Result (2026-12-01): Task complete.
+  - Module: `backend/services/lookup_query.py`. Public API: `open_index`
+    (read-only), `search`, `trace`, `impact`, `findings`, and the `Answer` and
+    `Item` types. Each answer has `text()` for agents and `as_dict()` for the
+    later surfaces.
+  - Statuses:
+    - `ok`.
+    - `nothing_found`: the index covers the question and the answer is empty.
+    - `not_indexed`: the index has no data, so an empty answer means nothing.
+      This covers no index, an empty or old-schema index, an unknown
+      repository, and a file that exists on disk but is not in the graph.
+    - `ambiguous`: a name matches several symbols; the answer lists the
+      candidates with their uids.
+  - Inputs:
+    - `repo:path:line`, `repo:path` (the file), the uid `repo:path#symbol`,
+      or a bare name, with or without `()`.
+    - A line inside a function resolves to the nearest symbol above it,
+      skipping docstring (rationale) nodes, and the answer says so.
+    - `impact` also takes absolute file paths inside an indexed repository.
+  - Tools:
+    - `search`: exact name or path matches first, then full-text matches with
+      every word, then matches with any word (the answer says when it falls
+      back). Full-text search now uses the Porter stemmer, so "queries"
+      matches "query"; this is index schema 2, and older indexes rebuild
+      automatically.
+    - `trace`: links out, in or both, up to depth 3. Containment and
+      rationale links are left out unless named. Names the repository does
+      not define are listed as "not indexed". `to=` gives the shortest path
+      (up to 6 links): forwards first, then in either direction, with a note
+      saying so. Paths stay within one repository.
+    - `impact`: what depends on a symbol (and its members) or on changed
+      files, up to depth 4 (default 2). References from other repositories
+      that match a defined name are added with the confidence `NAME_MATCH`.
+    - `findings`:
+      - `overlap`: groups of files with identical symbol names (at least 3),
+        one line per group. Contents are not compared.
+      - `gap`: repositories whose index or graph is not current.
+      - Chunk 9 replaces both with the findings pipeline.
+  - Freshness:
+    - Each answer reports the commit, Graphify version and index time for
+      the repositories it touches. With more than 3, it gives a summary and
+      lists only those not current.
+    - "Not current" means one of: the graph changed after indexing, HEAD
+      moved since the graph was built, the graph or repository is missing,
+      or the graph has no Graphify version.
+    - HEAD is read from `.git` without running git (packed refs and
+      worktrees work).
+  - Budget: 1,000 estimated tokens by default (four characters per token),
+    clamped to 200 to 8,000. Items are cut to fit, and the status line says
+    how many are shown. Source files are never read.
+  - Tests: `tests/test_lookup_query.py` (17). They cover each tool, every
+    status, budget truncation, the read-only connection, and HEAD reading.
+  - Complexity: the estimator counts comprehension filters and boolean
+    operators, so it scores higher than mccabe.
+    - Review band, with every branch tested: `_nodes_at_line` 18,
+      `impact` 15, `trace` 12, `search` 11.
+    - All other functions score 10 or below.
+    - The module is about 1,050 lines behind one small interface. If it
+      grows, the freshness and git reading can move out.
+  - Real run on the scratch index (14 repositories, rebuilt in 3.2 s), 13
+    questions across the four tools:
+    - Speed: answers took 1 to 30 ms, except overlap findings at about
+      190 ms (it scans every node).
+    - Size: default-budget answers were 46 to 999 estimated tokens.
+      - Three broad questions hit the budget. Impact of a widely used
+        helper found 87 dependents and showed 34.
+    - Findings:
+      - Overlap found 39 groups, mostly governance documents copied between
+        repositories.
+      - Gap found exactly the repository whose rebuild was deferred in
+        Chunk 2.
+  - Not in this chunk:
+    - There is no command line, API or MCP server yet; those come in
+      Chunk 7.
+    - Token counts are estimates, not tokenizer counts.
+    - Every handle repeats the repository name; Chunk 8 can measure whether
+      compressing that matters.
+    - Links do not cross repositories, apart from `NAME_MATCH` in `impact`.
 
 ### Chunk 7: Agent surfaces
 
@@ -480,3 +558,6 @@ Findings to carry forward:
   a scratch folder (13 new). Real 14-repository build into a scratch index
   (results above). The scratch index is disposable and nothing was written
   under the real state directory.
+- 2026-12-01T14:38:42-06:00: Chunk 6. 159 tests passed with `STATE_DIR` in
+  a scratch folder (17 new). The real queries ran against a scratch index
+  (results above); nothing was written under the real state directory.

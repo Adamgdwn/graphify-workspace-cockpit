@@ -31,6 +31,7 @@ target file only when the current task needs its details.
 | `backend/storage_status.py` | File/Supabase storage readiness and required-schema-column warnings. |
 | `backend/services/graphify_service.py` | Graphify CLI availability, command execution, timeouts, and structured errors. |
 | `backend/services/lookup_index.py` | Derived SQLite lookup index over per-repo `graph.json` files: stable node uids, links in both directions, unresolved references, FTS5 search, per-repo freshness meta; one-transaction rebuild per repo. Lives at `LOOKUP_INDEX_FILE` under the state directory and refuses synced folders. Not yet served (Chunk 7). |
+| `backend/services/lookup_query.py` | Read-only query core over the lookup index: `search`, `trace` (incl. shortest path), `impact` and `findings`. Answers carry `repo:path:line` handles, relation and confidence, a status (`ok`, `nothing_found`, `not_indexed`, `ambiguous`), freshness per repo, and a token budget with explicit truncation. Never reads source files. Not yet served (Chunk 7). |
 | `backend/routes/ask.py` | Ask endpoint, Graphify output parsing, evidence filtering, and session transcript writes. |
 | `backend/routes/chat.py` | In-cockpit assistant config and SSE chat streaming route. |
 | `backend/routes/cluster_selection.py` | Source/cluster selection route and available-cluster/source calculation. |
@@ -69,6 +70,8 @@ target file only when the current task needs its details.
 | `tests/test_graph_upload.py` | Upload name, size, JSON, node/link, and activation validation. |
 | `tests/test_graph_activation.py` | Graph activation contract and failure handling. |
 | `tests/test_graphify_service.py` | Graphify service readiness and error contracts. |
+| `tests/test_lookup_index.py` | Lookup index build, per-repo rebuild isolation, rollback, stable uids, and the synced-folder guard. |
+| `tests/test_lookup_query.py` | Query core tools, statuses (including not indexed), budget truncation, freshness, and handle resolution. |
 | `tests/test_connector_ingest.py` | Connector graph node/link contracts and merge behavior. |
 | `tests/test_runtime_status.py` | Workspace readiness endpoint behavior. |
 | `tests/test_api_key_auth.py` | API-key middleware behavior. |
