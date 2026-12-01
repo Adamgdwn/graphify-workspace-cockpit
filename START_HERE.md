@@ -1,7 +1,7 @@
 # Start Here
 
 Last Updated: 2026-12-01T12:07:44-06:00
-Status: agent lookup engine plan active; Chunks 0 to 2 task complete (one repository rebuild deferred); Chunk 3 (portable agent instructions) next
+Status: agent lookup engine plan active; Chunks 0 to 3 task complete (one repository rebuild deferred); Chunk 4 (overlap hygiene) next
 Owner: Adam Goodwin
 
 ## Fast Startup
@@ -15,7 +15,7 @@ historical build log by default.
 3. Read `docs/2026-12-01-session-handoff.md` for the latest shutdown note.
 4. Read `docs/2026-12-01-agent-lookup-engine-plan.md` (the active plan). Its
    evidence is in `docs/2026-12-01-purpose-audit.md`.
-5. Start with Chunk 3 of the active plan unless Adam redirects.
+5. Start with Chunk 4 of the active plan unless Adam redirects.
    `docs/relationship-map-plan.md` is paused; open it only for relationship-map
    history. `docs/session-handoff-2026-06-23.md` is the previous shutdown note.
 6. Open `docs/workspace-scope-and-signal-plan.md` only for completed scope/signal evidence.

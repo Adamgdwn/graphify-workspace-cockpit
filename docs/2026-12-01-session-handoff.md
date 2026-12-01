@@ -47,13 +47,14 @@ fallback 0.9.122.
 - Do not run pytest against real state until test isolation is confirmed; set
   `STATE_DIR` to a scratch folder.
 - The agent instruction files still contain Linux-only absolute paths that do
-  not exist on Windows or Mac (Chunk 3 fixes this). Do not treat a missing
-  path as a blocker.
+  not exist on Windows or Mac. Fixed in Chunk 3 (2026-12-01); historical
+  docs still quote old paths, so do not treat a missing path as a blocker.
 - Both installed Graphify copies (0.8.44 and 0.9.6) are below the fix for a
   high-severity advisory that matters when indexing repositories you did not
   write. Avoid indexing untrusted clones until the pin is done.
-  Update (Chunk 1, 2026-12-01): the backend environment now has 0.9.124. The
-  system-wide 0.9.6 used by git hooks remains until the owner decides.
+  Update (Chunk 1, 2026-12-01): the backend environment now has 0.9.124.
+  Update (Chunk 2, 2026-12-01): the system-wide copy used by git hooks is
+  also 0.9.124 on Windows. The Linux machine is not yet upgraded.
 - This repo has Graphify `post-commit` and `post-checkout` git hooks. Every
   commit and branch switch rebuilds `graphify-out/` in the background (a
   clustered rebuild, with whichever Graphify is first on the path), so the

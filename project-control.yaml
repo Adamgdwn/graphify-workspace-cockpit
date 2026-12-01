@@ -108,6 +108,10 @@ governance_alignment:
           6 KB targets, AGENTS.md is 8.8 KB, START_HERE.md 25.8 KB and
           CLAUDE.md 4.6 KB. The source portable Graphify block is the basis for
           removing Linux-only paths.
+          Chunk 3 result 2026-12-01, Linux-only paths removed and AGENTS.md
+          brought to 5.9 KB (local 6 KB target met). Still open for an owner
+          decision, the source 4 KB AGENTS.md limit and the CLAUDE.md
+          @AGENTS.md import. START_HERE.md stays a conditional read.
         - Risk tier reassessment at Chunk 7 (new read-only interface for
           external callers, local MCP server). Local risk_tier low and
           governance_level 1 are preserved.

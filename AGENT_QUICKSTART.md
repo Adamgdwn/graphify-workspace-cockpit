@@ -3,7 +3,7 @@
 Purpose: restart cheaply after clearing, compaction, or handoff without reading
 generated output or old pathway history.
 
-## First Five Reads
+## First Reads
 
 1. `git status --short`
 2. `AGENTS.md`
@@ -28,8 +28,8 @@ regression history, or validation details from the original build.
 - logs, generated reports, and environment files
 
 Do not print, summarize, index, or commit secrets. The master environment file
-is outside this repo at `/home/adamgoodwin/code/.env.master`; use presence-only
-checks.
+`.env.master` is outside this repo, at the root of the folder that holds your
+code repositories; use presence-only checks.
 
 ## Current Shape
 
@@ -41,19 +41,12 @@ checks.
 - State: local JSON under `workspace/state/`, ignored and user-specific.
 - Demo graph: committed fixture at `workspace/demo/graph.json`.
 - Generated repo graph: local-only `graphify-out/`, rebuilt with
-  `graphify update . --no-cluster` when needed.
-- Current relationship-map state: Slices 1-5 are complete; the latest active
-  work is owner review and targeted UX tuning after the June 20 video shoot,
-  semantic actionability tightening, map-specific recommendations, scoped count
-  fixes, two-repo label/source metadata polish, and Map-local Semantic Analysis
-  run/rerun UX. Same-session polish fixed Workspace Scope Profile estimates so
-  default-ignored bulk no longer consumes the bounded file-count budget, raised
-  the Evidence cap to 15,000 visible nodes, and fixed excluded-parent scope
-  selections cancelling explicitly included child folders. Automatic graph
-  escalation is now drafted behind explicit env configuration: local Ollama
-  chooses `local` or `elevated`, then rebuild runs either `graphify update
-  --no-cluster` or configured `graphify extract --backend ... --no-cluster`.
-  Next useful step is owner verification against a broad real workspace scope.
+  `graphify update . --no-cluster` when needed (Graphify version pinned in
+  `backend/requirements.txt`; installed git hooks also rebuild after each
+  commit).
+- Current work: the agent lookup engine plan; its status line names the next
+  chunk. The relationship-map plan (Slices 1-5 complete) is paused; its
+  history is in `docs/relationship-map-plan.md`.
 
 ## Validation Defaults
 

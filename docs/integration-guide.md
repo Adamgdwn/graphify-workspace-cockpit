@@ -132,17 +132,17 @@ POST /graphs/{name}/activate         # switch the active graph (no restart neede
 POST /graph/upload                   # upload a new graph.json and activate it
 ```
 
-A UAOS agent can push an updated workspace graph to the cockpit after running
-`graphify update` on the workspace:
+A UAOS agent can push an updated repository graph to the cockpit after running
+`graphify update` in that repository:
 
 ```bash
-# 1. Update workspace graph
-graphify update /home/adamgoodwin/code --no-cluster
+# 1. Update the repository graph (run from the repository root)
+graphify update . --no-cluster
 
 # 2. Push to cockpit
 curl -X POST \
   -H "X-API-Key: $COCKPIT_KEY" \
-  -F "file=@/home/adamgoodwin/code/Tools/graphify/workspace/out/graph.json" \
+  -F "file=@graphify-out/graph.json" \
   http://cockpit.example.com/api/graph/upload
 ```
 

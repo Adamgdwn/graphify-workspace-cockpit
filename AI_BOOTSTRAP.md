@@ -15,7 +15,7 @@ using the same operating rules.
 
 ## Governance
 - For ordinary scoped work, start with `git status --short`, this file, and the specific files or errors relevant to the task.
-- Read `START_HERE.md` and follow `docs/current-build-pathway.md` for material implementation work, unclear scope, handoffs, or changes that affect the active plan.
+- Read `START_HERE.md` and follow the active plan it names for material implementation work, unclear scope, handoffs, or changes that affect the active plan.
 - Use `docs/context-map.md` when deciding which docs, standards, or source areas to load.
 - Use `docs/standards/README.md` as the standards map for coding and release work.
 - Review `docs/standards/engineering-governance-by-use-case.md`, confirm the work matches `use_case.primary`, and do not override the selected `risk_tier` or `governance_level`.
@@ -73,15 +73,13 @@ Keep read-only scout outputs summary-only.
 
 ## Graphify Policy
 
-Use the canonical Graphify governance file at `/home/adamgoodwin/code/Tools/graphify/docs/agent-governance.md`.
+Graphify is an optional orientation tool, never a startup step. Each repository has its own graph in `graphify-out/` (git-ignored), built with the version pinned in `backend/requirements.txt`. There is no workspace or global graph; for cross-repo questions, query each repository's graph in turn.
 
-Before broad source exploration, architecture analysis, dependency tracing, unfamiliar large-surface work, or cross-repo planning, use Graphify first and reference `/home/adamgoodwin/code/Tools/graphify/workspace/out/graph.json`. Use the workspace graph for cross-repo routing. For known files, build or test errors, small scoped edits, or routine docs checks, use normal repo inspection first. When a new repo becomes active, set up repo-local Graphify with `graphify-setup-project /path/to/repo`.
-
-For full semantic repo graphs in heavy active repos, run `/graphify /path/to/repo` from Claude Code. Current Graphify skills can use Claude Code subagents when no Gemini key is set, so policy should constrain token burn through per-repo scope, caching, strict ignores, and cheap updates rather than hard-coding a provider or extraction backend.
-
-After code changes, update the relevant graph with `graphify update . --no-cluster`, or update the workspace graph for cross-repo work.
-
-Preserve existing secret-handling rules: do not index, print, summarize, or commit secrets or environment files.
+- Before broad source exploration, architecture analysis, or dependency tracing, run `graphify query "<question>"`, `graphify path "<A>" "<B>"`, or `graphify explain "<concept>"` from the repository root, then inspect only the files needed. Use normal inspection for known files, build or test errors, small scoped edits, and routine docs checks.
+- After code changes run `graphify update . --no-cluster` (installed git hooks also rebuild after each commit); add `--force` after deleting code or changing the Graphify version.
+- New repository: `graphify update .`, then optionally `graphify hook install` (review the `.gitattributes` line it adds).
+- Full semantic graphs (`/graphify <repo>` in Claude Code) spend model tokens: run one deliberately after a major change, never to answer a question, at session start, or after a context clear.
+- Do not index, print, summarize, or commit secrets or environment files.
 
 ## Commands
 

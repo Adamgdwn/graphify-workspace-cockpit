@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-01T12:07:44-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 2 task complete (one repository rebuild deferred); Chunk 3 is next
+Last updated: 2026-12-01T12:32:28-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 3 task complete (one repository rebuild deferred); Chunk 4 is next
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -247,6 +247,32 @@ Findings to carry forward:
   and `AGENT_QUICKSTART.md`, and bring `AGENTS.md` under its 6 KB target.
 - Done when: the three files work unchanged on Windows, Linux and Mac.
 - Target label: Task complete.
+- Result (2026-12-01): Task complete.
+  - No absolute machine paths remain in `AGENTS.md`, `CLAUDE.md`,
+    `AGENT_QUICKSTART.md` or `AI_BOOTSTRAP.md`, which carried the same
+    Graphify block. The integration guide's graph upload example now uses
+    repo-relative paths.
+  - The Graphify policy in all four files follows the governance source's
+    portable block, with two local changes from Chunk 2. Cross-repo questions
+    go to each repository's graph in turn; the source block uses a global
+    graph instead. New repositories are set up with `graphify update .` and
+    `graphify hook install`, because `graphify-setup-project` exists only on
+    Linux. The Linux-only canonical governance file reference was dropped:
+    there is no copy on Windows.
+  - `AGENTS.md` is 5,935 bytes as stored (8,799 before); the Windows checkout
+    with CRLF line endings is 6,008. The "CNS role" section moved verbatim to
+    `docs/2026-12-01-cns-role.md` with a note that the active plan wins on
+    conflict (it says `graph.json` is synced through GitHub, a non-goal here).
+    `AGENTS.md` keeps a short role and authority boundary. Duplicate working
+    rules were merged without dropping a rule. The timestamp and preflight
+    steps now name bash and PowerShell forms.
+  - `AI_BOOTSTRAP.md` pointed at the archived build pathway; it now points at
+    the active plan.
+  - Not done, for an owner decision: the source's 4 KB `AGENTS.md` limit and
+    reducing `CLAUDE.md` to an `@AGENTS.md` import. Machine paths remain in
+    historical docs (session handoffs, archived plans, `START_HERE.md`
+    evidence notes, `INITIAL_SCOPE.md`, `docs/handover.md`). They are records
+    rather than instructions, and git history keeps them regardless.
 
 ### Chunk 4: Overlap hygiene
 
@@ -365,3 +391,8 @@ Findings to carry forward:
   refresh script rewritten and run twice. Website repository: cache and
   HTML view untracked in a local commit on its `main`; its rebuild deferred
   until that reaches the checked-out branch.
+- 2026-12-01T12:32:28-06:00: Chunk 3. No machine paths in the four
+  instruction files (git grep). `graphify query` and `graphify explain` run as
+  documented from the repo root on 0.9.124, and `update` accepts
+  `--no-cluster` and `--force`. Preflight passed with 0 warnings;
+  `git diff --check` clean; `project-control.yaml` parses.
