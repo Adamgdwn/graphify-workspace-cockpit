@@ -8,8 +8,8 @@ generated output or old pathway history.
 1. `git status --short`
 2. `AGENTS.md`
 3. `START_HERE.md` for material work or active-plan continuation
-4. `docs/session-handoff-2026-06-23.md` for the latest shutdown note
-5. `docs/relationship-map-plan.md` for the current slice
+4. `docs/2026-12-01-session-handoff.md` for the latest shutdown note
+5. `docs/2026-12-01-agent-lookup-engine-plan.md` for the current chunk
 6. Only the files named by the selected chunk
 
 Use `docs/context-map.md` when routing is unclear. Use

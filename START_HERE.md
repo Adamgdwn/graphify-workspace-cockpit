@@ -1,7 +1,7 @@
 # Start Here
 
-Last Updated: 2026-06-23T09:57:48-06:00
-Status: automatic graph escalation drafted and documentation boxed up; owner verification next
+Last Updated: 2026-12-01T11:18:07-06:00
+Status: purpose audit complete; agent lookup engine plan approved; Chunk 0 (governance alignment review) next
 Owner: Adam Goodwin
 
 ## Fast Startup
@@ -12,15 +12,25 @@ historical build log by default.
 
 1. Run `git status --short`.
 2. Read `AGENTS.md`.
-3. Read `docs/session-handoff-2026-06-23.md` for the latest shutdown note.
-4. Read `docs/relationship-map-plan.md`.
-5. Start with owner verification of automatic graph escalation or post-review tuning unless Adam redirects.
+3. Read `docs/2026-12-01-session-handoff.md` for the latest shutdown note.
+4. Read `docs/2026-12-01-agent-lookup-engine-plan.md` (the active plan). Its
+   evidence is in `docs/2026-12-01-purpose-audit.md`.
+5. Start with Chunk 0 of the active plan unless Adam redirects.
+   `docs/relationship-map-plan.md` is paused; open it only for relationship-map
+   history. `docs/session-handoff-2026-06-23.md` is the previous shutdown note.
 6. Open `docs/workspace-scope-and-signal-plan.md` only for completed scope/signal evidence.
 7. Open `docs/stabilization-plan.md` only for completed stabilization evidence.
 8. Open `docs/current-build-pathway.md` only when investigating old chunk
    history, validation evidence, or regressions from the original 0-to-1 build.
 
 ## State at Pause
+
+Handoff 2026-12-01T11:18:07-06:00: a purpose audit found that the cockpit does
+not itself save agent tokens and has no agent-facing interface, that agents use
+graph lookups for well under 1% of their file exploration, and that the
+workspace-level graph is too large to load. The owner approved a tune-up plus
+an agent lookup engine (SQLite index, one query service, agent tools). No code
+changed in that session. Details: `docs/2026-12-01-session-handoff.md`.
 
 Handoff 2026-06-23T09:57:48-06:00: automatic graph escalation is implemented
 behind explicit environment configuration. Map generation now routes through a
