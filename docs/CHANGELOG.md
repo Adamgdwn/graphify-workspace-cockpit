@@ -6,6 +6,20 @@ changed, or fixed in that chunk.
 
 ---
 
+## Semantic Overlap Skips Same-File Pairs (2026-12-01)
+
+### Changed
+- The semantic pass no longer stores links between two nodes from the same
+  source file. Those nodes share their file's text in the embedding input, so
+  they looked alike for a trivial reason and filled nearly every neighbour
+  slot. They are now excluded before ranking, so the slots go to links
+  between different files. On this repository, 97.8% of the stored links had
+  been same-file pairs; links between different files rose from 122 to 496.
+- Semantic edge policy version is now 3. Semantic links saved by an earlier
+  version are withheld as stale until **Semantic Analysis** is run again.
+
+---
+
 ## Frontend Production Bundle Serving (2026-06-26)
 
 ### Changed

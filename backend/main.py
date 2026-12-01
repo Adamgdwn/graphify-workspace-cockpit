@@ -286,7 +286,8 @@ def _load_chat_config() -> dict:
 _REBUILD_STATUS: dict = {"status": "idle", "last_run": None}
 
 # Semantic similarity pass state
-SEMANTIC_EDGE_POLICY_VERSION = 2
+# 3 (2026-12-01): pairs from the same source file are no longer stored.
+SEMANTIC_EDGE_POLICY_VERSION = 3
 SEMANTIC_DEFAULT_THRESHOLD = 0.86
 SEMANTIC_DEFAULT_MAX_NEIGHBORS_PER_NODE = 12
 SEMANTIC_DEFAULT_MAX_STORED_EDGES = 50_000
@@ -3826,6 +3827,29 @@ def _semantic_edges_from_rankings(
     return semantic_edges
 
 
+def _semantic_file_key(node: dict) -> str:
+    """The source file a node came from, or "" when unknown.
+
+    Nodes from one file are embedded with that file's shared source window, so
+    they look alike for a trivial reason. The semantic pass skips pairs whose
+    keys match; an empty key never matches.
+    """
+    source_file = str(node.get("source_file") or "").replace("\\", "/").strip()
+    if not source_file:
+        return ""
+    source_root = str(node.get("source_root") or "").replace("\\", "/").strip().rstrip("/")
+    return f"{source_root}::{source_file}"
+
+
+def _same_file_groups(file_keys: list[str]) -> list[list[int]]:
+    """Index groups of two or more embeddings that share a non-empty file key."""
+    by_key: dict[str, list[int]] = {}
+    for index, key in enumerate(file_keys):
+        if key:
+            by_key.setdefault(key, []).append(index)
+    return [indices for indices in by_key.values() if len(indices) > 1]
+
+
 def _semantic_edges_from_embeddings(
     embeddings: list[tuple[str, list[float]]],
     *,
@@ -3833,12 +3857,22 @@ def _semantic_edges_from_embeddings(
     max_neighbors_per_node: int,
     mutual_top_neighbors: bool,
     max_edges: int,
+    file_keys: list[str] | None = None,
 ) -> list[dict]:
+    """Rank nearest semantic neighbours and return the stored edge list.
+
+    When ``file_keys`` is given (one per embedding, see ``_semantic_file_key``),
+    pairs from the same file are excluded before ranking, so each node's
+    neighbour slots go to other files.
+    """
     m = len(embeddings)
     if m < 2:
         return []
+    if file_keys is not None and len(file_keys) != m:
+        raise ValueError(f"file_keys has {len(file_keys)} entries for {m} embeddings")
 
     node_ids = [node_id for node_id, _ in embeddings]
+    same_file_groups = _same_file_groups(file_keys) if file_keys is not None else []
     top_k = min(max_neighbors_per_node, m - 1)
     try:
         import numpy as np  # type: ignore
@@ -3848,6 +3882,9 @@ def _semantic_edges_from_embeddings(
         mat /= np.maximum(norms, 1e-9)
         sim_mat = mat @ mat.T
         np.fill_diagonal(sim_mat, -np.inf)
+        for group in same_file_groups:
+            indices = np.array(group)
+            sim_mat[np.ix_(indices, indices)] = -np.inf
 
         rank_by_pair: dict[tuple[int, int], dict[int, int]] = {}
         sim_by_pair: dict[tuple[int, int], float] = {}
@@ -3882,9 +3919,12 @@ def _semantic_edges_from_embeddings(
     except ImportError:
         import heapq
 
+        group_of = {index: group_id for group_id, group in enumerate(same_file_groups) for index in group}
         top_by_node: list[list[tuple[float, int]]] = [[] for _ in range(m)]
         for left in range(m):
             for right in range(left + 1, m):
+                if left in group_of and group_of.get(right) == group_of[left]:
+                    continue
                 similarity = _cosine_sim(embeddings[left][1], embeddings[right][1])
                 if similarity < threshold:
                     continue
@@ -4101,12 +4141,14 @@ def _run_semantic_pass(
         if embedded_via_model > 0:
             _embed_cache_save()
 
+        file_key_by_id = {str(node["id"]): _semantic_file_key(node) for node in nodes}
         semantic_edges = _semantic_edges_from_embeddings(
             embeddings,
             threshold=threshold,
             max_neighbors_per_node=max_neighbors_per_node,
             mutual_top_neighbors=mutual_top_neighbors,
             max_edges=max_edges,
+            file_keys=[file_key_by_id.get(nid, "") for nid, _ in embeddings],
         )
 
         ts = datetime.now(tz=timezone.utc).isoformat()

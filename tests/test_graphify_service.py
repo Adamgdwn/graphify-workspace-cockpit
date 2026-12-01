@@ -633,6 +633,101 @@ def test_semantic_edges_from_embeddings_keeps_mutual_top_neighbors() -> None:
     assert all(edge["similarity"] >= 0.86 for edge in edges)
 
 
+# Two nodes from one file are nearly identical; a node in another file is a
+# little further away. Without file keys the same-file pair wins every slot.
+_SAME_FILE_EMBEDDINGS = [
+    ("a1", [1.0, 0.0, 0.0]),
+    ("a2", [0.999, 0.04, 0.0]),
+    ("b1", [0.98, 0.0, 0.2]),
+]
+_SAME_FILE_KEYS = ["::src/a.py", "::src/a.py", "::src/b.py"]
+
+
+def _edge_pairs(edges: list[dict]) -> set[frozenset[str]]:
+    return {frozenset((edge["source"], edge["target"])) for edge in edges}
+
+
+def _rank_same_file_case(file_keys: list[str] | None) -> list[dict]:
+    return main._semantic_edges_from_embeddings(
+        _SAME_FILE_EMBEDDINGS,
+        threshold=0.86,
+        max_neighbors_per_node=1,
+        mutual_top_neighbors=True,
+        max_edges=10,
+        file_keys=file_keys,
+    )
+
+
+def test_semantic_edges_without_file_keys_keep_same_file_pairs() -> None:
+    assert _edge_pairs(_rank_same_file_case(None)) == {frozenset(("a1", "a2"))}
+
+
+@pytest.mark.parametrize("numpy_available", [True, False])
+def test_semantic_edges_exclude_same_file_pairs_before_ranking(monkeypatch, numpy_available: bool) -> None:
+    if not numpy_available:
+        monkeypatch.setitem(__import__("sys").modules, "numpy", None)
+
+    edges = _rank_same_file_case(_SAME_FILE_KEYS)
+
+    # The freed neighbour slot goes to the other file instead of being lost.
+    assert _edge_pairs(edges) == {frozenset(("a1", "b1"))}
+
+
+@pytest.mark.parametrize("numpy_available", [True, False])
+def test_semantic_edges_unknown_file_never_counts_as_same_file(monkeypatch, numpy_available: bool) -> None:
+    if not numpy_available:
+        monkeypatch.setitem(__import__("sys").modules, "numpy", None)
+
+    edges = _rank_same_file_case(["", "", "::src/b.py"])
+
+    assert _edge_pairs(edges) == {frozenset(("a1", "a2"))}
+
+
+def test_semantic_edges_reject_mismatched_file_keys() -> None:
+    with pytest.raises(ValueError):
+        _rank_same_file_case(["::src/a.py"])
+
+
+def test_semantic_file_key_normalizes_paths_and_separates_roots() -> None:
+    windows = main._semantic_file_key({"source_file": "src\\a.py", "source_root": "C:\\repo\\"})
+    posix = main._semantic_file_key({"source_file": "src/a.py", "source_root": "C:/repo"})
+    other_repo = main._semantic_file_key({"source_file": "src/a.py", "source_root": "C:/other"})
+
+    assert windows == posix
+    assert other_repo != posix
+    assert main._semantic_file_key({"source_file": "", "source_root": "C:/repo"}) == ""
+    assert main._semantic_file_key({}) == ""
+
+
+def test_semantic_pass_stores_no_same_file_pairs(monkeypatch) -> None:
+    nodes = [
+        {"id": "a1", "label": "a1", "source_file": "src/a.py"},
+        {"id": "a2", "label": "a2", "source_file": "src/a.py"},
+        {"id": "b1", "label": "b1", "source_file": "src/b.py"},
+    ]
+    vectors = dict(_SAME_FILE_EMBEDDINGS)
+    saved: dict = {}
+
+    def fake_embed(model: str, texts: list[str], base: str) -> tuple[list[list[float]], int]:
+        return [vectors[text.split("\n")[0].split(": ")[1]] for text in texts], 0
+
+    def fake_save(edges, model, threshold, created_at, graph=None, metadata=None) -> None:
+        saved["edges"] = edges
+
+    monkeypatch.setattr(main, "_load_graph", lambda: {"nodes": nodes, "links": []})
+    monkeypatch.setattr(main, "_semantic_nodes_for_pass", lambda graph, **kwargs: nodes)
+    monkeypatch.setattr(main, "_configured_source_roots", lambda: [])
+    monkeypatch.setattr(main, "_read_source_window", lambda *args, **kwargs: "shared file window")
+    monkeypatch.setattr(main, "_embed_texts_cached", fake_embed)
+    monkeypatch.setattr(main, "_save_semantic_edges", fake_save)
+    monkeypatch.setattr(main, "_SEMANTIC_STATUS", {})
+
+    main._run_semantic_pass("embedder", 0.86, max_neighbors_per_node=1)
+
+    assert main._SEMANTIC_STATUS["status"] == "complete", main._SEMANTIC_STATUS.get("error")
+    assert _edge_pairs(saved["edges"]) == {frozenset(("a1", "b1"))}
+
+
 def test_semantic_source_window_prefers_node_source_root(monkeypatch, tmp_path: Path) -> None:
     app_repo = tmp_path / "cockpit"
     source_repo = tmp_path / "code" / "project"

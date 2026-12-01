@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-01T12:32:28-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 3 task complete (one repository rebuild deferred); Chunk 4 is next
+Last updated: 2026-12-01T12:54:01-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 4 task complete (one repository rebuild deferred); Chunk 5 is next
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -282,6 +282,30 @@ Findings to carry forward:
 - Done when: a test proves same-file pairs are excluded and a rerun on this
   repo stores mostly cross-file links.
 - Target label: Task complete.
+- Result (2026-12-01): Task complete.
+  - Cause: each node is embedded with its label plus its whole file's source
+    window, so nodes from one file look alike for a trivial reason.
+  - Change: `_semantic_edges_from_embeddings` takes one file key per
+    embedding (`_semantic_file_key`: source root plus normalized source
+    file; unknown files never match). Same-file pairs are excluded before
+    ranking, so each node's neighbour slots go to other files. The numpy and
+    pure-Python paths both do this. The stored-edge policy version is now 3,
+    so version 2 edge sets show as stale until the pass is rerun.
+  - Tests: 8 new (both ranking paths, unknown files, key normalization,
+    mismatched input, and a full `_run_semantic_pass`); 129 pass.
+  - Rerun on this repo (Graphify 0.9.124 graph, default scope of 1,659
+    nodes, `nomic-embed-text`, threshold 0.86, mutual top 12). The same
+    embeddings were scored under both rules:
+
+    | Rule | Stored links | Same-file | Cross-file | Files linked |
+    | --- | ---: | ---: | ---: | ---: |
+    | Old (policy 2) | 5,466 | 5,344 (97.8%) | 122 | 113 |
+    | New (policy 3) | 496 | 0 | 496 | 50 |
+
+    All 122 old cross-file links are kept, and 374 new ones are found. Fewer
+    files are linked because 63 files only ever matched themselves. The
+    embedding run took about 18 minutes on CPU (1,625 of 1,659 texts
+    embedded).
 
 ### Chunk 5: SQLite index
 
@@ -396,3 +420,7 @@ Findings to carry forward:
   documented from the repo root on 0.9.124, and `update` accepts
   `--no-cluster` and `--force`. Preflight passed with 0 warnings;
   `git diff --check` clean; `project-control.yaml` parses.
+- 2026-12-01T12:54:01-06:00: Chunk 4. 129 tests passed with `STATE_DIR` in
+  a scratch folder. The real semantic pass ran on this repo with state in
+  scratch (results above); the Ollama server started for it was stopped
+  afterwards.
