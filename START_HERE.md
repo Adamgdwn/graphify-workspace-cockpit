@@ -1,7 +1,7 @@
 # Start Here
 
-Last Updated: 2026-12-01T11:27:20-06:00
-Status: agent lookup engine plan active; Chunk 0 (governance alignment) task complete; Chunk 1 (Graphify version trial) next
+Last Updated: 2026-12-01T11:43:18-06:00
+Status: agent lookup engine plan active; Chunks 0 (governance alignment) and 1 (Graphify pinned at 0.9.124) task complete; Chunk 2 (clean per-repo graphs) next
 Owner: Adam Goodwin
 
 ## Fast Startup
@@ -15,7 +15,7 @@ historical build log by default.
 3. Read `docs/2026-12-01-session-handoff.md` for the latest shutdown note.
 4. Read `docs/2026-12-01-agent-lookup-engine-plan.md` (the active plan). Its
    evidence is in `docs/2026-12-01-purpose-audit.md`.
-5. Start with Chunk 1 of the active plan unless Adam redirects.
+5. Start with Chunk 2 of the active plan unless Adam redirects.
    `docs/relationship-map-plan.md` is paused; open it only for relationship-map
    history. `docs/session-handoff-2026-06-23.md` is the previous shutdown note.
 6. Open `docs/workspace-scope-and-signal-plan.md` only for completed scope/signal evidence.

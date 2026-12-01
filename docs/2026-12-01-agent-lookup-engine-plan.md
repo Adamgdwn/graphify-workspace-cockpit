@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-01T11:27:20-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunk 0 task complete; Chunk 1 is next
+Last updated: 2026-12-01T11:43:18-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 and 1 task complete; Chunk 2 is next
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -89,6 +89,81 @@ Each chunk has one objective and ends with its validation recorded here.
   other machines are written down.
 - Stop condition: two candidates fail; report instead of trying more.
 - Target label: Task complete.
+- Result (2026-12-01): Task complete. 0.9.124 passed; no fallback was
+  needed. Pinned `graphifyy[mcp,sql]==0.9.124` in `backend/requirements.txt`
+  and installed it in this machine's backend environment.
+
+#### Chunk 1 trial results (Windows, 2026-12-01)
+
+Method: scratch virtual environment outside the repo, Python 3.12.10.
+Scratch copies of this repo and of one larger private web repo were taken
+from committed files only (`git archive HEAD`), with committed
+`graphify-out/` removed, and built from empty with 0.8.44 and 0.9.124.
+
+| Check | 0.8.44 | 0.9.124 |
+|---|---|---|
+| Build from empty, this repo | 1,920 nodes, 3,223 links, ~10 s | 2,286 nodes, 4,160 links, ~10 s |
+| Build from empty, larger repo | 6,815 nodes, 11,928 links, ~36 s | 7,621 nodes, 14,493 links, ~21 s (8,432 nodes with the `sql` extra) |
+| Node IDs kept from 0.8.44 | n/a | 64% this repo, 30% larger repo |
+| Removed call disappears after `update` | call was never extracted | yes, exactly one link removed |
+| `update` after deleting a file, no `--force` | succeeded | succeeded |
+| Backend tests (isolated copy) | 121 passed | 121 passed |
+| Ten lookups, this repo | all exit 0, 0.5-0.6 s | all exit 0, 0.6-0.7 s |
+| Lookups, larger repo | 0.7 s | 1.1-1.3 s |
+| "What calls `run_graphify_ask`" finds real caller | no | yes (`answer_question`, `_ask_deps`) |
+| Upstream MCP server (stdio) | not installed | starts in 1.6 s; 13 tools, ~2,300 tokens of tool definitions; `query_graph` works |
+| Build under a folder name with spaces and parentheses | not tested | passed |
+
+Findings to carry forward:
+
+- Node IDs changed. 0.9.124 prefixes IDs with the full relative path
+  (`backend_services_graphify_service_run_graphify_ask`); 0.8.44 used a
+  shortened path. The new form is stable when an unrelated same-named file
+  is added. This Windows machine has no saved decisions or overlap statuses;
+  `semantic-edges.json` and the embedding cache are derived and rebuild. The
+  Linux machine may hold decisions keyed by old IDs: check before upgrading
+  it (open question 4).
+- Incremental drift. A plain `update` after edits differed from a fresh
+  build of the same files: about 30 links in an unchanged file pointed at
+  shared stub nodes (`request`, `basemodel`) instead of per-file ones, and
+  about 10 inferred cross-file links were missing. `update --force` matched
+  a fresh build exactly. Chunk 5 should build the index from `--force`
+  updates or fresh builds.
+- Extras change content. The `sql` extra added about 800 nodes to the larger
+  repo. Every machine must install the same extras.
+- `/ask` path parsing was already broken on 0.8.44 (the whole line is one
+  hop) and still is. Query and explain parsing work on 0.9.124. Fix with the
+  query service (Chunk 6 or 10), not the regex parser.
+- `graphify path` on 0.9.124 returned a 2-hop route through the file node
+  where a direct 1-hop call link exists. Treat its paths as "a" path, not
+  "the most direct relation".
+- Adding the `mcp` extra raised `anyio`; pytest now shows one deprecation
+  warning from Starlette's test client. Harmless.
+- Test isolation: `backend/config.py` derives every state path, including
+  `WORKSPACE_SCOPE_FILE`, from `STATE_DIR` at import. The suite ran from
+  scratch copies with `STATE_DIR` in scratch, so the real repo and state
+  were never touched. In-repo runs are still unaudited per test.
+- The `graphify-out/` git hooks in this repo call the system-wide Python,
+  which has 0.9.6. The local graph stays on 0.9.6 until that install is
+  upgraded.
+
+#### Upgrade steps for each machine
+
+1. Check saved state first: if `workspace/state/decisions.json` or
+   `overlap-status.json` exists, back them up; their node IDs will not match
+   graphs from 0.9.124.
+2. Backend environment (Python 3.11.5 or newer):
+   `pip install -r backend/requirements.txt`, then `pip check` and
+   `graphify --version` (expect 0.9.124).
+3. Any system-wide or tool install used by git hooks or agents:
+   `pip install "graphifyy[mcp,sql]==0.9.124"` in that interpreter. On
+   Windows this machine's hooks use the user-level Python 3.12 install.
+   Owner decision: this rebuilds every hooked repo's graph with new IDs on
+   its next commit.
+4. Rebuild each active repo's graph from empty (`graphify update . --force`
+   after removing `graphify-out/`), not incrementally (Chunk 2).
+5. Re-run `graphify hook install` in repos that use hooks, so the hook text
+   matches the new version.
 
 ### Chunk 2: Clean per-repo graphs; retire the oversized workspace graph
 
@@ -200,6 +275,10 @@ Each chunk has one objective and ends with its validation recorded here.
    query core should wrap it rather than replace it? Chunk 8 measures this.
 2. Which repos are "active" for Chunk 2?
 3. What is the size and shape of the Linux workspace graph today?
+4. Does the Linux machine hold saved decisions or overlap statuses keyed by
+   0.8.x node IDs? If so, they need a mapping or re-review after upgrading.
+5. Answered 2026-12-01: the owner chose to upgrade the system-wide Graphify
+   used by git hooks with Chunk 2's clean rebuilds.
 
 ## Validation log
 
@@ -212,3 +291,6 @@ Each chunk has one objective and ends with its validation recorded here.
 - 2026-12-01T11:30:08-06:00: Chunk 0 adoptions applied after owner approval.
   `project-control.yaml` parses; preflight passed with 0 warnings; no machine
   paths in the copied docs.
+- 2026-12-01T11:43:18-06:00: Chunk 1. 0.9.124 trialled against 0.8.44 (results above);
+  pinned and installed in the backend environment; 121 tests passed from an
+  isolated copy on the upgraded environment.

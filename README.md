@@ -83,9 +83,9 @@ The cockpit is a UI layer on top of that graph. All credit for the core extracti
 
 ## Prerequisites
 
-- Python 3.10+ (backend)
+- Python 3.11.5+ (backend; required by the pinned Graphify)
 - Node.js 18+ and npm (frontend)
-- [Graphify](https://github.com/safishamsi/graphify): `pip install graphifyy` (required for Ask and workspace graph rebuild)
+- [Graphify](https://github.com/safishamsi/graphify): pinned in `backend/requirements.txt` as `graphifyy[mcp,sql]==0.9.124` (required for Ask and workspace graph rebuild). Use the same version and extras on every machine; other versions produce different node IDs and graph content.
 - [Ollama](https://ollama.com) (optional — cockpit works without it, recommendations fall back to graph-only)
 
 ---
@@ -185,7 +185,7 @@ cp .env.example .env               # still in the backend/ directory
 
 To generate a graph from your own workspace:
 ```bash
-pip install graphifyy
+pip install "graphifyy[mcp,sql]==0.9.124"
 graphify update /path/to/your/workspace
 ```
 

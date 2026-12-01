@@ -8,4 +8,6 @@ numpy>=1.26
 slowapi>=0.1.9
 httpx2>=0.1.0
 pytest>=8.2.0
-graphifyy>=0.8.37
+# Pinned after the 2026-12-01 version trial (docs/2026-12-01-agent-lookup-engine-plan.md, Chunk 1).
+# Keep the extras: sql changes graph content, mcp provides the upstream MCP server.
+graphifyy[mcp,sql]==0.9.124

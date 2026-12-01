@@ -52,6 +52,8 @@ fallback 0.9.122.
 - Both installed Graphify copies (0.8.44 and 0.9.6) are below the fix for a
   high-severity advisory that matters when indexing repositories you did not
   write. Avoid indexing untrusted clones until the pin is done.
+  Update (Chunk 1, 2026-12-01): the backend environment now has 0.9.124. The
+  system-wide 0.9.6 used by git hooks remains until the owner decides.
 - This repo has Graphify `post-commit` and `post-checkout` git hooks. Every
   commit and branch switch rebuilds `graphify-out/` in the background (a
   clustered rebuild, with whichever Graphify is first on the path), so the
