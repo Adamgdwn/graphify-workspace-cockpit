@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-01T11:43:18-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 and 1 task complete; Chunk 2 is next
+Last updated: 2026-12-01T12:07:44-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 2 task complete (one repository rebuild deferred); Chunk 3 is next
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -175,6 +175,71 @@ Findings to carry forward:
 - Done when: a lookup works in each active repo and the workspace instruction
   no longer points at the oversized graph.
 - Target label: Task complete.
+- Progress (2026-12-01, owner decisions the same day):
+  - Deleted the workspace-level `graphify-out/` (1.29 GB of generated
+    output: the 601 MB graph, a 569 MB backup copy, a 134 MB extraction
+    cache and 8 Markdown conversions of documents kept elsewhere).
+  - Replaced the first Graphify line of the workspace-level `CLAUDE.md` and
+    `AGENTS.md` so they point agents at per-repo graphs and state that there
+    is no workspace graph.
+  - Upgrade the system-wide Graphify used by git hooks in this chunk.
+  - Rewrite the dormant workspace refresh scripts for the active repos (last
+    ran 2026-06-26; as written they update every top-level folder, including
+    agent configuration folders, grouping folders and a junction that
+    duplicates a repository).
+  - Found: 0.9.124 still queries graphs built by older versions (it prints
+    a note about the old ID scheme). Of the 15 recently committed folders, 5
+    are one repository (main checkout, three worktrees and a junction), and
+    that repository tracks about 730 `graphify-out/` files in git.
+  - Owner chose the active list: the 11 repositories committed since
+    2026-11-01 plus the 3 dormant repositories with Graphify git hooks (14).
+  - Upgraded the system-wide Graphify used by git hooks to
+    `graphifyy[mcp,sql]==0.9.124`; `pip check` clean.
+  - Rebuilt 13 of the 14 from empty on 0.9.124 (about 2.5 minutes in all;
+    1.6 to 38 s each). Old `graphify-out/` folders were moved to
+    `%LOCALAPPDATA%\graphify-backups\2026-12-01\` (291 MB with hook backups)
+    for rollback. All old graphs were AST-only, so nothing LLM-derived was
+    lost.
+  - Reinstalled git hooks in the 5 hooked repositories. `hook install` also
+    wrote a `graphify-out/graph.json merge=graphify` line to `.gitattributes`
+    (four new files, one tracked file modified); removed or restored all
+    five because none of those repositories commits `graph.json`. The local
+    merge-driver setting in each `.git/config` remains.
+  - A lookup ran in each of the 13: all answered in 0.5 to 1.4 s; one small
+    repository returned exit code 4 ("No matching nodes found") for a
+    question with no match and answered a matching one. 0.9.124 can report
+    "nothing found", which 0.8.44 never did (useful for Chunk 6).
+  - Rewrote the workspace refresh script: listed active repositories only,
+    junctions skipped, `update --force`, rebuild only when the commit or
+    Graphify version changed (stamp in `graphify-out/.refresh-stamp`),
+    refuses to run unless `graphify` is the pinned version, no global graph,
+    failures reported in the exit code. First run 107 s; second run skipped
+    all 13 in 1 s. The loop script now logs the exit code; it is still not
+    started at logon.
+  - Correction to Chunk 1: repeated `update --force` rebuilds were identical,
+    but in two repositories a build into an empty folder differed from a
+    forced rebuild (8 and 19 nodes). Cause not investigated; Chunk 5 should
+    not assume a forced rebuild equals a build from empty.
+  - Not changed, for the owner: two hooked repositories leave `graphify-out/`
+    untracked but not ignored. The global graph in the user's `.graphify`
+    folder (89 MB, June 2026) is stale and no longer refreshed.
+  - The website platform repository (main checkout, three worktrees and a
+    junction) commits graph output deliberately: a packing script, a
+    compressed graph and four dated graph snapshots cited as evidence in its
+    docs. It also tracked about 716 cache files and `graph.html`. Owner
+    decision: untrack only the cache and `graph.html` on `main`. Done in a
+    local commit on that repository's `main` (fast-forwarded to its remote
+    first, changed in a temporary worktree so no checkout was touched); not
+    pushed. The compressed graph, snapshots and report stay tracked.
+  - Deferred: rebuilding that repository's graph on 0.9.124. Its checked-out
+    feature branch still tracks the cache, so a rebuild now would change
+    about 716 tracked files there. Rebuild it, and add it to the refresh
+    script, once `main` is pushed and merged into the checked-out branch.
+    Merging will also delete the cache files from the working folder; they
+    regenerate. Its current graph answers lookups on 0.9.124 meanwhile.
+- Result (2026-12-01): Task complete for 13 of the 14 active repositories,
+  with the website repository's rebuild deferred as above. The workspace
+  instructions no longer point at an oversized graph.
 
 ### Chunk 3: Portable agent instructions
 
@@ -294,3 +359,9 @@ Findings to carry forward:
 - 2026-12-01T11:43:18-06:00: Chunk 1. 0.9.124 trialled against 0.8.44 (results above);
   pinned and installed in the backend environment; 121 tests passed from an
   isolated copy on the upgraded environment.
+- 2026-12-01T12:05:22-06:00: Chunk 2. Workspace graph deleted, workspace
+  instructions repointed, system Graphify upgraded, 13 of 14 active
+  repositories rebuilt with a working lookup each, hooks reinstalled,
+  refresh script rewritten and run twice. Website repository: cache and
+  HTML view untracked in a local commit on its `main`; its rebuild deferred
+  until that reaches the checked-out branch.
