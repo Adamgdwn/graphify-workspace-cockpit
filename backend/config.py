@@ -52,6 +52,8 @@ SCAN_DIRS_FILE = WORKSPACE_STATE / "scan-dirs.json"
 WORKSPACE_SCOPE_FILE = WORKSPACE_STATE / "workspace-scope.json"
 SEMANTIC_EDGES_FILE = WORKSPACE_STATE / "semantic-edges.json"
 OVERLAP_STATUS_FILE = WORKSPACE_STATE / "overlap-status.json"
+# Derived lookup index (backend/services/lookup_index.py); safe to delete and rebuild.
+LOOKUP_INDEX_FILE = WORKSPACE_STATE / "lookup-index.sqlite3"
 
 CHAT_DEFAULT_SYSTEM_PROMPT = (
     "You are an assistant with access to the user's knowledge graph. "

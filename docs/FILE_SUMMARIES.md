@@ -30,6 +30,7 @@ target file only when the current task needs its details.
 | `backend/state_store.py` | Atomic JSON write helpers for local persisted state. |
 | `backend/storage_status.py` | File/Supabase storage readiness and required-schema-column warnings. |
 | `backend/services/graphify_service.py` | Graphify CLI availability, command execution, timeouts, and structured errors. |
+| `backend/services/lookup_index.py` | Derived SQLite lookup index over per-repo `graph.json` files: stable node uids, links in both directions, unresolved references, FTS5 search, per-repo freshness meta; one-transaction rebuild per repo. Lives at `LOOKUP_INDEX_FILE` under the state directory and refuses synced folders. Not yet served (Chunk 7). |
 | `backend/routes/ask.py` | Ask endpoint, Graphify output parsing, evidence filtering, and session transcript writes. |
 | `backend/routes/chat.py` | In-cockpit assistant config and SSE chat streaming route. |
 | `backend/routes/cluster_selection.py` | Source/cluster selection route and available-cluster/source calculation. |

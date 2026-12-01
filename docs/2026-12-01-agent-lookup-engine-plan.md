@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-01T12:54:01-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 4 task complete (one repository rebuild deferred); Chunk 5 is next
+Last updated: 2026-12-01T14:23:27-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 5 task complete (one repository rebuild deferred); Chunk 6 is next
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -318,6 +318,58 @@ Findings to carry forward:
 - Done when: the index builds from two repos, a rebuild of one repo replaces
   only that repo's rows in one transaction, and tests cover both.
 - Target label: Task complete.
+- Result (2026-12-01): Task complete.
+  - Module: `backend/services/lookup_index.py`. Public API: `connect`,
+    `build_repo`, `remove_repo`, `mint_uid` and `synced_root`. The index path
+    is `LOOKUP_INDEX_FILE` in `backend/config.py`
+    (`<state>/lookup-index.sqlite3`).
+  - Tables:
+    - `repos` and `repo_meta`: commit, Graphify version, graph file hash,
+      build time and counts.
+    - `nodes`: carries the stable `uid`.
+    - `links`: indexed on `(src, relation)` and `(dst, relation)`.
+    - `unresolved`: references from an indexed node to a name the repo does
+      not define, such as external modules or framework base classes, with a
+      direction.
+    - `node_fts`: FTS5 over the label, the path, and the label split into
+      words (`runGraphifyAsk` becomes run, graphify, ask).
+    - Links whose ends are both undefined, or that point at missing IDs, are
+      counted in `repo_meta` and not stored.
+  - Stable IDs: `<repo>:<relative path>#<symbol>`. The symbol is the label.
+    When a label repeats within one file, it is qualified with the label of
+    its container (`Store.__init__()`, `Guide > Steps`). Remaining ties get
+    `~2`, `~3` in line order. Graphify's own ID is kept as `graph_id`.
+    These IDs do not depend on Graphify's ID scheme. They do change if a
+    symbol is renamed or moved, or if a repeated name gains or loses a
+    sibling.
+  - Rebuild: the graph is parsed and checked before writing, then one
+    `BEGIN IMMEDIATE` transaction deletes and reinserts that repo's rows.
+    Any failure rolls back to the previous rows. A schema version change
+    drops and recreates the index, because it is derived data.
+  - Location rule: `connect` refuses paths under the OneDrive folders named
+    by the `OneDrive*` environment variables, folders named like OneDrive,
+    Dropbox, Google Drive or iCloud Drive, and macOS `CloudStorage`. A
+    SharePoint library synced under an organization-named folder is not
+    detected; the default state directory is unaffected.
+  - Tests: `tests/test_lookup_index.py` (13). They cover a two-repo build,
+    both link directions (with the index in the query plan), qualified
+    symbols, full-text search, a one-repo rebuild leaving the other repo's
+    rows identical, rollback on a failed write, rejection of a bad graph
+    before writing, removal, absolute source paths, schema reset, the
+    synced-folder guard, and inbound and malformed links.
+  - Complexity: `_split_links` scores 11 (review band) after one helper was
+    extracted. Every branch is tested. All other functions score 10 or below.
+  - Real build (scratch index, 14 repositories: 13 graphs on 0.9.124 and one
+    on the 0.8 scheme): 35,600 nodes, 66,503 links and 6,162 unresolved
+    references in 3.0 s. The index is 35 MB. Rebuilding one repository took
+    0.45 s and changed no other repository's rows. There were no duplicate
+    IDs; 1,069 symbols were qualified and 6 suffixed. A full-text query
+    returned in under 1 ms. The 0.8-scheme graph loads, with no Graphify
+    version recorded and no unresolved references, since 0.8 did not emit
+    placeholders.
+  - Not in this chunk: there is no command line or API yet (Chunk 7), and
+    cross-repo resolution of unresolved names is not done. Names such as
+    `pathlib` already show up in 8 repositories.
 
 ### Chunk 6: Query core
 
@@ -424,3 +476,7 @@ Findings to carry forward:
   a scratch folder. The real semantic pass ran on this repo with state in
   scratch (results above); the Ollama server started for it was stopped
   afterwards.
+- 2026-12-01T14:23:27-06:00: Chunk 5. 142 tests passed with `STATE_DIR` in
+  a scratch folder (13 new). Real 14-repository build into a scratch index
+  (results above). The scratch index is disposable and nothing was written
+  under the real state directory.
