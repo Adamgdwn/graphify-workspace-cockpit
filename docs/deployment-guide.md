@@ -90,7 +90,7 @@ docker-compose up --build
 
 Docker Desktop pulls images, builds the frontend, and starts both services.
 The backend image installs `graphifyy` through `backend/requirements.txt`, so
-the Graphify CLI is available for Ask and graph rebuild inside the container.
+the Graphify CLI is available for graph rebuild inside the container.
 
 **4. Open the cockpit:**
 
@@ -335,8 +335,13 @@ Open `http://localhost:5173` → confirm the tabs render (`Command`, `Ask`, `Sco
 
 **Graphify missing:** `/health` and `/settings` include `graphify.available`.
 If false, rebuild the backend image after installing dependencies or confirm the
-runtime `PATH` contains `graphify`. Ask and graph rebuild return
+runtime `PATH` contains `graphify`. Graph rebuild returns
 `GRAPHIFY_MISSING` while the rest of the cockpit remains usable.
+
+**Ask says the lookup index is missing:** Ask answers from the lookup index
+(`LOOKUP_INDEX_MISSING` until it exists). Build it with
+`python -m backend.lookup index add <repository folder>` for each repository;
+see `docs/integration-guide.md`.
 
 **Ollama not connecting:** Verify Ollama is running on the host with
 `curl http://localhost:11434/api/tags`. In Docker, use

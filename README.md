@@ -57,7 +57,7 @@ The cockpit is a UI layer on top of that graph. All credit for the core extracti
 | Surface | What it does |
 |---------|--------------|
 | **Command** | First-screen readiness and attention view for runtime state, pending recommendations, accepted-but-not-queued work, dry-run-ready actions, untriaged overlaps, and graph freshness |
-| **Ask** | Natural language questions answered from your graph (`graphify query/path/explain`) with optional local Ollama synthesis |
+| **Ask** | Find a name, what it calls and what calls it, or how two names connect, answered by the same lookup tools your agents use (`search`, `trace`) over the lookup index |
 | **Map** | Interactive project-level relationship map — inspect nodes, trace paths, review overlap, and click semantic links for decision options |
 | **Decisions** | Durable ledger of human decisions about workspace areas: invest, client-ready, monitor, archive, or paused |
 | **Recommendations** | Model-backed cards with evidence, confidence, risk, action plans, read-only decision packets, and accept/reject/defer controls |
@@ -86,7 +86,7 @@ The cockpit is a UI layer on top of that graph. All credit for the core extracti
 
 - Python 3.11.5+ (backend; required by the pinned Graphify)
 - Node.js 18+ and npm (frontend)
-- [Graphify](https://github.com/safishamsi/graphify): pinned in `backend/requirements.txt` as `graphifyy[mcp,sql]==0.9.124` (required for Ask and workspace graph rebuild). Use the same version and extras on every machine; other versions produce different node IDs and graph content.
+- [Graphify](https://github.com/safishamsi/graphify): pinned in `backend/requirements.txt` as `graphifyy[mcp,sql]==0.9.124` (required for workspace graph rebuild and for the per-repository graphs the lookup index is built from). Use the same version and extras on every machine; other versions produce different node IDs and graph content.
 - [Ollama](https://ollama.com) (optional — cockpit works without it, recommendations fall back to graph-only)
 
 ---
@@ -191,8 +191,10 @@ graphify update /path/to/your/workspace
 ```
 
 The backend reports Graphify runtime status in `/health` and Settings. If the
-CLI is missing, the cockpit still opens, but Ask and graph rebuild return
-`GRAPHIFY_MISSING` until Graphify is installed on `PATH`.
+CLI is missing, the cockpit still opens, but graph rebuild returns
+`GRAPHIFY_MISSING` until Graphify is installed on `PATH`. Ask needs the lookup
+index instead; until it is built, Ask returns `LOOKUP_INDEX_MISSING` with the
+command that builds it.
 
 **4. Set up the frontend**
 
@@ -251,8 +253,8 @@ docker-compose up --build
 
 State (decisions, recommendations, actions) is persisted in `workspace/state/` on the host via a Docker volume mount.
 
-The backend image installs `graphifyy` from `backend/requirements.txt`, so Ask
-and graph rebuild are available in Docker as long as any configured scan paths
+The backend image installs `graphifyy` from `backend/requirements.txt`, so graph
+rebuild is available in Docker as long as any configured scan paths
 exist inside the container.
 
 **Key env vars for hosted mode:**

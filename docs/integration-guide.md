@@ -394,7 +394,9 @@ Added 2026-12-01 (lookup engine plan, Chunk 7). Coding agents ask code and
 document questions through four read-only tools: `search`, `trace`, `impact`
 and `findings`. The same request gets the same answer text on every surface.
 The request contract is in `backend/services/lookup_tools.py`, and the tool
-permissions are in `docs/tool-permission-matrix.md`.
+permissions are in `docs/tool-permission-matrix.md`. The cockpit uses the
+same index: Ask sends `search` and `trace` requests, and the Findings tab
+reads the stored findings, so the owner sees what the agents see.
 
 In the commands below, `<repo>` is the absolute path of this repository and
 `<python>` is its backend interpreter: `<repo>/backend/.venv/Scripts/python.exe`

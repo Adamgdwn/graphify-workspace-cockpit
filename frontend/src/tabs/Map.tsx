@@ -20,6 +20,7 @@ import {
   evidenceScopeText,
   searchGraph,
   type EvidenceScope,
+  type SearchResult,
 } from "../domain/evidence";
 
 // ── Extension registration (once per page lifetime) ───────────────────────
@@ -2258,27 +2259,36 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
     const sourceLabel = contextSourceLabel(activeContext);
     const candidates = evidenceCandidates(activeContext);
     const scopeRepos = scopeRepoNames(summary);
+    const symbol = activeContext.label ?? "";
     // No cleanup cancel: StrictMode re-runs this effect, and the key check drops a lookup a newer context replaced.
     void (async () => {
       let elsewhere = "";
       for (const candidate of candidates) {
-        // A finding handle names a file: find that file's node, in a repository on this map.
+        // A handle (repo:path[:line], from findings or Ask) names a file in one repository.
         const handle = parseLocationHandle(candidate);
         if (handle && scopeRepos.size && !scopeRepos.has(handle.repo)) {
-          elsewhere ||= handle.repo;
-          continue;
+          elsewhere = handle.repo;  // a same-named node in another repository would be the wrong one
+          break;
         }
-        const results = await searchGraph(handle ? handle.path : candidate).catch(() => []);
+        const inFile = (r: SearchResult) => {
+          const path = normalizedPath(r.relative_path);
+          return Boolean(handle) && (path === handle?.path || path.endsWith(`/${handle?.path}`));
+        };
+        let found: SearchResult | undefined;
+        if (handle) {
+          // Ask evidence names a symbol in that file: prefer it, then the file's own node.
+          const bySymbol = symbol && symbol !== candidate
+            ? (await searchGraph(symbol).catch(() => [])).filter(inFile)
+            : [];
+          const byPath = bySymbol.length ? [] : (await searchGraph(handle.path).catch(() => [])).filter(inFile);
+          found = bySymbol.find((r) => r.label === symbol)
+            ?? bySymbol[0]
+            ?? byPath.find((r) => r.label === handle.path.split("/").pop())
+            ?? byPath[0];
+        } else {
+          found = (await searchGraph(candidate).catch(() => [])).find((result) => result.exact);
+        }
         if (appliedContextKeyRef.current !== key) return;
-        const inFile = handle
-          ? results.filter((r) => {
-            const path = normalizedPath(r.relative_path);
-            return path === handle.path || path.endsWith(`/${handle.path}`);
-          })
-          : [];
-        const found = handle
-          ? inFile.find((r) => r.label === handle.path.split("/").pop()) ?? inFile[0]
-          : results.find((result) => result.exact);
         if (!found) continue;
         setKnowledgeOnly(false);
         setShowOverlap(false);

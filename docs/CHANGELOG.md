@@ -6,6 +6,29 @@ changed, or fixed in that chunk.
 
 ---
 
+## Ask Through The Lookup Tools (2026-12-02)
+
+### Changed
+- Ask answers through the lookup index, using the same read-only tools as the
+  agents: a question runs `search`, Explain runs `trace` in both directions,
+  and Path runs `trace` with a target. No Graphify process starts per
+  question.
+- Answers show the lookup status, notes and freshness lines. Evidence rows
+  show `repo · path line · kind`, and a trace shows the relation and its
+  direction.
+- Follow-ups are real Explain requests on a handle, not search text.
+  When a name is ambiguous, Ask lists the candidates.
+- Clicking an Ask evidence row opens that symbol on the Map (in its file),
+  or names the repository when it is not on the map.
+- Without a lookup index, Ask returns `LOOKUP_INDEX_MISSING` with the build
+  command.
+
+### Removed
+- The Graphify output parsers and Ask's evidence filtering against the
+  workspace graph, and `run_graphify_ask`.
+
+---
+
 ## Evidence By Scope (2026-12-02)
 
 ### Added

@@ -62,7 +62,7 @@ The smoke check verifies:
 
 - Backend health is reachable.
 - The graph summary has nodes.
-- Ask returns an answer with evidence nodes.
+- Ask returns an answer with evidence nodes (the lookup index is built).
 - Decisions, Recommendations, Work Queue actions, and overlap report endpoints are readable.
 - The frontend renders the Command Center and the core tab labels.
 
@@ -79,8 +79,8 @@ manual checklist protects the click path.
    - `Accepted, Not Queued`
    - `Dry-Run Ready Actions`
    - `Untriaged Overlaps`
-3. Click `Ask`, submit `What projects are in this workspace?`, and confirm an answer plus `Evidence nodes`.
-4. Click one evidence node and confirm the app moves to `Map` with a focus notice for Ask evidence.
+3. Click `Ask`, submit a name such as `graph_summary` (the lookup index must be built), and confirm a status line, freshness lines and `Evidence nodes` with `repo · path` under each. Click an `Explain ...` follow-up and confirm the mode switches to `Explain` and lists what the name calls and what points to it.
+4. Click one evidence node from a repository on the map and confirm the app moves to `Map` with that node selected in Evidence; one from another repository shows a notice naming that repository.
 5. In `Map`, confirm the mode switch shows `Explore`, `Trace`, `Overlap`, and `Review`. Type a file or symbol name in `Find a file or symbol`, pick a result, and confirm Evidence opens around that node with its source excerpt in the inspector. Select an Overview group and confirm `Open in Evidence` shows only that group.
 6. Open `Overlap` and confirm the panel lists overlap findings from the last findings scan (needs `python -m backend.lookup index scan`), filtered by method and review status, each with `Show on map`, `Triage` (local Ollama), `Create task` and `Dismiss as intended`.
 7. Click `Show on map` on one finding and confirm its repository groups (Overview) or file nodes (Evidence) are outlined in amber with a focus notice.

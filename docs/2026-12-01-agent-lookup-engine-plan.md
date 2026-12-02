@@ -2,7 +2,7 @@
 
 Created: 2026-12-01
 Last updated: 2026-12-02T10:41:51-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 in progress (slices 10a to 10d task complete; 10e next)
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 slices 10a to 10e task complete (integration waits on the real index); Chunk 11 next
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -1031,6 +1031,60 @@ Findings to carry forward:
     - Finding handles are resolved by path.
   - Not changed: Trace still runs in the browser over the loaded scope, so a
     file-level path is found only within that scope.
+- Slice 10e result (2026-12-02): Task complete.
+  - Owner decision (2026-12-02): Ask answers from the lookup index, through
+    the agents' own tools. The Map stays on the workspace graph (10d).
+  - `backend/routes/ask.py` maps each mode to one lookup request, run
+    in-process:
+    - query becomes `search`;
+    - explain becomes `trace` in both directions;
+    - path becomes `trace` with a target.
+    - The budget is 3,000 tokens, more than an agent's default, because a
+      person reads the answer.
+  - Removed:
+    - the Graphify output parsers;
+    - Ask's evidence filtering against the workspace graph;
+    - `run_graphify_ask`.
+    - No Graphify process starts per question.
+  - The response gains a `status`. The answer text is the lookup answer
+    without its item lines: status, notes and freshness.
+  - Evidence rows carry the `repo:path:line` handle, repository, path, line,
+    kind, and the relation with its direction.
+  - Follow-ups are structured Explain requests on a handle (candidates when
+    a name is ambiguous), not search text.
+  - With no index, Ask returns 503 `LOOKUP_INDEX_MISSING` with the
+    `index add` command.
+  - The Map opens an Ask evidence handle as the named symbol within that
+    file, falling back to the file. A handle from a repository that is not
+    on the map gives a notice and is not matched by name elsewhere.
+  - Measured against the scratch copy of the 14-repository index (first
+    calls, over HTTP):
+    - query: 0.18 s;
+    - explain: 0.02 s;
+    - path: 0.03 s.
+    - The old `graphify query` and `graphify path` took 0.7 s each on the
+      2,870-node graph. The audit measured 4 to 5 s per CLI query on a
+      41,000-node graph.
+  - Tests: 182 pass. Removed:
+    - the 2 Graphify-output parser tests;
+    - 2 Ask tests that used the Graphify process.
+    - 4 are new in `tests/test_ask_lookup.py`: the three modes, ambiguous
+      names, no index, and bad input. The clean-state test now asks a
+      fixture index. Typecheck (the two existing errors only) and build
+      clean. Every new function scores 8 or below.
+  - Real run (scratch index and graph):
+    - A query showed 8 results with freshness lines.
+    - `Explain graph_summary()` switched to Explain and listed 28 neighbours
+      with directions.
+    - Clicking a neighbour opened it on the Map with that symbol selected.
+    - A result from another repository gave the "not on this map" notice.
+    - No console errors.
+  - The scratch index says this repository's graph changed after
+    indexing. That is true: the index is a copy from earlier today. Ask
+    shows that freshness line as the agents would see it.
+- Chunk 10 result: all five slices task complete. Integration complete waits
+  on building the real index (an open owner item). Until then, Ask and
+  Findings answer only from scratch copies, or say the index is missing.
 
 ### Chunk 11: Working copies across folders
 
@@ -1049,8 +1103,25 @@ Findings to carry forward:
     folder snapshots over time is out of scope; git and OneDrive version
     history already keep that.
   - Show which agent or person made the changes, and recommend next steps.
-- Owner approval needed: the exact list of roots to scan, before the first
-  real scan.
+- Roots (owner decision, 2026-12-02; the exact paths are kept in local
+  state, not in this repository):
+  - the owner's user profile folder, read in full, except its OneDrive and
+    SharePoint-synced folders;
+  - the organization's OneDrive folder, metadata only;
+  - the other OneDrive and synced folders are not scanned at all.
+- Scan cadence (owner decision, 2026-12-02), three levels:
+  1. Tune-up: a full scan, once and then weekly or on request. It stores a
+     fingerprint per folder: git identity, and a file listing with sizes
+     and dates. Contents are hashed only for folders that already look
+     alike. 11a measures how long it takes.
+  2. Refresh: incremental, any time (for example when the cockpit opens).
+     It rescans only folders whose listing or git state changed.
+  3. Light check: "I'm starting work here, find my duplicates". It looks
+     the folder up in the stored fingerprints, then checks only its
+     copies. It is a cockpit button and a command for agents.
+  - Running the light check automatically when an agent session starts
+    would change agent configuration, so it waits for separate owner
+    approval.
 - Read-only rules (each is tested):
   - Roots are marked `full` (local code folders) or `metadata` (OneDrive and
     business folders).
@@ -1228,3 +1299,6 @@ Findings to carry forward:
   after slice 10e at the owner's request, with the owner's read-only and
   scope decisions. The business-documents chunk is now Chunk 12. Plan only;
   no code.
+- 2026-12-02T11:41:37-06:00: Chunk 10 slice 10e (Ask through the lookup
+  tools) task complete, with the owner's choice of the lookup index. 182
+  tests pass; the real run used scratch copies of the index and graph.

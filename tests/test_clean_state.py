@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
 from backend import main
 from backend.state_store import write_json_atomic
+from lookup_fixtures import build_index
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -108,15 +108,8 @@ def test_clean_empty_state_can_write_local_json_surfaces(monkeypatch, tmp_path: 
 
     main._save_sync_status({"sharepoint": {"status": "complete", "item_count": 1}})
 
-    monkeypatch.setattr(
-        main,
-        "run_graphify_ask",
-        lambda **_: SimpleNamespace(
-            command="graphify query",
-            output="Clean answer\nNODE Clean [src=clean.py loc=L1 community=test]",
-        ),
-    )
-    ask = client.post("/ask", json={"question": "What is clean?", "mode": "query"})
+    monkeypatch.setattr(main, "LOOKUP_INDEX_FILE", build_index(tmp_path / "lookup"))
+    ask = client.post("/ask", json={"question": "run_query", "mode": "query"})
     assert ask.status_code == 200
     session_file = main.SESSIONS_DIR / f"{ask.json()['session_id']}.json"
 

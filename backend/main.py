@@ -48,7 +48,6 @@ try:
         GRAPHIFY_MISSING,
         GraphifyServiceError,
         get_graphify_status,
-        run_graphify_ask,
         run_graphify_extract,
         run_graphify_update,
     )
@@ -93,7 +92,6 @@ except ModuleNotFoundError:
         GRAPHIFY_MISSING,
         GraphifyServiceError,
         get_graphify_status,
-        run_graphify_ask,
         run_graphify_extract,
         run_graphify_update,
     )
@@ -115,13 +113,8 @@ except ModuleNotFoundError:
 AskDeps = _ask_routes.AskDeps
 AskRequest = _ask_routes.AskRequest
 AskResponse = _ask_routes.AskResponse
-EvidenceNode = _ask_routes.EvidenceNode
 Mode = _ask_routes.Mode
 create_ask_router = _ask_routes.create_ask_router
-parse_explain_output = _ask_routes.parse_explain_output
-parse_path_output = _ask_routes.parse_path_output
-parse_query_output = _ask_routes.parse_query_output
-suggestions = _ask_routes.suggestions
 
 ChatConfigBody = _chat_routes.ChatConfigBody
 ChatDeps = _chat_routes.ChatDeps
@@ -497,10 +490,6 @@ def _safe_graph_upload_name(filename: str | None) -> str:
     return name
 
 
-_parse_query_output = parse_query_output
-_parse_explain_output = parse_explain_output
-_parse_path_output = parse_path_output
-_suggestions = suggestions
 
 
 # ---------------------------------------------------------------------------
@@ -740,65 +729,6 @@ def _is_node_selected(n: dict, sel_sources: list[str], sel_clusters: list[str] |
     return True
 
 
-def _source_matches_evidence(node_source: str, evidence_source: str) -> bool:
-    node_source = node_source.replace("\\", "/").strip()
-    evidence_source = evidence_source.replace("\\", "/").strip()
-    if not node_source or not evidence_source:
-        return False
-    return (
-        node_source == evidence_source
-        or node_source.endswith(f"/{evidence_source}")
-        or evidence_source.endswith(f"/{node_source}")
-    )
-
-
-def _scope_ask_evidence(evidence: list[dict]) -> list[dict]:
-    """Attach scope metadata to Ask evidence and hide excluded/low-signal hits."""
-    if not evidence:
-        return []
-    try:
-        graph = apply_signal_tiers_to_graph(_load_graph())
-    except Exception:
-        return evidence
-
-    selection = _load_cluster_selection()
-    sel_sources = selection.get("sources", ["local", "sharepoint", "onenote"])
-    sel_clusters = selection.get("clusters")
-    nodes = [
-        n for n in graph.get("nodes", [])
-        if isinstance(n, dict)
-        and _is_node_selected(n, sel_sources, sel_clusters)
-        and str(n.get("signal_tier") or "evidence") not in {"hidden", "excluded"}
-    ]
-    by_id = {str(n.get("id", "")): n for n in nodes}
-    by_label = {str(n.get("label", "")): n for n in nodes}
-
-    scoped: list[dict] = []
-    for item in evidence:
-        ev = dict(item)
-        label = str(ev.get("label") or "")
-        source = str(ev.get("src") or "")
-        match = by_id.get(label) or by_label.get(label)
-        if match is None and source:
-            for node in nodes:
-                if _source_matches_evidence(str(node.get("source_file") or ""), source):
-                    match = node
-                    break
-        if match is None:
-            if source:
-                continue
-            scoped.append(ev)
-            continue
-        ev.setdefault("src", match.get("source_file", ""))
-        ev["community"] = _node_workspace_label(match)
-        ev["repo"] = _node_workspace_label(match)
-        ev["source_root"] = match.get("source_root", "")
-        ev["signal_tier"] = match.get("signal_tier", "important")
-        ev["signal_reason"] = match.get("signal_reason", "")
-        scoped.append(ev)
-    return scoped
-
-
 def _map_decision_overlay_context() -> dict:
     try:
         decisions = _load_decisions()
@@ -900,14 +830,10 @@ app.include_router(create_workspace_scope_router(_workspace_scope_deps))
 
 def _ask_deps() -> AskDeps:
     return AskDeps(
-        graph_path=_graph_path,
-        run_graphify_ask=lambda **kwargs: run_graphify_ask(**kwargs),
-        load_cluster_selection=_load_cluster_selection,
-        scope_evidence=_scope_ask_evidence,
+        index_file=lambda: LOOKUP_INDEX_FILE,
         sessions_dir=lambda: SESSIONS_DIR,
         write_json_atomic=write_json_atomic,
         prune_sessions=_prune_sessions,
-        graphify_error=GraphifyServiceError,
     )
 
 

@@ -7,22 +7,36 @@ import type { ActiveCockpitContext } from "../domain/cockpitContext";
 
 type Mode = "query" | "path" | "explain";
 
+// Ask answers through the agents' lookup tools (backend/routes/ask.py): query searches the
+// lookup index, explain traces a name both ways, path traces from one name to another.
 interface EvidenceNode {
   label: string;
-  src?: string;
-  loc?: string;
-  community?: string;
-  relation?: string;
-  direction?: string;
+  handle: string;  // repo:path:line, what the Map opens
+  repo: string;
+  src: string;
+  loc: string | null;
+  kind: string | null;
+  relation: string | null;
+  direction: "in" | "out" | null;
+  depth: number | null;
+}
+
+interface FollowUp {
+  label: string;
+  mode: Mode;
+  question: string;
+  node_a: string | null;
+  node_b: string | null;
 }
 
 interface AskResponse {
   session_id: string;
   question: string;
   mode_used: Mode;
+  status: "ok" | "ambiguous" | "nothing_found";
   answer: string;
   evidence: EvidenceNode[];
-  suggestions: string[];
+  suggestions: FollowUp[];
 }
 
 const MODE_LABELS: Record<Mode, string> = {
@@ -32,9 +46,9 @@ const MODE_LABELS: Record<Mode, string> = {
 };
 
 const MODE_HINTS: Record<Mode, string> = {
-  query: "Broad question — returns matching nodes from the graph",
-  path: "Relationship — shortest path between two named nodes",
-  explain: "Node detail — connections and metadata for a named node",
+  query: "Search names, paths and words across the indexed repositories",
+  path: "Shortest chain of calls, imports or references between two names",
+  explain: "What a name calls, imports or references, and what points to it",
 };
 
 interface AskProps {
@@ -101,15 +115,18 @@ export function Ask({ focusTrigger = 0, askRef, onEvidenceNavigate }: AskProps) 
     submit(question, mode, nodeA, nodeB);
   }
 
-  function handleSuggestion(s: string) {
-    setQuestion(s);
-    submit(s, "query");
+  function handleSuggestion(s: FollowUp) {
+    setMode(s.mode);
+    setQuestion(s.question);
+    setNodeA(s.node_a ?? "");
+    setNodeB(s.node_b ?? "");
+    submit(s.question, s.mode, s.node_a ?? undefined, s.node_b ?? undefined);
   }
 
   return (
     <div className="ask-pane">
       <h2 className="ask-heading">Ask</h2>
-      <p className="ask-subheading">Query the workspace graph.</p>
+      <p className="ask-subheading">Answers come from the lookup index: the same tools your agents use.</p>
 
       <form className="ask-form" onSubmit={handleSubmit}>
         <div className="ask-mode-row">
@@ -157,7 +174,7 @@ export function Ask({ focusTrigger = 0, askRef, onEvidenceNavigate }: AskProps) 
             ref={textareaRef}
             className="ask-textarea"
             rows={3}
-            placeholder="What projects are in this workspace?"
+            placeholder="A name, path or words, e.g. graph summary"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             required
@@ -172,7 +189,7 @@ export function Ask({ focusTrigger = 0, askRef, onEvidenceNavigate }: AskProps) 
       {/* Loading skeleton in answer area */}
       {loading && (
         <div className="ask-skeleton-area">
-          <WorkingStatus label="Running graph query" detail="Collecting answer evidence" />
+          <WorkingStatus label="Searching the lookup index" detail="Collecting answer evidence" />
           <Skeleton height={14} width="80%" style={{ marginBottom: 10 }} />
           <Skeleton height={12} style={{ marginBottom: 8 }} />
           <Skeleton height={12} width="90%" style={{ marginBottom: 8 }} />
@@ -191,7 +208,7 @@ export function Ask({ focusTrigger = 0, askRef, onEvidenceNavigate }: AskProps) 
           {response.evidence.length > 0 && (
             <details className="ask-evidence" open>
               <summary className="ask-evidence-summary">
-                Evidence nodes ({response.evidence.length})
+                {response.status === "ambiguous" ? "Candidates" : "Evidence nodes"} ({response.evidence.length})
               </summary>
               <ul className="ask-evidence-list">
                 {response.evidence.map((e, i) => (
@@ -202,23 +219,21 @@ export function Ask({ focusTrigger = 0, askRef, onEvidenceNavigate }: AskProps) 
                       onClick={() => onEvidenceNavigate?.({
                         kind: "node",
                         source: "ask",
-                        nodeId: e.label,
+                        nodeId: e.handle,
                         label: e.label,
-                        clusterId: e.community,
                       })}
                       title="Open this evidence node on the Map"
                     >
                       {e.label}
                     </button>
-                    {e.src && (
-                      <span className="evidence-src">
-                        {e.src}
-                        {e.loc ? ` ${e.loc}` : ""}
-                      </span>
-                    )}
+                    <span className="evidence-src">
+                      {e.repo}{e.src ? ` · ${e.src}` : ""}{e.loc ? ` ${e.loc}` : ""}
+                      {e.kind ? ` · ${e.kind}` : ""}
+                    </span>
                     {e.relation && (
                       <span className="evidence-relation">
-                        {e.direction} {e.relation}
+                        {e.direction === "in" ? `← ${e.relation} (points here)` : `→ ${e.relation}`}
+                        {e.depth && e.depth > 1 ? ` · ${e.depth} steps` : ""}
                       </span>
                     )}
                   </li>
@@ -238,7 +253,7 @@ export function Ask({ focusTrigger = 0, askRef, onEvidenceNavigate }: AskProps) 
                     className="suggestion-btn"
                     onClick={() => handleSuggestion(s)}
                   >
-                    {s}
+                    {s.label}
                   </button>
                 ))}
               </div>
@@ -253,7 +268,7 @@ export function Ask({ focusTrigger = 0, askRef, onEvidenceNavigate }: AskProps) 
       {!loading && !response && !error && (
         <div className="ask-empty">
           <p className="ask-empty-hint">
-            Ask anything about your workspace — projects, dependencies, decisions, or relationships.
+            Find where something is, what it calls and what calls it, or how two names connect, across the indexed repositories.
           </p>
           <p className="ask-empty-shortcut">Tip: <kbd>Ctrl+K</kbd> focuses this tab from anywhere.</p>
         </div>

@@ -45,7 +45,7 @@ large source files. For the fuller narrative, read `docs/architecture.md`.
 
 | Flow | Files To Inspect |
 |---|---|
-| Ask/Graphify query | `backend/routes/ask.py`, `backend/main.py`, `backend/services/graphify_service.py`, `frontend/src/tabs/Ask.tsx` |
+| Ask | `backend/routes/ask.py`, `backend/services/lookup_tools.py`, `frontend/src/tabs/Ask.tsx` |
 | Graph upload and activation | `backend/main.py`, `backend/graph_schema.py`, `frontend/src/tabs/Settings.tsx`, `tests/test_graph_upload.py`, `tests/test_graph_activation.py` |
 | Runtime readiness | `backend/routes/runtime.py`, `backend/storage_status.py`, `backend/main.py`, `frontend/src/tabs/Dashboard.tsx`, `tests/test_runtime_status.py` |
 | Recommendation to action | `backend/main.py`, `frontend/src/tabs/Recommendations.tsx`, `frontend/src/tabs/WorkQueue.tsx` |

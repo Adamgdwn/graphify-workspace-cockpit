@@ -30,17 +30,13 @@ def test_graphify_status_reports_missing_cli(monkeypatch) -> None:
     assert status["code"] == service.GRAPHIFY_MISSING
 
 
-def test_run_graphify_ask_raises_structured_missing_error(monkeypatch) -> None:
+def test_run_graphify_update_raises_structured_missing_error(monkeypatch) -> None:
     _disable_graphify_module(monkeypatch)
     monkeypatch.setattr(service.shutil, "which", lambda _name: None)
     monkeypatch.setattr(service.sys, "executable", "/tmp/no-graphify-venv/python")
 
     with pytest.raises(service.GraphifyServiceError) as exc:
-        service.run_graphify_ask(
-            mode="query",
-            question="What projects exist?",
-            graph_path="graph.json",
-        )
+        service.run_graphify_update(".")
 
     assert exc.value.code == service.GRAPHIFY_MISSING
     assert exc.value.status_code == 503
@@ -175,32 +171,6 @@ def test_run_graphify_extract_builds_provider_command(monkeypatch, tmp_path: Pat
     ]
     assert calls[0]["kwargs"]["cwd"] == str(tmp_path)
     assert calls[0]["kwargs"]["timeout"] == 42
-
-
-def test_ask_endpoint_returns_structured_graphify_error(monkeypatch, tmp_path: Path) -> None:
-    graph = tmp_path / "graph.json"
-    graph.write_text('{"nodes": [], "links": []}')
-    settings = tmp_path / "settings.json"
-    settings.write_text(f'{{"graph_path": "{graph}"}}')
-    monkeypatch.setattr(main, "SETTINGS_FILE", settings)
-    monkeypatch.setattr(main, "DEFAULT_GRAPH", str(graph))
-    monkeypatch.setattr(main, "_graph_cache", None)
-    monkeypatch.setattr(main, "_summary_cache", {})
-
-    def fake_run_graphify_ask(**_kwargs):
-        raise service.GraphifyServiceError(
-            service.GRAPHIFY_MISSING,
-            "Graphify CLI is not installed or is not on PATH.",
-            status_code=503,
-        )
-
-    monkeypatch.setattr(main, "run_graphify_ask", fake_run_graphify_ask)
-    client = TestClient(main.app)
-
-    response = client.post("/ask", json={"question": "What projects exist?", "mode": "query"})
-
-    assert response.status_code == 503
-    assert response.json()["detail"]["code"] == service.GRAPHIFY_MISSING
 
 
 def test_settings_includes_graphify_status(monkeypatch, tmp_path: Path) -> None:
@@ -1175,73 +1145,6 @@ def test_graph_evidence_clusters_nodes_by_workspace_project(monkeypatch, tmp_pat
     assert {node["cluster"] for node in body["nodes"]} == {"app-a", "app-b"}
     assert {node["repo"] for node in body["nodes"]} == {"app-a", "app-b"}
     assert {node["container"] for node in body["nodes"]} == {"root"}
-
-
-def test_ask_evidence_is_enriched_from_scoped_visible_graph(monkeypatch, tmp_path: Path) -> None:
-    app_a = tmp_path / "code" / "app-a"
-    app_a.mkdir(parents=True)
-    graph = tmp_path / "workspace-graph.json"
-    graph.write_text(json.dumps({
-        "nodes": [
-            {
-                "id": "readme",
-                "label": "README",
-                "source_file": "README.md",
-                "file_type": "document",
-                "source_root": str(app_a),
-                "source_root_name": "app-a",
-                "repo_project_name": "app-a",
-                "importance_tier": "evidence",
-                "signal_tier": "evidence",
-            },
-            {
-                "id": "lock",
-                "label": "Lockfile",
-                "source_file": "package-lock.json",
-                "file_type": "document",
-                "source_root": str(app_a),
-                "source_root_name": "app-a",
-                "repo_project_name": "app-a",
-                "importance_tier": "hidden",
-                "signal_tier": "hidden",
-            },
-        ],
-        "links": [{"source": "readme", "target": "lock", "relation": "mentions"}],
-    }))
-    settings = tmp_path / "settings.json"
-    settings.write_text(json.dumps({"graph_path": str(graph)}))
-    monkeypatch.setattr(main, "SETTINGS_FILE", settings)
-    monkeypatch.setattr(main, "DEFAULT_GRAPH", str(graph))
-    monkeypatch.setattr(main, "WORKSPACE_SCOPE_FILE", tmp_path / "missing-scope.json")
-    monkeypatch.setattr(main, "SCAN_DIRS_FILE", tmp_path / "missing-scan-dirs.json")
-    monkeypatch.setattr(main, "CLUSTER_SELECTION_FILE", tmp_path / "missing-clusters.json")
-    monkeypatch.setattr(main, "_graph_cache", None)
-    monkeypatch.setattr(main, "_summary_cache", {})
-    monkeypatch.setattr(main, "API_KEY", "")
-
-    def fake_run_graphify_ask(**_kwargs):
-        return service.GraphifyCommandResult(
-            ["graphify", "query"],
-            0,
-            "\n".join([
-                "Found scoped context",
-                "NODE README [src=README.md loc=L1 community=legacy]",
-                "NODE Lockfile [src=package-lock.json loc=L1 community=legacy]",
-            ]),
-            "",
-        )
-
-    monkeypatch.setattr(main, "run_graphify_ask", fake_run_graphify_ask)
-    client = TestClient(main.app)
-
-    response = client.post("/ask", json={"question": "What matters?", "mode": "query"})
-
-    assert response.status_code == 200
-    evidence = response.json()["evidence"]
-    assert [item["label"] for item in evidence] == ["README"]
-    assert evidence[0]["repo"] == "app-a"
-    assert evidence[0]["community"] == "app-a"
-    assert evidence[0]["signal_tier"] == "evidence"
 
 
 def test_graph_context_describes_scope_exclusions_and_token_savings(monkeypatch, tmp_path: Path) -> None:

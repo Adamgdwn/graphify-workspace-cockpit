@@ -39,7 +39,7 @@ target file only when the current task needs its details.
 | `backend/services/evidence_graph.py` | Lookup by ID, adjacency, search ranking and neighbourhood walks over the cockpit's workspace graph, for `/graph/evidence`, `/graph/search` and `/graph/node`. |
 | `backend/routes/graph_query.py` | `POST /api/graph/query`: the lookup tools over HTTP, behind the API key and rate limit. |
 | `backend/routes/findings.py` | `GET /api/findings`: every stored finding with locations and a `known` flag, the repository-by-check matrix and check descriptions, for the cockpit's Findings tab (read-only). |
-| `backend/routes/ask.py` | Ask endpoint, Graphify output parsing, evidence filtering, and session transcript writes. |
+| `backend/routes/ask.py` | Ask endpoint: maps each Ask mode to a lookup request (search or trace), shapes evidence and follow-ups, and writes session transcripts. |
 | `backend/routes/chat.py` | In-cockpit assistant config and SSE chat streaming route. |
 | `backend/routes/cluster_selection.py` | Source/cluster selection route and available-cluster/source calculation. |
 | `backend/routes/connectors.py` | Microsoft connector auth, sync status, and background SharePoint/OneNote sync routes. |
@@ -58,7 +58,7 @@ target file only when the current task needs its details.
 | `frontend/src/App.tsx` | Main cockpit shell, tab navigation, shared state, and layout composition. |
 | `frontend/src/api/client.ts` | Shared API client for base URL, API key, multipart handling, and auth error copy. |
 | `frontend/src/tabs/Dashboard.tsx` | Command Center, workspace readiness, graph health, and attention cards. |
-| `frontend/src/tabs/Ask.tsx` | Ask flow, Graphify-backed answers, and evidence display. |
+| `frontend/src/tabs/Ask.tsx` | Ask flow: answers from the lookup index, evidence handles that open on the Map, and follow-ups that keep their mode. |
 | `frontend/src/tabs/Map.tsx` | Cytoscape graph map, filtering, and node detail inspection. Evidence loads one scope at a time (whole graph, an Overview group, or a node's neighbourhood) and reads a node's excerpt when it is opened. Overlap mode opens the overlap findings panel and outlines a shown finding's repository groups or file nodes. |
 | `frontend/src/components/MapOverlapPanel.tsx` | The Map's Overlap panel: overlap findings (known ones left out) filtered by method and review status, with `Show on map` and the Command Center hand-off. |
 | `frontend/src/components/MapSearch.tsx` | The Map's search box: finds a file or symbol and opens its neighbourhood in Evidence. |

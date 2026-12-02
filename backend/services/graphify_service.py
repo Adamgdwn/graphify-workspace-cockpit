@@ -21,7 +21,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Literal, Sequence
+from typing import Iterable, Sequence
 
 GRAPHIFY_EXECUTABLE = "graphify"
 GRAPHIFY_MODULE = "graphify"
@@ -31,7 +31,6 @@ GRAPHIFY_COMMAND_FAILED = "GRAPHIFY_COMMAND_FAILED"
 GRAPHIFY_BLOCKED = "GRAPHIFY_BLOCKED"
 GRAPHIFY_VERSION_UNKNOWN = "GRAPHIFY_VERSION_UNKNOWN"
 
-GraphifyAskMode = Literal["query", "path", "explain"]
 
 
 @dataclass(frozen=True)
@@ -115,27 +114,6 @@ def get_graphify_status(
         status["code"] = GRAPHIFY_VERSION_UNKNOWN
         status["message"] = "Graphify CLI was found, but its version could not be read."
     return status
-
-
-def run_graphify_ask(
-    *,
-    mode: GraphifyAskMode,
-    question: str,
-    graph_path: str | Path,
-    node_a: str | None = None,
-    node_b: str | None = None,
-    timeout: int = 30,
-) -> GraphifyCommandResult:
-    graph = str(graph_path)
-    if mode == "path":
-        if not node_a or not node_b:
-            raise ValueError("Path mode requires node_a and node_b.")
-        args = ["path", node_a, node_b, "--graph", graph]
-    elif mode == "explain":
-        args = ["explain", node_a or question, "--graph", graph]
-    else:
-        args = ["query", question, "--graph", graph]
-    return _run_graphify(args, timeout=timeout)
 
 
 def run_graphify_update(

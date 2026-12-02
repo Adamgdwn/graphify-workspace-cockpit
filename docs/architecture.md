@@ -15,7 +15,7 @@ Graphify Workspace Cockpit is a local web application that turns a Graphify `gra
 | Backend API | Python FastAPI | Graph query, recommendation, decision, action, decision-packet, overlap-review, chat, and config endpoints |
 | Rate Limiter | slowapi | 60 req/min per IP on all endpoints; `/health` exempt |
 | Graphify Adapter | Graphify CLI subprocess | Run `graphify query/path/explain` against user-selected `graph.json` |
-| Ollama Adapter | Ollama HTTP API | Local model synthesis for Ask, Recommendations, Chat, and graph-route decisions (optional — degrades gracefully) |
+| Ollama Adapter | Ollama HTTP API | Local model synthesis for Recommendations, Chat, overlap triage and graph-route decisions (optional — degrades gracefully) |
 | Graph Escalation Adapter | Graphify CLI `extract` | Optional elevated graph extraction for selected workspace scopes when explicitly enabled by env |
 | Frontend Shell | React/Vite TypeScript | Seven-tab cockpit: Command, Ask, Map, Decisions, Recommendations, Work Queue, Settings |
 | Command Center | React tab (`Dashboard.tsx`) | First-screen attention surface for pending recommendations, accepted-not-queued work, dry-run-ready actions, untriaged overlaps, graph freshness, and semantic freshness |
@@ -32,7 +32,7 @@ Graphify Workspace Cockpit is a local web application that turns a Graphify `gra
 ## Data Flow
 
 1. User loads cockpit → Command Center fetches current recommendations, actions, overlap status, and graph health signals
-2. User asks a question (Ask tab) → backend selects graphify tool path, runs CLI with cluster-filtered context, optionally synthesizes with Ollama, returns answer + evidence nodes
+2. User asks a question (Ask tab) → backend sends the agents' lookup request (`search` for a question, `trace` both ways to explain a name, `trace` with a target for a path) to the lookup index in-process, returns the answer's status, notes and freshness, its `repo:path:line` evidence handles, and follow-ups
 3. User inspects map → frontend renders Cytoscape.js at project/cluster level from `/graph/summary`; Evidence (file level) loads one scope at a time from `/graph/evidence` (the whole graph when it is small, one group, or a node's neighbourhood), search comes from `/graph/search`, and an opened node's excerpt and purpose from `/graph/node`; source chip shows active source count
 4. Model generates recommendation → backend runs Ollama prompt against cluster-filtered graph context, writes structured card to `workspace/state/recommendations/`
 5. User reviews decision packet → backend assembles recommendation, evidence-node provenance, overlap dossier, related decisions, queued action state, next approval gate, and Markdown export text without mutating state
@@ -101,7 +101,7 @@ workspace/state/
 | Node 20+ / npm | Frontend build | Yes |
 | React 18 + Vite | Frontend framework | Yes |
 | Cytoscape.js | Graph visualization | Yes |
-| Ollama | Local model synthesis for Ask, Recommendations, Chat | Optional — degrades gracefully |
+| Ollama | Local model synthesis for Recommendations, Chat and overlap triage | Optional — degrades gracefully |
 
 ## Environment Variables
 
