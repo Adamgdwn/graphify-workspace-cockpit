@@ -19,12 +19,13 @@ large source files. For the fuller narrative, read `docs/architecture.md`.
 | Storage readiness | `backend/storage_status.py` | File/Supabase readiness and schema-warning checks. |
 | Graphify runtime | `backend/services/graphify_service.py` | CLI wrapper, readiness checks, structured Graphify errors. |
 | Lookup engine | `backend/services/lookup_index.py`, `lookup_query.py`, `lookup_tools.py`, `findings.py` | Derived SQLite index, read-only query core, the one request contract shared by every surface, and the findings scan that fills the overlap and gap tables. |
-| Lookup surfaces | `backend/lookup.py`, `backend/routes/graph_query.py` | Command line (including the only index writes), MCP server over stdio, and `POST /api/graph/query`. |
+| Lookup surfaces | `backend/lookup.py`, `backend/routes/graph_query.py`, `backend/routes/findings.py` | Command line (including the only index writes), MCP server over stdio, `POST /api/graph/query`, and `GET /api/findings` for the cockpit. |
 | Cloud connectors | `backend/connectors/` | SharePoint/OneNote auth, adapter node contracts, and graph merge helpers. |
 | Frontend shell | `frontend/src/App.tsx` | Seven-tab shell and cross-tab state orchestration. |
 | API client | `frontend/src/api/client.ts` | Shared backend requests, `VITE_API_URL`, API-key header, error normalization. |
 | Command Center | `frontend/src/tabs/Dashboard.tsx` | Runtime readiness panel and attention cards. |
 | Map | `frontend/src/tabs/Map.tsx` | Cytoscape graph view and drill-down behavior. |
+| Findings | `frontend/src/tabs/Findings.tsx` | Gap check matrix and overlap list from the lookup index's findings scan, with review status by fingerprint. |
 | Settings | `frontend/src/tabs/Settings.tsx` | Graph activation/upload, API key, Graphify/Ollama/readiness controls. |
 | Assistant | `frontend/src/components/AICopilot.tsx` | Floating SSE chat overlay. |
 

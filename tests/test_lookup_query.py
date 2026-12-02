@@ -259,6 +259,33 @@ def test_findings_gap_lists_failed_checks_per_repository(built: Path) -> None:
     conn.close()
 
 
+def test_findings_report_lists_every_finding_and_the_check_matrix(built: Path) -> None:
+    conn = lq.open_index(built)
+    assert lq.findings_report(conn)["reason"].endswith("index scan")
+    conn.close()
+
+    exact = fs.Finding("overlap", "exact_file", "exact_file:1",
+                       (fs.Location("alpha", "docs/standard.md"), fs.Location("beta", "docs/standard.md")),
+                       1.0, "Keep one source.", "2 identical files")
+    clone = fs.Finding("overlap", "token_clone", "token_clone:2",
+                       (fs.Location("alpha", "app/svc.py", 20, 40), fs.Location("alpha", "app/api.py", 5, 25)),
+                       0.6, "Extract it.", "a block")
+    checks = {("alpha", "tests"): "fail", ("beta", "tests"): "pass", ("beta", "ci"): "skip"}
+    _store(built, [clone, exact, *fs.gap_findings(checks)], checks)
+    conn = lq.open_index(built)
+    report = lq.findings_report(conn, baseline=lq.Baseline(frozenset({"exact_file:1"}), "2026-12-02T12:00:00+00:00"))
+    conn.close()
+
+    assert report["status"] == "ok" and report["scan"]["files_read"] == "10"
+    assert [(f["fingerprint"], f["known"]) for f in report["overlaps"]] == [("exact_file:1", True),
+                                                                           ("token_clone:2", False)]
+    assert report["overlaps"][1]["locations"][0] == {"repo": "alpha", "path": "app/svc.py", "start_line": 20,
+                                                     "end_line": 40, "handle": "alpha:app/svc.py:20-40"}
+    assert [g["fingerprint"] for g in report["gaps"]] == ["gap:alpha:tests"]
+    assert report["checks"] == {"alpha": {"tests": "fail"}, "beta": {"ci": "skip", "tests": "pass"}}
+    assert report["repo_problems"] == {"alpha": [], "beta": []}
+
+
 def test_repo_problems_report_stale_repositories(conn, tmp_path: Path) -> None:
     assert lq.repo_problems(conn) == {"alpha": (), "beta": ()}
 

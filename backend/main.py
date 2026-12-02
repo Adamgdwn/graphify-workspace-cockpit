@@ -37,6 +37,7 @@ try:
     from backend.routes import cluster_selection as _cluster_selection_routes
     from backend.routes import connectors as _connector_routes
     from backend.routes import decisions as _decision_routes
+    from backend.routes import findings as _findings_routes
     from backend.routes import graph_query as _graph_query_routes
     from backend.routes import runtime as _runtime_routes
     from backend.routes import workspace_scope as _workspace_scope_routes
@@ -78,6 +79,7 @@ except ModuleNotFoundError:
     from routes import cluster_selection as _cluster_selection_routes
     from routes import connectors as _connector_routes
     from routes import decisions as _decision_routes
+    from routes import findings as _findings_routes
     from routes import graph_query as _graph_query_routes
     from routes import runtime as _runtime_routes
     from routes import workspace_scope as _workspace_scope_routes
@@ -965,6 +967,7 @@ def _ask_deps() -> AskDeps:
 _ask_router, ask = create_ask_router(_ask_deps)
 app.include_router(_ask_router)
 app.include_router(_graph_query_routes.create_graph_query_router(lambda: LOOKUP_INDEX_FILE))
+app.include_router(_findings_routes.create_findings_router(lambda: LOOKUP_INDEX_FILE))
 
 
 @app.get("/graph/summary")
@@ -4979,7 +4982,7 @@ def list_overlap_statuses() -> dict:
     return {"pairs": _load_overlap_statuses()}
 
 
-@app.patch("/overlap/status/{pair_key}")
+@app.patch("/overlap/status/{pair_key:path}")  # :path, so keys containing "/" are not a 404
 def patch_overlap_status(pair_key: str, req: PatchOverlapStatusRequest) -> dict:
     statuses = _load_overlap_statuses()
     now = datetime.now(tz=timezone.utc).isoformat()

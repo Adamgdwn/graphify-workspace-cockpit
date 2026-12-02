@@ -462,6 +462,13 @@ refreshing the index:
   - An overlap's fingerprint comes from its method and the files involved.
     Editing a copy keeps the fingerprint; a new copy of the same block makes
     a new finding.
+- **Cockpit.** The Findings tab shows the repository-by-check matrix and every
+  overlap, filtered by method and repository, with known (baseline) and
+  dismissed findings hidden until asked for. It reads `GET /api/findings`:
+  the same stored scan, not cut to a token budget, each finding with a `known`
+  flag. "Dismiss as intended" saves a review status through
+  `PATCH /overlap/status/{fingerprint}`, so the fingerprint is the finding's
+  one ID in the page and in the status store.
 
 ### MCP server (Claude Code, Codex)
 

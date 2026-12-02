@@ -333,6 +333,40 @@ def repo_problems(conn: sqlite3.Connection) -> dict[str, tuple[str, ...]]:
     return {state.name: state.problems for state in _repo_states(conn, ids)}
 
 
+def findings_report(conn: sqlite3.Connection | None, *, baseline: Baseline | None = None) -> dict:
+    """Every stored finding with its locations, and the repository-by-check matrix, for the cockpit.
+
+    Unlike ``findings`` it is not cut to a token budget and hides nothing: each
+    finding carries ``known`` (in the baseline) so the page can filter.
+    Overlaps use the same ranking as ``findings``.
+    """
+    problem = _index_problem(conn)
+    scan: dict[str, str] = {}
+    if problem is None:
+        assert conn is not None
+        scan = dict(conn.execute("SELECT key, value FROM findings_scan").fetchall())
+        if not scan:
+            problem = "no findings scan has run; run: python -m backend.lookup index scan"
+    if problem is not None:
+        return {"status": "not_indexed", "reason": problem}
+    assert conn is not None
+    known = baseline.fingerprints if baseline else frozenset()
+    checks: dict[str, dict[str, str]] = defaultdict(dict)
+    for repo, name, status in conn.execute("SELECT repo, check_name, status FROM finding_checks ORDER BY repo"):
+        checks[repo][name] = status
+    gaps = sorted(_stored_findings(conn, "gap", None), key=lambda f: f.fingerprint)
+    return {
+        "status": "ok",
+        "reason": None,
+        "scan": scan,
+        "baseline_recorded_at": baseline.recorded_at if baseline else None,
+        "overlaps": [f.as_dict(f.fingerprint in known) for f in _ranked_overlaps(_stored_findings(conn, "overlap", None))],
+        "gaps": [f.as_dict(f.fingerprint in known) for f in gaps],
+        "checks": dict(checks),
+        "repo_problems": {name: list(found) for name, found in repo_problems(conn).items()},
+    }
+
+
 # --------------------------------------------------------------- assembling
 
 
@@ -920,6 +954,9 @@ _METHOD_ORDER = {"exact_file": 0, "exact_section": 1, "token_clone": 2, "near_du
 _OTHERS_SHOWN = 3  # other locations named in one overlap line
 
 
+_StoredLocation = tuple[str, str, int | None, int | None]  # repo, path, start line, end line
+
+
 @dataclass(frozen=True)
 class _StoredFinding:
     fingerprint: str
@@ -927,21 +964,32 @@ class _StoredFinding:
     score: float
     action: str
     detail: str
-    handles: tuple[str, ...]
-    repos: frozenset[str]
+    locations: tuple[_StoredLocation, ...]
+
+    @property
+    def handles(self) -> tuple[str, ...]:
+        return tuple(location_handle(*loc) for loc in self.locations)
+
+    @property
+    def repos(self) -> frozenset[str]:
+        return frozenset(loc[0] for loc in self.locations)
+
+    def as_dict(self, known: bool) -> dict:
+        locations = [{"repo": repo, "path": path, "start_line": start, "end_line": end,
+                      "handle": location_handle(repo, path, start, end)} for repo, path, start, end in self.locations]
+        return {"fingerprint": self.fingerprint, "method": self.method, "score": self.score, "action": self.action,
+                "detail": self.detail, "known": known, "locations": locations}
 
 
 def _stored_findings(conn: sqlite3.Connection, kind: FindingKind, repo: str | None) -> list[_StoredFinding]:
-    locations: dict[int, list[tuple[str, str, int | None, int | None]]] = defaultdict(list)
+    locations: dict[int, list[_StoredLocation]] = defaultdict(list)
     for finding_id, *location in conn.execute(
         "SELECT l.finding_id, l.repo, l.path, l.start_line, l.end_line FROM finding_locations l "
         "JOIN findings f ON f.finding_id = l.finding_id WHERE f.kind = ? ORDER BY l.finding_id, l.position", (kind,)
     ):
         locations[finding_id].append(tuple(location))
     stored = [
-        _StoredFinding(fingerprint, method, score, action, detail,
-                       tuple(location_handle(*loc) for loc in locations[finding_id]),
-                       frozenset(loc[0] for loc in locations[finding_id]))
+        _StoredFinding(fingerprint, method, score, action, detail, tuple(locations[finding_id]))
         for finding_id, fingerprint, method, score, action, detail in conn.execute(
             "SELECT finding_id, fingerprint, method, score, action, detail FROM findings WHERE kind = ?", (kind,)
         )
@@ -949,11 +997,15 @@ def _stored_findings(conn: sqlite3.Connection, kind: FindingKind, repo: str | No
     return [finding for finding in stored if repo is None or repo in finding.repos]
 
 
+def _ranked_overlaps(stored: Sequence[_StoredFinding]) -> list[_StoredFinding]:
+    """Strongest method first, then the most repositories, then the highest score."""
+    return sorted(stored, key=lambda f: (_METHOD_ORDER.get(f.method, 9), -len(f.repos), -f.score, f.handles))
+
+
 def _overlap_items(stored: Sequence[_StoredFinding]) -> list[Item]:
     """One item per overlap: its first location, the others and the suggested action in the note."""
-    ranked = sorted(stored, key=lambda f: (_METHOD_ORDER.get(f.method, 9), -len(f.repos), -f.score, f.handles))
     items: list[Item] = []
-    for finding in ranked:
+    for finding in _ranked_overlaps(stored):
         others = list(finding.handles[1:1 + _OTHERS_SHOWN])
         if len(finding.handles) > 1 + _OTHERS_SHOWN:
             others.append(f"{len(finding.handles) - 1 - _OTHERS_SHOWN} more")

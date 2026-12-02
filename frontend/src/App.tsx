@@ -13,13 +13,14 @@ import type { ActiveCockpitContext } from "./domain/cockpitContext";
 const Ask = lazy(() => import("./tabs/Ask").then((m) => ({ default: m.Ask })));
 const Decisions = lazy(() => import("./tabs/Decisions").then((m) => ({ default: m.Decisions })));
 const FileImportance = lazy(() => import("./tabs/FileImportance").then((m) => ({ default: m.FileImportance })));
+const Findings = lazy(() => import("./tabs/Findings").then((m) => ({ default: m.Findings })));
 const Map = lazy(() => import("./tabs/Map").then((m) => ({ default: m.Map })));
 const Recommendations = lazy(() => import("./tabs/Recommendations").then((m) => ({ default: m.Recommendations })));
 const Settings = lazy(() => import("./tabs/Settings").then((m) => ({ default: m.Settings })));
 const WorkspaceScope = lazy(() => import("./tabs/WorkspaceScope").then((m) => ({ default: m.WorkspaceScope })));
 const WorkQueue = lazy(() => import("./tabs/WorkQueue").then((m) => ({ default: m.WorkQueue })));
 
-type Tab = "dashboard" | "ask" | "scope" | "importance" | "map" | "decisions" | "recommendations" | "work-queue" | "settings";
+type Tab = "dashboard" | "ask" | "scope" | "importance" | "map" | "findings" | "decisions" | "recommendations" | "work-queue" | "settings";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "dashboard", label: "Command" },
@@ -27,6 +28,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "scope", label: "Scope" },
   { id: "importance", label: "Importance Criteria Table" },
   { id: "map", label: "Map" },
+  { id: "findings", label: "Findings" },
   { id: "decisions", label: "Decisions" },
   { id: "recommendations", label: "Recommendations" },
   { id: "work-queue", label: "Work Queue" },
@@ -164,7 +166,8 @@ export default function App() {
             {active === "scope" && <ErrorBoundary tabName="Workspace Scope"><WorkspaceScope onGenerated={() => setActive("map")} /></ErrorBoundary>}
             {active === "importance" && <ErrorBoundary tabName="Importance Criteria Table"><FileImportance /></ErrorBoundary>}
             {active === "map" && <ErrorBoundary tabName="Map"><Map activeContext={activeContext} onNavigateScope={() => setActive("scope")} onActiveContextChange={setActiveContext} /></ErrorBoundary>}
-            {active === "decisions" && <ErrorBoundary tabName="Decisions"><Decisions onActiveContextChange={setActiveContext} /></ErrorBoundary>}
+            {active === "findings" && <ErrorBoundary tabName="Findings"><Findings /></ErrorBoundary>}
+            {active === "decisions" &&<ErrorBoundary tabName="Decisions"><Decisions onActiveContextChange={setActiveContext} /></ErrorBoundary>}
             {active === "recommendations" && <ErrorBoundary tabName="Recommendations"><Recommendations onEvidenceNavigate={navigateToMapContext} /></ErrorBoundary>}
             {active === "work-queue" && <ErrorBoundary tabName="Work Queue"><WorkQueue /></ErrorBoundary>}
             {active === "settings" && <ErrorBoundary tabName="Settings"><Settings onNavigateScope={() => setActive("scope")} /></ErrorBoundary>}

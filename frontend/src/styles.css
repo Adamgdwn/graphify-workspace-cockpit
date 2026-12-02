@@ -6231,3 +6231,274 @@ body {
   outline: none;
 }
 .settings-mono-input:focus { border-color: #2a4080; }
+
+/* ── Findings tab (overlaps and gaps from the lookup index) ─────────────── */
+
+.fnd-pane {
+  height: 100%;
+  overflow-y: auto;
+  padding: 22px 24px;
+  background: #070a12;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.fnd-header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.fnd-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.fnd-meta {
+  color: #8a93ad;
+  font-size: 12px;
+}
+
+.fnd-header .fnd-btn {
+  margin-left: auto;
+}
+
+.fnd-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fnd-section-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fnd-count {
+  background: #1a2038;
+  color: #9aa6c8;
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 8px;
+  font-weight: 500;
+}
+
+.fnd-btn {
+  padding: 4px 10px;
+  border: 1px solid #2a2d3a;
+  border-radius: 4px;
+  background: #121624;
+  color: #c4cbe0;
+  font-size: 12px;
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.fnd-btn:hover:not(:disabled) {
+  border-color: #4a5a80;
+}
+
+.fnd-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.fnd-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #8fa8ff;
+  font-size: 12px;
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.fnd-error {
+  font-size: 13px;
+  color: #f0a0a0;
+  padding: 8px 12px;
+  background: rgba(224, 112, 112, 0.07);
+  border: 1px solid rgba(224, 112, 112, 0.25);
+  border-radius: 5px;
+}
+
+.fnd-empty {
+  color: #8a93ad;
+  font-size: 13px;
+}
+
+.fnd-empty p {
+  margin: 0 0 8px;
+}
+
+.fnd-code {
+  background: #10141f;
+  border: 1px solid #1f2436;
+  border-radius: 4px;
+  padding: 8px 10px;
+  font-size: 12px;
+  color: #c4cbe0;
+  overflow-x: auto;
+}
+
+.fnd-matrix-wrap {
+  overflow-x: auto;
+}
+
+.fnd-matrix {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.fnd-matrix th,
+.fnd-matrix td {
+  border: 1px solid #1f2436;
+  padding: 4px 10px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.fnd-matrix thead th {
+  color: #9aa6c8;
+  font-weight: 600;
+  background: #0d111c;
+}
+
+.fnd-matrix tbody th {
+  font-weight: 500;
+  color: #e8eaf0;
+}
+
+.fnd-cell {
+  text-align: center;
+  font-family: ui-monospace, "JetBrains Mono", monospace;
+}
+
+.fnd-pass { color: #6ee7a0; }
+.fnd-fail { color: #ffb4b4; background: rgba(248, 113, 113, 0.12); font-weight: 700; }
+.fnd-skip { color: #7d86a3; }
+.fnd-unknown { color: #f5d280; }
+
+.fnd-stale {
+  color: #f5d280;
+  font-weight: 400;
+  cursor: help;
+}
+
+.fnd-fixes {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: #c4cbe0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fnd-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 12px;
+  color: #c4cbe0;
+  align-items: center;
+}
+
+.fnd-filters select {
+  background: #121624;
+  color: #e8eaf0;
+  border: 1px solid #2a2d3a;
+  border-radius: 4px;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+
+.fnd-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fnd-card {
+  border: 1px solid #1f2436;
+  border-radius: 6px;
+  background: #0d111c;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fnd-dismissed {
+  opacity: 0.6;
+}
+
+.fnd-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.fnd-method {
+  font-weight: 700;
+  color: #e8eaf0;
+}
+
+.fnd-score,
+.fnd-repos {
+  color: #9aa6c8;
+}
+
+.fnd-tag {
+  border: 1px solid #2a2d3a;
+  border-radius: 8px;
+  padding: 0 6px;
+  color: #9aa6c8;
+  font-size: 11px;
+}
+
+.fnd-detail {
+  color: #c4cbe0;
+}
+
+.fnd-locations {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  color: #c4cbe0;
+}
+
+.fnd-locations code,
+.fnd-fingerprint {
+  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.fnd-action {
+  font-size: 12px;
+  color: #e8eaf0;
+}
+
+.fnd-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fnd-fingerprint {
+  color: #6b7594;
+  margin-right: auto;
+}

@@ -13,6 +13,8 @@ from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.server.mcpserver.exceptions import ToolError
 
 from backend import lookup, main
+from backend.services import findings as findings_store
+from backend.services import lookup_index
 from lookup_fixtures import alpha_repo, beta_repo, build_index
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -104,6 +106,31 @@ def test_api_answers_not_indexed_when_no_index_exists(monkeypatch, tmp_path: Pat
     payload = TestClient(main.app).post("/api/graph/query", json={"tool": "search", "text": "x"}).json()
     assert payload["status"] == "not_indexed"
     assert not missing.exists()  # reading never creates the index
+
+
+def test_findings_endpoint_serves_the_report_and_saves_review_status(monkeypatch, client, db_path: Path,
+                                                                     tmp_path: Path) -> None:
+    assert client.get("/api/findings").json()["status"] == "not_indexed"
+
+    clone = findings_store.Finding(
+        "overlap", "token_clone", "token_clone:ab12",
+        (findings_store.Location("alpha", "app/svc.py", 1, 9), findings_store.Location("beta", "lib/b.py", 3, 11)),
+        0.7, "Extract it.", "a block")
+    writer = lookup_index.connect(db_path)
+    findings_store.write_findings(writer, findings_store.ScanResult(
+        (clone,), {("alpha", "tests"): "pass"}, 4, 0, (), "2026-12-02T12:00:00+00:00"))
+    writer.close()
+
+    report = client.get("/api/findings").json()
+    assert report["status"] == "ok" and report["overlaps"][0]["fingerprint"] == "token_clone:ab12"
+    assert report["checks"] == {"alpha": {"tests": "pass"}}
+    assert report["check_info"]["tests"]["default"] is True
+
+    monkeypatch.setattr(main, "OVERLAP_STATUS_FILE", tmp_path / "overlap-status.json")
+    for key in ("token_clone:ab12", "docs/a___docs/b"):  # old cluster keys can hold "/"
+        saved = client.patch(f"/overlap/status/{key}", json={"status": "dismissed"})
+        assert saved.status_code == 200 and saved.json()["pair_key"] == key
+    assert set(client.get("/overlap/status").json()["pairs"]) == {"token_clone:ab12", "docs/a___docs/b"}
 
 
 def test_api_requires_the_configured_key(monkeypatch, db_path: Path) -> None:

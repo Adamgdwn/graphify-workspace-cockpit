@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-02T08:26:08-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 is next
+Last updated: 2026-12-02T09:02:08-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 in progress (slice 10a task complete; 10b next)
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -825,6 +825,53 @@ Findings to carry forward:
   the hash and clone tiers left unexplained, and store them as findings, so
   overlap review uses the findings fingerprint as its one stable ID.
 - Target label: Integration complete.
+- Slices (2026-12-02). `Map.tsx` is 5,889 lines with no frontend tests, and
+  its overlap mode is built on the full-graph payload (group maps, physical
+  link keys and browser scoring all read it). So the chunk lands in slices,
+  each usable on its own:
+  1. 10a: findings in the cockpit. A read endpoint and a Findings tab; review
+     status keyed by fingerprint.
+  2. 10b: embedding tier. Semantic links joined to index locations, dropped
+     when a hash or clone tier already explains the files or both ends are in
+     one file, and stored as findings.
+  3. 10c: the Map's overlap mode and the Command Center read findings. This
+     removes the browser rule sets, `/graph/overlap-summary` and
+     `/graph/overlap-report`.
+  4. 10d: Evidence becomes search plus scoped neighbourhood requests instead
+     of `/graph/full`.
+  5. 10e: Ask answers through the query service instead of one Graphify
+     process per question.
+- Slice 10a result (2026-12-02): Task complete.
+  - `lookup_query.findings_report`: every stored finding with structured
+    locations and a `known` (baseline) flag, the check matrix and freshness
+    problems per repository. It is not budgeted and hides nothing; the page
+    filters. Overlaps use the same ranking as the `findings` tool.
+  - `GET /api/findings` (`backend/routes/findings.py`, read-only) adds the
+    check descriptions.
+  - Findings tab (`frontend/src/tabs/Findings.tsx`):
+    - A repository-by-check table, with status shown as text and colour and
+      stale repositories marked "not current".
+    - The fix for each failing check.
+    - Overlaps filtered by method and repository, with known and dismissed
+      findings hidden until asked for, 100 at a time.
+    - "Dismiss as intended" and "Reopen" save through `/overlap/status` with
+      the fingerprint as the key. This closes the audit's
+      `gaps-undersurfaced` finding, and the fingerprint is now the one ID for
+      findings.
+  - Fixed the audit's `overlap-pair-identity` 404: `PATCH /overlap/status`
+    took a plain path segment, so the old cluster keys containing `/` never
+    saved. It now takes the full path.
+  - Tests: 2 new (the report; the endpoint and status keys containing `/`).
+    200 pass. Typecheck and production build clean. New functions score 10
+    or below.
+  - Real run: the backend served a copy of the Chunk 9 scratch index (313
+    overlaps, 11 failed checks, 14 repositories) to the Vite dev server.
+    - The tab rendered the matrix and the list.
+    - A dismissal saved under its fingerprint and hid the card (312 of 313
+      shown).
+    - The only console error was the existing missing favicon.
+  - Not done here: the Map and Command Center still use the semantic-link
+    overlap views (10c), and the real index is still not built.
 
 ### Chunk 11: Business documents and other machines
 
@@ -919,3 +966,13 @@ Findings to carry forward:
     repository and uncommitted there.
   - 182 tests pass (9 for the harness).
   - Only aggregates are recorded here.
+- 2026-12-02T09:02:08-06:00: Chunk 10 split into slices 10a to 10e; slice
+  10a (findings in the cockpit) task complete.
+  - The plain-search instruction edits from Chunk 8 were committed in their
+    own repositories (eight commits, not pushed). Each was committed on the
+    checked-out branch, except one repository that merges through pull
+    requests, which got its own branch. One unrelated uncommitted edit was
+    left out of its file's commit. One detached checkout and one folder that
+    is not a git repository keep the edit uncommitted.
+  - 200 tests pass; typecheck and production build clean; real run against
+    the Chunk 9 scratch index as recorded in the slice result.
