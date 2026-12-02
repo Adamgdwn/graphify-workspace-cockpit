@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-02T12:52:53-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 slices 10a to 10f task complete (integration waits on the real index); Chunk 11 slice 11a (copy inventory) task complete, 11b next
+Last updated: 2026-12-02T15:59:57-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 slices 10a to 10f task complete (integration waits on the real index); Chunk 11 slices 11a (copy inventory) and 11b (which copy is current) task complete, 11c next
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -1300,6 +1300,72 @@ Findings to carry forward:
     - Metadata root: 5,719 entries and 913 cloud-only files, identical before
       and after, 0 changed.
     - It held no code project folders, so no copy was found there.
+- Slice 11b result (2026-12-02): Task complete.
+  - `backend/services/working_copy_status.py`, run by `copies scan` after
+    grouping. Each group gets a verdict, `diverged`, `stale copies` or
+    `in step`; the command prints diverged groups first.
+  - Git copies in full roots are compared by commits.
+    - A copy's own work is every commit on `HEAD` or a local branch.
+    - The other copy has that work when it holds the commit on any branch,
+      remote-tracking branches included: a commit it has only fetched is
+      still safe there.
+    - Uncommitted changes come from `git status` with optional locks off.
+    - Nothing is fetched.
+  - Other pairs are compared by file listing: files only in one copy, and
+    files that differ, with the newer side by modified time.
+    - A file differs when its size differs or, in two full roots, its hash
+      does (up to 500 files hashed per pair).
+    - In a metadata root a same-size file with another time is counted as
+      unconfirmed, because nothing there is opened.
+    - A path only in one copy does not count when the other copy's git
+      ignore rules exclude it (`git check-ignore`, full roots only).
+  - Linked worktrees of one repository share its commits. One copy stands
+    for each repository, its main checkout or else its newest worktree. The
+    other worktrees are listed with their branch and uncommitted changes,
+    and left out of the verdict.
+  - The current copy is the one no other copy has work over. Ties prefer a
+    git copy, then a full root, then the newest change. When none qualifies
+    the group is diverged.
+  - The verdict is prefixed to each `folder_copy` finding's detail. The full
+    comparison (copies, branches, uncommitted paths, and per-pair commits
+    and files) is stored in the `copy_status` table of
+    `working-copies.sqlite3`, for 11c and 11d.
+  - `run_git` now passes standard input (for `check-ignore`) and treats exit
+    status 1 as "nothing matched". The listing no longer includes a
+    worktree's `.git` pointer file.
+  - The first real run corrected the model three times:
+    - Comparing only the checked-out branches left a main checkout on a
+      feature branch uncompared with a clone on `main`. All local branches
+      are compared now.
+    - Linked worktrees were judged as competing copies, so a worktree with
+      uncommitted edits made its group diverged. One copy now stands for
+      each repository.
+    - Counting remote-tracking branches as a copy's own work reported
+      commits already on the server as work another copy lacked. They now
+      count only on the receiving side.
+  - Tests: 197 pass. `tests/test_working_copy_status.py` is new, with 4
+    tests:
+    - A repository, a clone one commit behind, a linked worktree on a
+      feature branch, and a non-git backup holding ignored build output give
+      `stale copies`, with the right counts.
+    - Uncommitted work in the behind clone makes the group diverged. A file
+      with the same contents and a new time is not a change. The whole root,
+      git directories included, is unchanged after the scan; plain
+      `git status` would have rewritten that clone's index.
+    - A commit the other copy has fetched is not work it lacks.
+    - Status parsing skips a rename's original path and secret names.
+  - The planted 11a test now checks the comparison under the same
+    read-only spies, and that the metadata-root copy's same-size files are
+    unconfirmed. A new test covers an orphaned worktree's `.git` file.
+  - Complexity: `git_state` 15 (guards on each git answer) and `_changed` 12,
+    in the review band and tested.
+  - Real run of the owner's roots (scratch index; aggregates only):
+    - 8 copy groups: 3 diverged, 5 with stale copies, 0 in step.
+    - The comparison took 4.8 s, and the whole tune-up 17 s warm.
+    - The git directories of the 20 grouped git folders (5,797 entries)
+      were unchanged after the scan.
+    - Metadata root: 5,719 entries and 913 cloud-only files, identical
+      before and after, 0 changed.
 - Done when: a planted test pair is detected and ranked correctly with the
   right attribution. A planted pair means a scratch copy of a repository,
   plus a non-git copy with a renamed folder, each with diverging changes.
@@ -1434,3 +1500,7 @@ Findings to carry forward:
 - 2026-12-02T12:52:53-06:00: Chunk 11 slice 11a (copy inventory) task complete. 192 tests pass.
   The real tune-up of the owner's roots ran against a scratch index, left
   the metadata root unchanged, and is recorded as aggregates only.
+- 2026-12-02T15:59:57-06:00: Chunk 11 slice 11b (which copy is current, and
+  how copies differ) task complete. 197 tests pass. The real run used a
+  scratch index, changed nothing in the grouped git folders' git directories
+  or the metadata root, and is recorded as aggregates only.

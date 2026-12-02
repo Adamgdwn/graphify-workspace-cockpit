@@ -22,6 +22,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 from typing import Literal, Sequence
@@ -33,6 +34,7 @@ from backend.services import findings as findings_store
 from backend.services import lookup_index as index
 from backend.services import semantic_findings
 from backend.services import working_copies as copies
+from backend.services import working_copy_status as copy_status
 from backend.services.lookup_tools import (
     SEARCH_KINDS,
     TOOL_DESCRIPTIONS,
@@ -157,7 +159,8 @@ def build_parser() -> argparse.ArgumentParser:
     copy = commands.add_parser("copies", help="find copies of a project across the folders in working-copy-roots.json")
     copy_actions = copy.add_subparsers(dest="action", required=True)
     copy_scan = copy_actions.add_parser("scan", help="the full scan (tune-up): list every root, group the copies, "
-                                                     "and replace the folder_copy findings")
+                                                     "say which copy is current and how the others differ, and "
+                                                     "replace the folder_copy findings")
     copy_scan.add_argument("--verify", action="store_true",
                            help="also snapshot each metadata root before and after, and report any change")
     copy_actions.add_parser("roots", help="show the configured roots and their modes")
@@ -284,17 +287,27 @@ def _copies(args: argparse.Namespace) -> int:
     metadata = [root for root in roots if root.mode == "metadata"]
     before = {root.label: copies.metadata_snapshot(root.path) for root in metadata} if args.verify else {}
     result = copies.scan(roots)
+    started = time.perf_counter()
+    statuses = copy_status.assess(result)
+    compare_seconds = time.perf_counter() - started
     inventory = copies.connect_inventory(copies.inventory_path(args.index))
     try:
         copies.write_inventory(inventory, result)
+        copy_status.write_statuses(inventory, result, statuses)
     finally:
         inventory.close()
     conn = index.connect(args.index)
     try:
-        copies.write_copy_findings(conn, result.findings())
+        copies.write_copy_findings(conn, [copy_status.with_summary(finding, status, result.folders)
+                                          for finding, status in zip(result.findings(), statuses, strict=True)])
     finally:
         conn.close()
     _print_copy_scan(result)
+    verdicts = Counter(status.status for status in statuses)
+    print(f"compared the copies in {compare_seconds:.1f} s: "
+          f"{', '.join(f'{verdicts[name]} {name}' for name in ('diverged', 'stale copies', 'in step'))}")
+    for position in copy_status.attention_order(statuses):
+        print("\n".join(copy_status.describe(result.folders, statuses[position])))
     return _verify_metadata(metadata, before) if args.verify else 0
 
 

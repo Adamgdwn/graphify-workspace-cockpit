@@ -6,6 +6,30 @@ changed, or fixed in that chunk.
 
 ---
 
+## Working Copies: Which Copy Is Current (2026-12-02)
+
+### Added
+- `copies scan` now compares the copies in each group and gives a verdict:
+  `diverged`, `stale copies` or `in step`, diverged first
+  (`backend/services/working_copy_status.py`).
+  - Git copies: commits on any local branch that the other copy does not
+    hold (its fetched branches count as holding them), plus uncommitted
+    changes from `git status` with optional locks off. Nothing is fetched.
+  - Other copies: files only in one copy, and files that differ, with the
+    newer side. Contents are hashed only in full roots; in metadata roots a
+    same-size file with another time is reported as unconfirmed.
+  - Linked worktrees of one repository are listed with their branch and
+    uncommitted changes, and left out of the verdict.
+- Each `folder_copy` finding's detail starts with the verdict. The full
+  comparison is stored in `copy_status` in `working-copies.sqlite3`.
+
+### Changed
+- The copy scan's git runner passes standard input and treats exit status 1
+  as "nothing matched"; a worktree's `.git` pointer file is no longer listed
+  as a file.
+
+---
+
 ## Working Copies: Copy Inventory (2026-12-02)
 
 ### Added

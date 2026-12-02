@@ -16,6 +16,7 @@ from backend.services import findings as fs
 from backend.services import lookup_index as index
 from backend.services import lookup_query as lq
 from backend.services import working_copies as wc
+from backend.services import working_copy_status as st
 from lookup_fixtures import build_index
 
 FILES = {f"src/module_{i}.py": f"def step_{i}(value):\n    return value * {i} + {i * 7}\n" * (i + 2) for i in range(8)}
@@ -103,9 +104,9 @@ def _spies(monkeypatch=None):
     git_calls: list[Path] = []
     hashed: list[Path] = []
 
-    def git(folder: Path, args):
+    def git(folder: Path, args, stdin=None):
         git_calls.append(folder)
-        return wc.run_git(folder, args)
+        return wc.run_git(folder, args, stdin)
 
     def hasher(path: Path):
         hashed.append(path)
@@ -141,6 +142,17 @@ def test_planted_copies_are_grouped_and_the_metadata_root_is_only_listed(planted
     fork = next(f for f in result.folders if f.handle == "profile:Code/alpha-fork")
     assert fork.identity.primary == "github.com/someone-else/alpha-fork" and len(fork.identity.remotes) == 2
     assert "build-cache/out.bin" not in alpha.files and ".env" not in alpha.files  # ignored by git; secret name
+
+    # Slice 11b: the comparison runs under the same spies.
+    status = st.assess(result, git=git, hasher=hasher)[0]
+    at = {folder.handle: index for index, folder in enumerate(result.folders)}
+    alpha_i, backup_i, org_i = at["profile:Code/alpha"], at["profile:Old stuff/Ledger backup 2026"], at[
+        "org:Projects/Alpha (copy)"]
+    assert status.status == "diverged"  # the backup has new work, and alpha has files the backup lacks
+    backup_side = status.pair(alpha_i, backup_i).side(backup_i)
+    assert backup_side.only == ("notes/extra.md",) and backup_side.newer == ("src/module_1.py",)
+    org_pair = status.pair(alpha_i, org_i)
+    assert org_pair.unconfirmed == len(FILES) and org_pair.work(org_i) == 0  # same sizes; nothing opened to check
 
     # Read-only rules: no git command and no file opened in the metadata root, no secret or cloud file hashed.
     org = str(planted["org"])
@@ -183,6 +195,13 @@ def test_a_full_root_does_not_enter_other_roots_or_excluded_folders(tmp_path: Pa
     assert [f.handle for f in wc.scan(roots).folders] == ["profile:Code/app", "biz:app"]
 
 
+def test_a_worktree_pointer_file_is_not_listed(tmp_path: Path) -> None:
+    """A linked worktree whose repository is gone: git cannot read it, and its .git file is not content."""
+    _write(tmp_path / "orphan", {".git": "gitdir: Z:/gone/.git/worktrees/orphan\n", "package.json": "{}"})
+    folder = wc.scan([wc.Root("local", tmp_path, "full")]).folders[0]
+    assert folder.kind == "git" and not folder.identity.readable and set(folder.files) == {"package.json"}
+
+
 def test_remotes_are_normalised_without_credentials() -> None:
     for url in (REMOTE, "git@github.com:owner/alpha.git", "ssh://git@GitHub.com/owner/alpha/",
                 "https://github.com/owner/alpha"):
@@ -217,6 +236,7 @@ def test_the_cli_scan_writes_findings_the_file_scan_keeps(planted: dict, tmp_pat
     printed = capsys.readouterr().out
     assert "projects: 6 git, 2 other" in printed and "copy groups: 1 (4 folders)" in printed
     assert "org: " in printed and " 0 changed" in printed
+    assert "[diverged] Diverged: " in printed and "notes/extra.md" in printed
 
     conn = index.connect(db_path)
     fs.write_findings(conn, fs.ScanResult((), {}, 0, 0, (), "2026-12-02T12:00:00+00:00"))  # a file scan
@@ -224,7 +244,11 @@ def test_the_cli_scan_writes_findings_the_file_scan_keeps(planted: dict, tmp_pat
     conn.close()
     assert report["overlaps"] == [] and len(report["working_copies"]) == 1
     assert report["working_copies"][0]["locations"][0]["handle"].startswith(("profile:", "org:"))
+    assert report["working_copies"][0]["detail"].startswith("Diverged: ")
 
     inventory = wc.connect_inventory(wc.inventory_path(db_path))
     assert inventory.execute("SELECT count(*) FROM folders").fetchone()[0] == 8
+    fingerprint, status, detail = inventory.execute("SELECT fingerprint, status, detail FROM copy_status").fetchone()
     inventory.close()
+    assert fingerprint == report["working_copies"][0]["fingerprint"] and status == "diverged"
+    assert {pair["basis"] for pair in json.loads(detail)["pairs"]} == {"commits", "files"}

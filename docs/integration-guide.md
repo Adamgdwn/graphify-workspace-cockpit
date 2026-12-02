@@ -537,12 +537,35 @@ List the roots in `working-copy-roots.json` beside the index:
     files by path and size.
   - Folders with different main remotes are never grouped: they are
     separate projects that share a template.
+- **Which copy is current.** The scan then compares the copies in each group
+  and prints a verdict, diverged groups first:
+  - `diverged`: no copy has all the work. Fold the missing work into one
+    copy before archiving any.
+  - `stale copies`: one copy (marked `*`) has everything, and the others
+    lack some of it. They are candidates to archive.
+  - `in step`: no copy has work the current one lacks.
+- **How copies are compared.**
+  - Git copies in full roots compare commits. A copy's own work is every
+    commit on `HEAD` or a local branch. The other copy has that work when it
+    holds the commit on any branch, fetched branches included.
+  - Uncommitted changes come from `git status` with optional locks off.
+    Nothing is fetched.
+  - Other pairs compare file listings: files only in one copy, and files
+    that differ, with the newer side. Contents are hashed only in full
+    roots. In a metadata root a same-size file with another time is reported
+    as unconfirmed.
+  - Files the git copy's ignore rules exclude do not count.
+  - Linked worktrees (marked `~`) are listed with their branch and
+    uncommitted changes. The repository's main checkout stands for them in
+    the verdict.
 - **Timing.** On one profile folder with 66 projects and 50,000 files:
-  22 s the first time, 8 s warm.
+  22 s the first time and 8 s warm for the listing, plus about 5 s to
+  compare 8 groups.
 - **Output.**
-  - The listing goes to `working-copies.sqlite3`. The groups are in
-    `GET /api/findings` as `working_copies`, and in the `findings` tool for
-    agents.
+  - The listing goes to `working-copies.sqlite3`, and each group's comparison
+    to its `copy_status` table. The groups are in `GET /api/findings` as
+    `working_copies`, with the verdict at the start of each detail, and in
+    the `findings` tool for agents.
   - The cockpit's Working copies view comes in a later slice. Until then,
     triage and `Create task` refuse folder copies.
 

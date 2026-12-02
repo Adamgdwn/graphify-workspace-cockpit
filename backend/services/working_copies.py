@@ -48,7 +48,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from itertools import combinations
 from pathlib import Path, PurePosixPath
-from typing import Literal
+from typing import Literal, Protocol
 
 from . import findings as fs
 
@@ -238,7 +238,7 @@ def list_files(folder: Path, mode: Mode, counts: WalkCounts, keep: Callable[[str
         path, rel = stack.pop()
         for entry in _scandir(path, counts):
             child = f"{rel}/{entry.name}" if rel else entry.name
-            if _link(entry):
+            if _link(entry) or entry.name.lower() == ".git":  # a worktree's .git is a pointer file, not content
                 continue
             if entry.is_dir(follow_symlinks=False):
                 if _enter_project_dir(entry, mode):
@@ -257,8 +257,7 @@ def list_files(folder: Path, mode: Mode, counts: WalkCounts, keep: Callable[[str
 
 
 def _enter_project_dir(entry: os.DirEntry, mode: Mode) -> bool:
-    name = entry.name.lower()
-    if name == ".git" or name in SKIP_DIRS:
+    if entry.name.lower() in SKIP_DIRS:
         return False
     return not (mode == "full" and _attrs(entry) & _REPARSE)
 
@@ -275,20 +274,26 @@ class GitIdentity:
     readable: bool = False
 
 
-GitRunner = Callable[[Path, Sequence[str]], "str | None"]
+class GitRunner(Protocol):
+    def __call__(self, folder: Path, args: Sequence[str], stdin: str | None = None) -> str | None: ...
 
 
-def run_git(folder: Path, args: Sequence[str]) -> str | None:
-    """A read-only git command in a full-root folder: optional locks and the file-system monitor off."""
+def run_git(folder: Path, args: Sequence[str], stdin: str | None = None) -> str | None:
+    """A read-only git command in a full-root folder: optional locks and the file-system monitor off.
+
+    Exit status 1 is an answer, not a failure: ``config``, ``symbolic-ref`` and ``check-ignore`` use it
+    for "nothing matched". None means git could not answer (status 128, a timeout, or no git).
+    """
     env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
     try:
         done = subprocess.run(
             ["git", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "--no-optional-locks",
              "-C", str(folder), *args],
-            capture_output=True, timeout=GIT_TIMEOUT_S, check=True, env=env)
+            input=None if stdin is None else stdin.encode("utf-8"), capture_output=True, timeout=GIT_TIMEOUT_S,
+            env=env)
     except (OSError, subprocess.SubprocessError):
         return None
-    return done.stdout.decode("utf-8", "replace")
+    return done.stdout.decode("utf-8", "replace") if done.returncode in (0, 1) else None
 
 
 def normalise_remote(url: str) -> str:
