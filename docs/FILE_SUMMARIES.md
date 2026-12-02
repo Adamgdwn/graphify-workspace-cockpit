@@ -77,11 +77,18 @@ target file only when the current task needs its details.
 | `tests/test_lookup_query.py` | Query core tools, statuses (including not indexed), budget truncation, freshness, and handle resolution. |
 | `tests/test_lookup_surfaces.py` | Same answer on API, MCP and CLI; request validation; API key; MCP over real stdio; CLI index commands. |
 | `tests/lookup_fixtures.py` | Two small repository graphs shared by the lookup tests. |
+| `tests/test_lookup_benchmark.py` | Measurement harness scoring, transcript parsing, run planning, session isolation flags and the pass threshold. |
 | `tests/test_connector_ingest.py` | Connector graph node/link contracts and merge behavior. |
 | `tests/test_runtime_status.py` | Workspace readiness endpoint behavior. |
 | `tests/test_api_key_auth.py` | API-key middleware behavior. |
 | `tests/test_clean_state.py` | Empty-state local persistence behavior. |
 | `tests/test_supabase_schema_contract.py` | Supabase schema readiness contract. |
+
+## Scripts
+
+| Path | Summary |
+|---|---|
+| `scripts/lookup_benchmark.py` | Chunk 8 measurement harness: the same questions through isolated headless Claude Code sessions in four arms (native, Graphify CLI, lookup service, upstream MCP), scored against a private rubric, then summarised against the pass threshold recorded in the plan. |
 
 ## Docs
 

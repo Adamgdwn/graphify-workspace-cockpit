@@ -1,7 +1,7 @@
 # Start Here
 
 Last Updated: 2026-12-01T12:07:44-06:00
-Status: agent lookup engine plan active; Chunks 0 to 6 task complete, Chunk 7 integration complete (one repository rebuild deferred); Chunk 8 (measurement gate) next; it needs the real lookup index built and the MCP server registered (owner steps)
+Status: agent lookup engine plan active; Chunks 0 to 6 task complete, Chunk 7 integration complete (one repository rebuild deferred); Chunk 8 (measurement gate) task complete: no arm met the pre-recorded pass bar (the lookup service used 95% of native tokens, needing 75%; the Graphify CLI arm used 121%), so plain search stays the default, Graphify-first instructions are now optional, and the lookup service stays an optional tool (its `kind` defect fixed); next is Chunk 9
 Owner: Adam Goodwin
 
 ## Fast Startup
@@ -15,7 +15,7 @@ historical build log by default.
 3. Read `docs/2026-12-01-session-handoff.md` for the latest shutdown note.
 4. Read `docs/2026-12-01-agent-lookup-engine-plan.md` (the active plan). Its
    evidence is in `docs/2026-12-01-purpose-audit.md`.
-5. Start with Chunk 8 of the active plan unless Adam redirects.
+5. Continue Chunk 9 of the active plan (findings pipeline for overlaps and gaps) unless Adam redirects.
    `docs/relationship-map-plan.md` is paused; open it only for relationship-map
    history. `docs/session-handoff-2026-06-23.md` is the previous shutdown note.
 6. Open `docs/workspace-scope-and-signal-plan.md` only for completed scope/signal evidence.

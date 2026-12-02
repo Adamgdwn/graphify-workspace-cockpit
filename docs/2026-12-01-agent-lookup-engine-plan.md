@@ -554,6 +554,162 @@ Findings to carry forward:
 - Done when: results are recorded here with tokens, tool calls, time and
   correctness, and the owner has chosen the default.
 - Target label: Task complete.
+- Protocol (recorded 2026-12-01, before any scored run):
+  - Harness: `scripts/lookup_benchmark.py`, unit tested in
+    `tests/test_lookup_benchmark.py`. Each run is a fresh headless Claude Code
+    session (`claude -p`). It loads no user, project or local settings and no
+    other MCP servers, starts in an empty folder, and can read the
+    repositories.
+  - Arms. Every arm has Read, Grep and Glob, and adds:
+    - native: nothing.
+    - cli: Bash, limited to `graphify`.
+    - service: the `graph-lookup` MCP server.
+    - upstream: Graphify's own MCP server (`graphify.serve`).
+    - Each tool arm gets the same one-line hint to try its tool first. No arm
+      can edit files.
+  - Questions: 24 real questions over 14 repositories. 8 are cross-repo, 8
+    are single-repo structural (callers, callees, dependents, a call chain),
+    and 8 are exact-string controls where plain search should win.
+    - Ground truth comes from `git grep` over the source, not from the
+      index.
+    - The question file names private repositories, so it stays outside this
+      repository, as do the raw transcripts. Only aggregates are recorded
+      here.
+  - Scoring:
+    - Correctness: each question has a rubric of required items (files,
+      repositories or values). An answer scores the share it names, and a
+      run passes at 0.8 or above. Wrong extra items are not penalised
+      automatically; failures are spot-checked by hand.
+    - Tokens: every input token (including cached) plus output tokens.
+    - Also recorded: cost, tool calls, turns and time.
+    - Repetitions are averaged per question first. Arms are then compared
+      on the mean score and the median tokens across questions.
+  - Model: the owner's default (Opus, high effort). There are three
+    repetitions, shuffled within each repetition, and a scratch index
+    rebuilt from the current graphs.
+  - Pass threshold. An arm becomes the default only if all four hold:
+    1. On cross-repo and structural questions, its mean score is no more
+       than 0.05 below native.
+    2. On those questions, its median tokens are at most 75% of native.
+    3. On the exact-string controls, its mean score is no more than 0.05
+       below native.
+    4. On the controls, its median tokens are at most 110% of native.
+  - Open question 1: if upstream passes and comes within 10% of the service
+    on tokens and 0.05 on score, wrapping upstream is preferred, because it
+    is less code to own. Otherwise the service stays.
+- Pilot (2026-12-01, not scored): 2 questions (one cross-repo, one call
+  chain), 4 arms, 1 repetition, Opus at high effort.
+  - Harness fixes found by the pilot:
+    - On Windows, npm's `claude.cmd` wrapper mangles empty arguments, so the
+      harness now calls the real `claude.exe`.
+    - A session that fails to start now stops the run instead of being
+      recorded as a zero.
+  - All 8 answers were correct, with no permission denials. Each arm used
+    its own tool.
+  - Sessions used 43k to 97k tokens, $0.21 to $0.32 (as reported by the
+    CLI), 26 to 62 s and 6 to 28 tool calls. Most input tokens are the
+    cached system prompt and tool definitions.
+  - Observation: on the cross-repo question, one `search` call returned
+    every definition (14 across the 5 right repositories). The agent then
+    ran 27 greps to confirm it, because nothing in the answer says what the
+    index covers, and inline scripts in HTML files are not indexed. The
+    service was not changed before the scored run. If the run shows this
+    pattern, a coverage line in answers is the first fix to try.
+  - Complexity: in the harness, `verdict` scores 13 and `arm_stats` 11
+    (review band, both unit tested). Everything else is 8 or below.
+  - Full run: 24 questions × 4 arms × 3 repetitions = 288 sessions, about
+    3.5 hours sequentially.
+    - Owner decision (2026-12-01): measurement always runs on the owner's
+      subscription logins (Claude Code or Codex), never on the API. The
+      harness refuses to start if `ANTHROPIC_API_KEY` or
+      `ANTHROPIC_AUTH_TOKEN` is set.
+    - The CLI's cost figure (about $70 at pilot rates) is an API-equivalent
+      number only. The real cost is subscription usage.
+    - The run resumes where it stopped if a usage limit interrupts it.
+  - Correction before scoring:
+    - The first full run was stopped after 24 sessions, and its rows were
+      discarded.
+    - The sessions could read each repository but not their common parent
+      folder, so a search across every repository was denied. The native
+      arm then had to search one repository at a time, which biased tool
+      calls against it.
+    - Sessions now read the common parent, as they would in normal use. The
+      run restarted from zero.
+- Result (2026-12-01, decided 2026-12-02): Task complete.
+  - The run: 288 of 288 sessions, no errors. About 2.5 hours of session
+    time, about $34 as API-equivalent figures (subscription usage, not
+    billed).
+  - Results. "Lookup" means the 16 cross-repo and structural questions;
+    "controls" means the 8 exact-string questions. Tokens are medians
+    across questions, each averaged over 3 repetitions:
+
+    | Arm | Lookup score | Lookup tokens | vs native | Controls tokens | vs native | Median calls (lookup) |
+    |---|---|---|---|---|---|---|
+    | native | 1.00 | 32.2k | 100% | 27.1k | 100% | 3.7 |
+    | cli | 1.00 | 38.9k | 121% | 33.3k | 123% | 4.0 |
+    | service | 0.99 | 30.7k | 95% | 29.2k | 108% | 4.5 |
+    | upstream | 0.99 | 33.5k | 104% | 31.8k | 118% | 2.8 |
+
+  - Verdict against the threshold recorded before the run: no arm passes.
+    - Every arm was as accurate as native.
+    - None reached 75% of native's tokens. The service came closest, at
+      95%.
+    - The service stayed within 110% on the controls; upstream and cli did
+      not.
+    - Open question 1 is moot, because neither MCP server passes.
+  - Why:
+    - Correctness: all arms scored 0.99 to 1.00. Two answers scored below
+      0.8 (one service, one upstream), and both missed one repository.
+      These questions can't separate the arms on accuracy.
+    - Fixed overhead: each tool arm starts higher than native. The
+      smallest sessions were 14.6k tokens (native), 17.3k (cli), 17.9k
+      (service) and 21.5k (upstream). Plain search answered most questions
+      in about 3 calls, which left little to save.
+    - Verification: the service was used in 65 of 72 runs, and every one
+      of those also searched or read files. Agents confirm the index rather
+      than trust it.
+    - Upstream: its tools were used in only 21 of 72 runs.
+    - Per question: the service was cheaper than native on 7 of 24. Best
+      0.48× (a shell function copied across repositories); worst 2.04× (a
+      key in a YAML file).
+  - Service defect found:
+    - `search` accepts any `kind`. Agents passed `kind: "function"` in 11 of
+      74 searches; it is not a valid kind, and the service answered
+      "nothing found (the index covers this)". That is a false negative
+      stated with confidence, which sent agents back to grep.
+    - Smallest fix: accept only the real kinds and reject anything else
+      with a message listing them.
+    - Not fixed during the run, because it would have changed the service
+      under test. Fixed after the owner's decision (below).
+  - Current instructions: the cli arm follows the workspace instructions
+    ("first run `graphify query`"). It used 21% more tokens than native on
+    lookup questions and 23% more on controls, with no gain in accuracy.
+  - Limits of this measurement:
+    - One model and one machine.
+    - The questions were answerable by search in a few calls.
+    - Deeper questions (transitive impact across many files, or large
+      unfamiliar repositories) were not tested. Those are where an index
+      should help most.
+  - Owner decision (2026-12-02):
+    - The default stays plain search and reading. No arm becomes the
+      default, and the real index is not built or registered for agents.
+    - Graphify-first instructions become optional. The "first run
+      `graphify query`" rule was replaced in the two workspace instruction
+      files (outside any repository). This repository's `AGENTS.md`,
+      `CLAUDE.md` and `AI_BOOTSTRAP.md` now say to default to plain search
+      and treat `graphify query`, `path` and `explain` as optional.
+      `graphify update` after code changes is unchanged, because the graphs
+      still feed the index.
+    - Not changed: some other repositories carry their own copy of the
+      Graphify-first rule in their `CLAUDE.md` or `AGENTS.md`. Those are
+      separate repositories and are left for the owner.
+    - The lookup service stays as an optional tool, and the index remains
+      the base for Chunks 9 and 10. `kind` now accepts only `code`,
+      `document`, `heading`, `page`, `rationale`, `concept`, `paper` or
+      `image`. Any other value is rejected on every surface with that list,
+      and the MCP schema shows the list up front.
+    - No re-measurement for now. Harder questions (transitive impact, large
+      unfamiliar repositories) would be the reason to run one.
 
 ### Chunk 9: Findings pipeline for overlaps and gaps
 
@@ -632,3 +788,27 @@ Findings to carry forward:
   the API, MCP (stdio) and CLI (subprocess) against the scratch index.
   Preflight passed; `project-control.yaml` parses. Nothing was written under
   the real state directory.
+- 2026-12-01T15:54:57-06:00: Chunk 8 setup.
+  - 180 tests passed with `STATE_DIR` in a scratch folder (7 new, for the
+    harness).
+  - The protocol and pass threshold were recorded before any scored run.
+  - The pilot ran 8 sessions against a fresh scratch index of 14
+    repositories.
+  - The question file and transcripts are kept outside the repository.
+  - Nothing was written under the real state directory, and no agent
+    configuration was changed: each session's MCP servers come from a
+    per-run config file.
+- 2026-12-01T19:00:02-06:00: Chunk 8 run.
+  - 288 of 288 sessions, no errors, all on the subscription login (no API
+    key set).
+  - The two answers below 0.8 were checked by hand: one was an agent miss;
+    the other came from the `kind` defect above.
+- 2026-12-02T07:48:02-06:00: Chunk 8 decision applied.
+  - 183 tests passed with `STATE_DIR` in a scratch folder (1 new: an
+    unknown `kind` is rejected with the list over MCP, HTTP and the CLI).
+  - A real `search --kind code` against the scratch index answers as
+    before.
+  - Instruction text changed as recorded above; no other agent
+    configuration was changed.
+  - 182 tests pass (9 for the harness).
+  - Only aggregates are recorded here.

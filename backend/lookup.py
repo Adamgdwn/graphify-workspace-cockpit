@@ -27,9 +27,11 @@ from pydantic import ValidationError
 from backend.config import LOOKUP_INDEX_FILE
 from backend.services import lookup_index as index
 from backend.services.lookup_tools import (
+    SEARCH_KINDS,
     TOOL_DESCRIPTIONS,
     FindingsRequest,
     ImpactRequest,
+    SearchKind,
     SearchRequest,
     TraceRequest,
     answer_payload,
@@ -67,7 +69,7 @@ def create_mcp_server(index_file: Path):
         return run_query(request, index_file).text()
 
     @server.tool(description=TOOL_DESCRIPTIONS["search"], annotations=read_only, structured_output=False)
-    def search(text: str, repo: str | None = None, kind: str | None = None, limit: int | None = None,
+    def search(text: str, repo: str | None = None, kind: SearchKind | None = None, limit: int | None = None,
                budget: int | None = None) -> str:
         return answer(SearchRequest, text=text, repo=repo, kind=kind, limit=limit, budget=budget)
 
@@ -101,7 +103,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     search = commands.add_parser("search", help=TOOL_DESCRIPTIONS["search"])
     search.add_argument("text")
-    search.add_argument("--kind")
+    search.add_argument("--kind", choices=SEARCH_KINDS)
     search.add_argument("--limit", type=int)
 
     trace = commands.add_parser("trace", help=TOOL_DESCRIPTIONS["trace"])

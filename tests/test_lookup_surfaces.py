@@ -124,6 +124,19 @@ def test_mcp_lists_four_read_only_tools_and_reports_bad_arguments(db_path: Path)
         _mcp_text(db_path, "trace", {"handle": "x", "depth": 9})
 
 
+def test_search_rejects_unknown_kinds_with_the_list(client, db_path: Path, capsys) -> None:
+    # Chunk 8: agents asked for kind "function" and were told, wrongly, that nothing exists.
+    search = next(t for t in asyncio.run(lookup.create_mcp_server(db_path).list_tools()) if t.name == "search")
+    assert "heading" in json.dumps(search.input_schema["properties"]["kind"])  # agents see the kinds up front
+    with pytest.raises(ToolError, match="heading"):
+        _mcp_text(db_path, "search", {"text": "run_query", "kind": "function"})
+    assert client.post("/api/graph/query", json={"tool": "search", "text": "x", "kind": "function"}).status_code == 422
+    with pytest.raises(SystemExit) as exit_info:
+        _cli(capsys, "--index", str(db_path), "search", "run_query", "--kind", "function")
+    assert exit_info.value.code == 2 and "heading" in capsys.readouterr().err
+    assert _mcp_text(db_path, "search", {"text": "run_query", "kind": "code"})[0].startswith("search: ")
+
+
 def test_mcp_server_answers_over_stdio(db_path: Path) -> None:
     """End to end: start the real server process and call it as an agent would."""
 

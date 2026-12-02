@@ -10,7 +10,7 @@ silently clamped.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, Literal, Union
+from typing import Annotated, Literal, Union, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
@@ -40,6 +40,11 @@ TOOL_DESCRIPTIONS = {
     ),
 }
 
+# Graphify's file types plus the document node kinds. Code nodes carry no finer kind, so "function" or
+# "class" is rejected with this list rather than answered as an empty search.
+SearchKind = Literal["code", "document", "heading", "page", "rationale", "concept", "paper", "image"]
+SEARCH_KINDS: tuple[str, ...] = get_args(SearchKind)
+
 _BUDGET = Field(lq.DEFAULT_BUDGET, ge=lq.MIN_BUDGET, le=lq.MAX_BUDGET,
                 description="Approximate token budget for the answer; items beyond it are cut and counted.")
 _REPO = Field(None, max_length=_TEXT, description="Limit to one indexed repository, by name.")
@@ -53,7 +58,8 @@ class SearchRequest(_Request):
     tool: Literal["search"] = "search"
     text: str = Field(min_length=1, max_length=_TEXT, description="Name, path or concept words.")
     repo: str | None = _REPO
-    kind: str | None = Field(None, max_length=40, description="code, document, heading, rationale or concept.")
+    kind: SearchKind | None = Field(
+        None, description="Only this kind of node. code covers functions, classes and modules; there is no finer code kind.")
     limit: int = Field(20, ge=1, le=lq.MAX_SEARCH_LIMIT, description="Most results to return.")
     budget: int = _BUDGET
 

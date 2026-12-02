@@ -43,7 +43,7 @@ Keep read-only scout outputs summary-only.
 
 Graphify is an optional orientation tool, never a startup step. Each repository has its own graph in `graphify-out/` (git-ignored), built with the version pinned in `backend/requirements.txt`. There is no workspace or global graph; for cross-repo questions, query each repository's graph in turn.
 
-- Before broad source exploration, architecture analysis, or dependency tracing, run `graphify query "<question>"`, `graphify path "<A>" "<B>"`, or `graphify explain "<concept>"` from the repository root, then inspect only the files needed. Use normal inspection for known files, build or test errors, small scoped edits, and routine docs checks.
+- Default to plain search and reading (Grep, Glob, Read) for codebase questions, including cross-repo and structural ones. `graphify query`, `graphify path` and `graphify explain` are optional for broad architecture questions: the Chunk 8 measurement found they cost more tokens than plain search, with no accuracy gain.
 - After code changes run `graphify update . --no-cluster` (installed git hooks also rebuild after each commit); add `--force` after deleting code or changing the Graphify version.
 - New repository: `graphify update .`, then optionally `graphify hook install` (review the `.gitattributes` line it adds).
 - Full semantic graphs (`/graphify <repo>` in Claude Code) spend model tokens: run one deliberately after a major change, never to answer a question, at session start, or after a context clear.
