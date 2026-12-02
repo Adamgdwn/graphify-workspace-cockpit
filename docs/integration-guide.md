@@ -429,6 +429,7 @@ refreshing the index:
 <python> -m backend.lookup findings gap
 <python> -m backend.lookup index baseline   # mark today's findings as known
 <python> -m backend.lookup findings overlap --all   # include known findings
+<python> -m backend.lookup index scan --semantic    # add documents with similar meaning (needs local Ollama)
 ```
 
 - **What the scan reads.** Each indexed repository's tracked text files
@@ -443,7 +444,24 @@ refreshing the index:
     once with every file that holds it.
   - `near_duplicate`: documents that share at least half of the smallest
     copy.
+  - `semantic` (only with `--semantic`): two documents in different
+    repositories that say similar things in different words. Neither tier
+    above lists them together, each is among the other's three most similar
+    documents, and their cosine similarity is at least 0.92.
   - Each overlap comes with a suggested action.
+- **The semantic tier.**
+  - It needs Ollama running on this machine with `nomic-embed-text`
+    (`ollama pull nomic-embed-text`). `OLLAMA_URL` (default
+    `http://localhost:11434`) must be a loopback address; anything else is
+    refused, so document text never leaves the machine. `--model` picks
+    another embedding model.
+  - The first run embeds the first 8,000 characters of every document. On a
+    CPU-only machine that took 41 minutes for 1,308 documents in 14
+    repositories. Vectors are cached in `embedding-cache.sqlite3` beside the
+    index, so later scans embed only changed text (74 s in all, the same
+    day).
+  - If Ollama is not running, the scan still stores the other tiers, and
+    its record says why the semantic tier did not run.
 - **Gap checks.** On by default: `graph_current`, `readme`,
   `agent_instructions`, `tests` and `graph_not_committed`. Opt-in:
   `graph_hook`, `ci` and `license`.

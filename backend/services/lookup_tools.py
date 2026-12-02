@@ -36,7 +36,8 @@ TOOL_DESCRIPTIONS = {
         "from other repositories that match a defined name (confidence NAME_MATCH)."
     ),
     "findings": (
-        "Overlaps (identical files or document sections, copied code, near-duplicate documents) or gaps "
+        "Overlaps (identical files or document sections, copied code, near-duplicate documents, and "
+        "documents with similar meaning when the scan used embeddings) or gaps "
         "(repositories failing a named check, such as missing tests or a stale graph), from the last "
         "findings scan. Each comes with a suggested action. Findings already in the baseline are hidden "
         "unless include_known is set."

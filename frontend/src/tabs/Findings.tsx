@@ -57,6 +57,7 @@ const METHOD_LABELS: Record<string, string> = {
   exact_section: "Identical sections",
   token_clone: "Copied code",
   near_duplicate: "Near-duplicate documents",
+  semantic: "Similar meaning",
 };
 
 const CHECK_TEXT: Record<CheckStatus, string> = { pass: "pass", fail: "fail", skip: "skip", unknown: "?" };
@@ -69,7 +70,8 @@ function methodLabel(method: string): string {
 function scanLine(report: FindingsReport): string {
   const scan = report.scan ?? {};
   const when = scan.scanned_at ? `${scan.scanned_at.slice(0, 16).replace("T", " ")} UTC` : "an unknown time";
-  return `Scanned ${when}: ${scan.files_read ?? "?"} files compared, ${scan.files_skipped ?? "?"} skipped`;
+  const semantic = scan.semantic && scan.semantic !== "off" ? `; semantic tier: ${scan.semantic}` : "";
+  return `Scanned ${when}: ${scan.files_read ?? "?"} files compared, ${scan.files_skipped ?? "?"} skipped${semantic}`;
 }
 
 function repoCount(finding: Finding): number {

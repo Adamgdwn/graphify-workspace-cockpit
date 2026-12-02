@@ -2,9 +2,8 @@
 
 ``scan`` reads the tracked text files of every indexed repository, finds
 overlaps in tiers, runs the named gap checks, and replaces the findings tables
-in one transaction. Only hashes, locations and scores are stored: file
-contents never leave this module, and files that look like secrets are never
-opened.
+in one transaction. Only hashes, locations and scores are stored, and files
+that look like secrets are never opened.
 
 Overlap tiers. Each skips what an earlier tier already explains:
 
@@ -13,6 +12,9 @@ Overlap tiers. Each skips what an earlier tier already explains:
 3. ``token_clone``: code files that share runs of tokens. String and number
    literals are normalised, and comment-only lines are dropped.
 4. ``near_duplicate``: documents that share most of their word runs.
+5. ``semantic`` (only when asked): documents with similar meaning and no
+   shared wording, from local embeddings (``semantic_findings.py``). This is
+   the one tier whose text leaves the process, and only to a local Ollama.
 
 Tiers 3 and 4 use winnowing: a file's fingerprints are the smallest hash in
 each window of k-gram hashes. A fingerprint found in many files is treated as
@@ -41,7 +43,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from itertools import combinations
 from pathlib import Path, PurePosixPath
-from typing import Callable, Iterable, Iterator, Literal, Sequence
+from typing import Callable, Iterable, Iterator, Literal, Protocol, Sequence
 
 from . import lookup_query as lq
 
@@ -56,7 +58,7 @@ BOILERPLATE_FILES = 50  # a fingerprint in more files than this is ignored
 NEAR_DUPLICATE_SCORE = 0.5  # share of the smaller document's fingerprints
 GIT_TIMEOUT_S = 60
 
-Method = Literal["exact_file", "exact_section", "token_clone", "near_duplicate"]
+Method = Literal["exact_file", "exact_section", "token_clone", "near_duplicate", "semantic"]
 CheckStatus = Literal["pass", "fail", "skip", "unknown"]
 
 CODE_EXTENSIONS = frozenset({
@@ -164,26 +166,48 @@ class ScanResult:
     files_skipped: int
     unlisted: tuple[str, ...]  # repositories git could not list
     scanned_at: str
+    semantic: str = "off"  # the semantic tier's status line
 
 
 # --------------------------------------------------------------------- scan
 
 
-def scan(conn: sqlite3.Connection, manifest: Manifest | None = None) -> ScanResult:
-    """Scan every indexed repository and replace the stored findings."""
+class SemanticOutcome(Protocol):
+    """What the semantic tier returns (``semantic_findings.SemanticResult``)."""
+
+    findings: tuple[Finding, ...]
+    status: str
+
+
+SemanticTier = Callable[[Sequence[SourceFile], Sequence[Finding]], SemanticOutcome]
+
+
+def scan(conn: sqlite3.Connection, manifest: Manifest | None = None,
+         semantic: SemanticTier | None = None) -> ScanResult:
+    """Scan every indexed repository and replace the stored findings.
+
+    ``semantic`` (``semantic_findings.make_tier``) adds the embedding tier
+    after the others; without it the tier is recorded as off.
+    """
     manifest = manifest or default_manifest()
     rows = conn.execute("SELECT name, root FROM repos ORDER BY name").fetchall()
     listings = [list_repo(name, Path(root)) for name, root in rows]
     files, skipped = read_files(listings)
     statuses = run_checks(listings, manifest, lq.repo_problems(conn))
-    found = find_overlaps(files) + gap_findings(statuses)
+    overlaps = find_overlaps(files)
+    semantic_status = "off"
+    if semantic is not None:
+        tier = semantic(files, overlaps)
+        overlaps += tier.findings
+        semantic_status = tier.status
     result = ScanResult(
-        findings=tuple(found),
+        findings=tuple(overlaps + gap_findings(statuses)),
         checks=statuses,
         files_read=len(files),
         files_skipped=skipped,
         unlisted=tuple(listing.name for listing in listings if listing.paths is None),
         scanned_at=datetime.now(tz=timezone.utc).isoformat(timespec="seconds"),
+        semantic=semantic_status,
     )
     write_findings(conn, result)
     return result
@@ -258,7 +282,7 @@ def find_overlaps(files: Sequence[SourceFile]) -> list[Finding]:
     return exact + sections + clones + near
 
 
-def _fingerprint(method: str, *parts: str) -> str:
+def fingerprint(method: str, *parts: str) -> str:
     return f"{method}:{hashlib.sha256(chr(31).join(parts).encode()).hexdigest()[:16]}"
 
 
@@ -278,7 +302,7 @@ def _exact_files(files: Sequence[SourceFile]) -> tuple[list[Finding], dict[str, 
         locations = tuple(Location(m.repo, m.path) for m in sorted(members, key=lambda m: m.key))
         action = ("Keep one source and copy from it, or accept as an intended copy."
                   if _spans_repos(locations) else "Delete the extra copy or import it from one place.")
-        findings.append(Finding("overlap", "exact_file", _fingerprint("exact_file", *(m.key for m in members)),
+        findings.append(Finding("overlap", "exact_file", fingerprint("exact_file", *(m.key for m in members)),
                                 locations, 1.0, action, f"{len(members)} identical files"))
     return findings, group_of
 
@@ -332,7 +356,7 @@ def _exact_sections(
         heading = members[keys[0]][3]
         locations = tuple(Location(members[k][0].repo, members[k][0].path, members[k][1], members[k][2]) for k in keys)
         findings.append(Finding(
-            "overlap", "exact_section", _fingerprint("exact_section", heading, *keys), locations, 1.0,
+            "overlap", "exact_section", fingerprint("exact_section", heading, *keys), locations, 1.0,
             "Keep the section in one document and link to it from the others.",
             f"identical section {heading[:60]!r} in {len(keys)} files",
         ))
@@ -470,7 +494,7 @@ def _token_clones(code: Sequence[SourceFile], group_of: dict[str, int]) -> list[
         action = ("Move the shared code into one package, or accept the copy."
                   if _spans_repos(locations) else "Extract the shared code into one function or module.")
         findings.append(Finding(
-            "overlap", "token_clone", _fingerprint("token_clone", *(f.key for f in block.files)), locations,
+            "overlap", "token_clone", fingerprint("token_clone", *(f.key for f in block.files)), locations,
             round(block.score, 3), action,
             f"a block of {block.shared} code fingerprints in {len(block.files)} files, "
             f"{block.score:.0%} of the smallest",
@@ -484,7 +508,7 @@ def _near_duplicates(docs: Sequence[SourceFile], group_of: dict[str, int]) -> li
         if block.score < NEAR_DUPLICATE_SCORE or _one_exact_group(block.files, group_of):
             continue
         findings.append(Finding(
-            "overlap", "near_duplicate", _fingerprint("near_duplicate", *(f.key for f in block.files)),
+            "overlap", "near_duplicate", fingerprint("near_duplicate", *(f.key for f in block.files)),
             block.locations(with_lines=False), round(block.score, 3),
             "Merge into one document or link the copies to one source; check which copy is current.",
             f"{len(block.files)} documents share {block.score:.0%} of the smallest",
@@ -624,6 +648,7 @@ def write_findings(conn: sqlite3.Connection, result: ScanResult) -> None:
         "files_read": str(result.files_read),
         "files_skipped": str(result.files_skipped),
         "unlisted": ",".join(result.unlisted),
+        "semantic": result.semantic,
     }
     conn.execute("BEGIN IMMEDIATE")
     try:

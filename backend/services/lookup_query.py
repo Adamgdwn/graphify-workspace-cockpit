@@ -950,7 +950,7 @@ def _reference_names(node: _Node) -> list[str]:
 # ----------------------------------------------------------------- findings
 
 
-_METHOD_ORDER = {"exact_file": 0, "exact_section": 1, "token_clone": 2, "near_duplicate": 3}
+_METHOD_ORDER = {"exact_file": 0, "exact_section": 1, "token_clone": 2, "near_duplicate": 3, "semantic": 4}
 _OTHERS_SHOWN = 3  # other locations named in one overlap line
 
 
@@ -1035,6 +1035,8 @@ def _gap_items(conn: sqlite3.Connection, stored: Sequence[_StoredFinding], repo:
 def _findings_notes(scan: dict[str, str], baseline: Baseline | None, hidden: int) -> list[str]:
     notes = [f"scanned {scan.get('scanned_at', 'at an unknown time')[:16]}Z: {scan.get('files_read', '?')} files "
              f"compared, {scan.get('files_skipped', '?')} skipped (binary, generated, large or secret-like)"]
+    if scan.get("semantic", "off") != "off":
+        notes.append(f"semantic tier: {scan['semantic']}")
     if scan.get("unlisted"):
         notes.append(f"git could not list {scan['unlisted']}; those repositories were not compared")
     if baseline is None:

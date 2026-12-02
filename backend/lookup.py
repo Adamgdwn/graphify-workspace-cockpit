@@ -7,7 +7,7 @@ Run from the repository root with the backend environment's Python:
     python -m backend.lookup impact [HANDLE] [--file PATH ...] [--depth 2]
     python -m backend.lookup findings overlap|gap [--all]
     python -m backend.lookup index add ROOT [--name NAME] | refresh [NAME ...] | remove NAME | list
-    python -m backend.lookup index scan | baseline
+    python -m backend.lookup index scan [--semantic [--model NAME]] | baseline
     python -m backend.lookup mcp
 
 The query commands and the MCP server only read the index. The ``index``
@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections import Counter
 from pathlib import Path
@@ -29,6 +30,7 @@ from pydantic import ValidationError
 from backend.config import LOOKUP_INDEX_FILE
 from backend.services import findings as findings_store
 from backend.services import lookup_index as index
+from backend.services import semantic_findings
 from backend.services.lookup_tools import (
     SEARCH_KINDS,
     TOOL_DESCRIPTIONS,
@@ -142,7 +144,12 @@ def build_parser() -> argparse.ArgumentParser:
     remove = actions.add_parser("remove", help="drop one repository from the index")
     remove.add_argument("name")
     actions.add_parser("list", help="list indexed repositories")
-    actions.add_parser("scan", help="compare the indexed repositories' files and run the gap checks")
+    scan = actions.add_parser("scan", help="compare the indexed repositories' files and run the gap checks")
+    scan.add_argument("--semantic", action="store_true",
+                      help="also compare documents by meaning with a local Ollama embedding model (OLLAMA_URL, "
+                           "default http://localhost:11434; loopback addresses only). The first run is slow; "
+                           "vectors are cached beside the index")
+    scan.add_argument("--model", default=semantic_findings.DEFAULT_MODEL, help="Ollama embedding model")
     actions.add_parser("baseline", help="record the current findings as known, so later answers show only new ones")
 
     commands.add_parser("mcp", help="run the read-only MCP server on stdio")
@@ -193,7 +200,11 @@ def _manage_index(args: argparse.Namespace) -> int:
             print(f"removed {args.name}" if removed else f"{args.name} is not in the index")
             return 0 if removed else 1
         if args.action == "scan":
-            return _scan(conn, findings_store.manifest_path(args.index))
+            semantic = None
+            if args.semantic:
+                semantic = semantic_findings.make_tier(
+                    args.index, os.environ.get("OLLAMA_URL", semantic_findings.DEFAULT_OLLAMA_URL), args.model)
+            return _scan(conn, findings_store.manifest_path(args.index), semantic)
         if args.action == "baseline":
             count = findings_store.record_baseline(conn, findings_store.baseline_path(args.index))
             print(f"recorded {count} findings as known in {findings_store.baseline_path(args.index).name}")
@@ -227,7 +238,7 @@ def _refresh(conn, names: Sequence[str]) -> int:
     return 1 if failures else 0
 
 
-def _scan(conn, manifest_file: Path) -> int:
+def _scan(conn, manifest_file: Path, semantic: findings_store.SemanticTier | None = None) -> int:
     try:
         manifest = findings_store.load_manifest(manifest_file)
     except ValueError as error:
@@ -236,11 +247,13 @@ def _scan(conn, manifest_file: Path) -> int:
     if conn.execute("SELECT count(*) FROM repos").fetchone()[0] == 0:
         print("the index holds no repositories; add one with: index add ROOT", file=sys.stderr)
         return 1
-    result = findings_store.scan(conn, manifest)
+    result = findings_store.scan(conn, manifest, semantic)
     methods = Counter(finding.method for finding in result.findings if finding.kind == "overlap")
     failed = sum(1 for status in result.checks.values() if status == "fail")
     print(f"compared {result.files_read} files ({result.files_skipped} skipped); "
           f"overlaps: {', '.join(f'{m} {n}' for m, n in sorted(methods.items())) or 'none'}; failed checks: {failed}")
+    if semantic is not None:
+        print(f"semantic tier: {result.semantic}")
     for name in result.unlisted:
         print(f"{name}: git could not list its files; not compared", file=sys.stderr)
     return 0

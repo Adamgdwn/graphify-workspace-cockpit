@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-02T09:02:08-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 in progress (slice 10a task complete; 10b next)
+Last updated: 2026-12-02T10:07:32-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 in progress (slices 10a and 10b task complete; 10c next)
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -872,6 +872,45 @@ Findings to carry forward:
     - The only console error was the existing missing favicon.
   - Not done here: the Map and Command Center still use the semantic-link
     overlap views (10c), and the real index is still not built.
+- Slice 10b result (2026-12-02): Task complete.
+  - Module `backend/services/semantic_findings.py`. `findings.scan` takes
+    it as an optional tier, and `index scan --semantic [--model NAME]`
+    turns it on.
+  - Method:
+    - Documents only, each split into paragraph chunks of up to 2,000
+      characters, at most 4 per document.
+    - Chunks are embedded by `nomic-embed-text` with its `clustering:`
+      prefix. A document's vector is the normalised mean of its chunks.
+    - A pair is reported when the documents are in different repositories,
+      no earlier tier lists both, each is among the other's 3 most similar,
+      and the cosine similarity is at least 0.92.
+    - Fingerprint: `semantic:` plus a hash of both file keys.
+  - Safety: document text goes only to an Ollama at a loopback address;
+    other addresses are refused. Vectors are cached by model and chunk hash
+    in `embedding-cache.sqlite3` beside the index. No text is stored.
+  - An unreachable Ollama does not fail the scan. The scan record (and the
+    `findings` notes and the Findings tab) say why the tier did not run.
+  - Calibration on the 14 repositories:
+    - 1,308 documents and 4,027 chunks; the cold run took 41.5 minutes on a
+      CPU-only machine.
+    - The first cap of 16 chunks per document would have meant 6,568 chunks
+      (about 1.8 hours), so the cap is 4.
+    - Cross-repository mutual pairs by threshold: 332 in all, 258 at 0.90,
+      121 at 0.92 and 50 at 0.94.
+    - A sample by score band:
+      - At 0.92 and above, every pair was a real overlap: governance and
+        bootstrap documents edited per repository, templates beside their
+        filled-in copies, and duplicated session logs.
+      - Between 0.90 and 0.92, about half were.
+      - Below 0.90, mostly unrelated documents with similar vocabulary.
+    - Pairs within one repository added 636 at 0.92, mostly dated session
+      notes, so cross-repository is the default.
+  - Real CLI scan with the cache warm: 74 s, with 121 semantic findings
+    added to the other tiers' 312.
+  - Tests: `tests/test_semantic_findings.py` (5, with a fake embedder). 205
+    pass. Every new function scores 10 or below.
+  - Not done here: the cockpit's older semantic pass and its Overlap views
+    still exist; slice 10c moves them onto findings.
 
 ### Chunk 11: Business documents and other machines
 
@@ -976,3 +1015,6 @@ Findings to carry forward:
     is not a git repository keep the edit uncommitted.
   - 200 tests pass; typecheck and production build clean; real run against
     the Chunk 9 scratch index as recorded in the slice result.
+- 2026-12-02T10:07:32-06:00: Chunk 10 slice 10b (embedding tier as
+  findings) task complete. 205 tests pass; the calibration and a real scan
+  ran on a scratch copy of the index, and only aggregates are recorded here.
