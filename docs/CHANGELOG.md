@@ -6,6 +6,31 @@ changed, or fixed in that chunk.
 
 ---
 
+## Working Copies: Copy Inventory (2026-12-02)
+
+### Added
+- `python -m backend.lookup copies scan [--verify]` and `copies roots`
+  (`backend/services/working_copies.py`).
+  - Finds project folders under the roots in `working-copy-roots.json` beside
+    the lookup index.
+  - Groups copies of one project by main git remote, first commit, or
+    matching files (path and size, hashed in full roots), even when folder
+    names differ.
+  - Stores each group as a `folder_copy` finding.
+- Read-only rules:
+  - `metadata` roots (OneDrive and business folders) are listed only: no file
+    opened, no git command.
+  - Cloud-only files are never opened, and secret-looking names are skipped.
+  - `--verify` snapshots each metadata root before and after a scan.
+- `GET /api/findings` returns folder copies apart, as `working_copies`.
+
+### Changed
+- The file findings scan keeps `folder_copy` findings instead of clearing
+  every finding.
+- Overlap triage and `Create task` answer 409 for a folder copy.
+
+---
+
 ## Overlap Size And Outside Work On The Map (2026-12-02)
 
 ### Added

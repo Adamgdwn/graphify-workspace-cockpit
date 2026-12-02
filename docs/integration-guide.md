@@ -498,6 +498,54 @@ refreshing the index:
   and an optional triage result) makes a recommendation. Both read the
   finding from the index and answer 404 for an unknown fingerprint.
 
+### Copies of a project across folders
+
+The copy scan finds every copy of a project under the folders you list, even
+when the names differ, and stores each group as a `folder_copy` finding.
+List the roots in `working-copy-roots.json` beside the index:
+
+```json
+{"roots": [
+  {"label": "profile", "path": "C:/Users/me", "mode": "full", "exclude": ["go/pkg"]},
+  {"label": "cloud", "path": "C:/Users/me/OneDrive - Example", "mode": "metadata"}
+]}
+```
+
+```bash
+<python> -m backend.lookup copies roots          # check the roots and modes
+<python> -m backend.lookup copies scan --verify  # the tune-up; --verify snapshots each metadata root before and after
+```
+
+- **Modes.**
+  - `full` (local code folders): files are listed. Read-only git runs in git
+    folders, with optional locks and the file-system monitor off. A few
+    shared files are hashed to confirm a match.
+  - `metadata` (OneDrive and business folders): names, sizes, times and
+    attributes only. No file is opened and no git command runs.
+- **In any root:**
+  - Cloud-only files are never opened.
+  - Secret-looking names are skipped.
+  - Nothing is written inside a scanned folder.
+- **What is skipped.**
+  - A full root does not enter reparse-point folders, which keeps it out of
+    synced folders.
+  - No root enters dot folders, hidden folders, `node_modules` and similar
+    folders, or another root.
+- **Projects and copies.**
+  - A project is a git folder, or the top-most folder with a build marker.
+  - Copies share a main remote (`origin`) or a first commit, or most of their
+    files by path and size.
+  - Folders with different main remotes are never grouped: they are
+    separate projects that share a template.
+- **Timing.** On one profile folder with 66 projects and 50,000 files:
+  22 s the first time, 8 s warm.
+- **Output.**
+  - The listing goes to `working-copies.sqlite3`. The groups are in
+    `GET /api/findings` as `working_copies`, and in the `findings` tool for
+    agents.
+  - The cockpit's Working copies view comes in a later slice. Until then,
+    triage and `Create task` refuse folder copies.
+
 ### MCP server (Claude Code, Codex)
 
 The server runs over stdio from any working directory when `PYTHONPATH` points

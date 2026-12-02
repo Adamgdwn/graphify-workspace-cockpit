@@ -18,7 +18,7 @@ large source files. For the fuller narrative, read `docs/architecture.md`.
 | Atomic state writes | `backend/state_store.py` | Parent-safe JSON replacement helper used by persisted local state. |
 | Storage readiness | `backend/storage_status.py` | File/Supabase readiness and schema-warning checks. |
 | Graphify runtime | `backend/services/graphify_service.py` | CLI wrapper, readiness checks, structured Graphify errors. |
-| Lookup engine | `backend/services/lookup_index.py`, `lookup_query.py`, `lookup_tools.py`, `findings.py`, `semantic_findings.py` | Derived SQLite index, read-only query core, the one request contract shared by every surface, and the findings scan that fills the overlap and gap tables (with an optional local-embedding tier). |
+| Lookup engine | `backend/services/lookup_index.py`, `lookup_query.py`, `lookup_tools.py`, `findings.py`, `semantic_findings.py`, `working_copies.py` | Derived SQLite index, read-only query core, the one request contract shared by every surface, the findings scan that fills the overlap and gap tables (with an optional local-embedding tier), and the copy scan that finds copies of a project across folders (`folder_copy` findings). |
 | Lookup surfaces | `backend/lookup.py`, `backend/routes/graph_query.py`, `backend/routes/findings.py` | Command line (including the only index writes), MCP server over stdio, `POST /api/graph/query`, and `GET /api/findings` for the cockpit. |
 | Cloud connectors | `backend/connectors/` | SharePoint/OneNote auth, adapter node contracts, and graph merge helpers. |
 | Frontend shell | `frontend/src/App.tsx` | Seven-tab shell and cross-tab state orchestration. |

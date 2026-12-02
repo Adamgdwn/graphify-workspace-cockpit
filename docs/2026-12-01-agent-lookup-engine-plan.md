@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-02T10:41:51-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 slices 10a to 10f task complete (integration waits on the real index); Chunk 11 next
+Last updated: 2026-12-02T12:52:53-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 slices 10a to 10f task complete (integration waits on the real index); Chunk 11 slice 11a (copy inventory) task complete, 11b next
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -1236,6 +1236,70 @@ Findings to carry forward:
        files from the OneDrive copy into the C: copy, then archive it").
      - The cockpit only reports. Moving, merging or deleting copies stays
        the owner's.
+- Slice 11a result (2026-12-02): Task complete.
+  - `backend/services/working_copies.py` and `python -m backend.lookup copies
+    scan [--verify]` (the tune-up) and `copies roots`.
+  - Roots: `working-copy-roots.json` beside the lookup index lists each root's
+    label, path, mode and excluded folders. The owner's roots are in local
+    state only. One extra exclusion, the Go module cache (third-party
+    downloads), was added by the agent.
+  - Projects:
+    - A folder with `.git` (the walk stops there), or the top-most folder with
+      a build marker (`package.json`, `pyproject.toml`, `go.mod` and similar).
+    - A marker folder that holds a git folder is a container, not a project.
+    - `START_HERE.md` is not a marker. The first real run showed that
+      business folders use it too: it turned a whole business folder into
+      one project.
+  - The walk does not enter dot folders, hidden or system folders, junctions,
+    generated folders (`node_modules` and similar) or other roots. A full root
+    also does not enter reparse-point folders, which is how it skips the
+    OneDrive and SharePoint sync roots.
+  - Git folders in full roots are listed with `git ls-files --cached --others
+    --exclude-standard`, so ignored output and local state do not count. Git
+    runs with optional locks and the file-system monitor off.
+  - Grouping:
+    - First, the same main remote (`origin`, or the only remote; credentials
+      dropped).
+    - Then the same first commit.
+    - Then files: relative path plus size shared by at least 5 files and half
+      of the smaller folder (30% when the folder names match). Paths in more
+      than 8 folders are ignored as boilerplate.
+    - Between two full-root folders, up to 12 shared files are hashed. The
+      match is dropped when fewer than half are identical.
+    - Two folders with different main remotes, or different first commits,
+      are never joined. The first real run showed why: one folder with a
+      second remote joined two separate projects.
+  - Each group is a `folder_copy` finding.
+    - The file scan keeps these findings, and the copy scan replaces only
+      them.
+    - `GET /api/findings` lists them apart, as `working_copies`. The Overlap
+      list and the Map overlap layer do not show them.
+    - Triage and `Create task` refuse them (409), because their locations are
+      whole folders, some metadata-only.
+    - The listing (names, sizes, times, attributes and git identity) goes to
+      `working-copies.sqlite3` beside the index, for 11b.
+  - Tests: 192 pass. 6 are new in `tests/test_working_copies.py`, one in
+    `tests/test_findings_review.py`.
+    - The planted test has a repository, its clone with a scp-style remote, a
+      fork with its own origin, a renamed non-git copy with changes,
+      unrelated projects that share template files, a container, a hidden
+      folder, and a metadata root holding a copy with a `.git` folder, a
+      secret file and a file marked offline (cloud-only).
+    - It checks the grouping, that no git command ran and no file was opened
+      in the metadata root, that no secret or offline file was hashed, and
+      that the metadata root's snapshot and cloud-only count are unchanged.
+  - Complexity: `copy_finding` and `_projects` 14, `group_copies` and
+    `discover` 12, `confirm` and `_root` 11, in the review band and tested.
+    Everything else is 10 or below.
+  - Real run of the owner's two roots (scratch index; aggregates only):
+    - 3,744 folders walked, 4 synced folders not entered, 0 unreadable.
+    - 66 projects (50 git, 16 other), 50,612 files listed, 883
+      secret-looking names skipped.
+    - 8 copy groups holding 21 folders.
+    - 22 s the first time, 8 s warm (listing 6 s, grouping under 1 s).
+    - Metadata root: 5,719 entries and 913 cloud-only files, identical before
+      and after, 0 changed.
+    - It held no code project folders, so no copy was found there.
 - Done when: a planted test pair is detected and ranked correctly with the
   right attribution. A planted pair means a scratch copy of a repository,
   plus a non-git copy with a renamed folder, each with diverging changes.
@@ -1367,3 +1431,6 @@ Findings to carry forward:
 - 2026-12-02T12:12:17-06:00: Chunk 10 slice 10f (overlap size on the Map and
   lines to outside work) task complete at the owner's request. 185 tests
   pass; the real run used scratch copies of the index and graph.
+- 2026-12-02T12:52:53-06:00: Chunk 11 slice 11a (copy inventory) task complete. 192 tests pass.
+  The real tune-up of the owner's roots ran against a scratch index, left
+  the metadata root unchanged, and is recorded as aggregates only.

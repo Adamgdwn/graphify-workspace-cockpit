@@ -81,6 +81,7 @@ const METHOD_LABELS: Record<string, string> = {
   token_clone: "Copied code",
   near_duplicate: "Near-duplicate documents",
   semantic: "Similar meaning",
+  folder_copy: "Folder copies",
 };
 
 export function methodLabel(method: string): string {

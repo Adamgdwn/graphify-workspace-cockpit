@@ -8,11 +8,12 @@ Run from the repository root with the backend environment's Python:
     python -m backend.lookup findings overlap|gap [--all]
     python -m backend.lookup index add ROOT [--name NAME] | refresh [NAME ...] | remove NAME | list
     python -m backend.lookup index scan [--semantic [--model NAME]] | baseline
+    python -m backend.lookup copies scan [--verify] | roots
     python -m backend.lookup mcp
 
 The query commands and the MCP server only read the index. The ``index``
-commands are the only way to write it, and they exist only here, on the local
-command line. ``--index PATH`` overrides the default index location.
+commands and ``copies scan`` are the only way to write it, and they exist only
+here, on the local command line. ``--index PATH`` overrides the default index location.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from backend.config import LOOKUP_INDEX_FILE
 from backend.services import findings as findings_store
 from backend.services import lookup_index as index
 from backend.services import semantic_findings
+from backend.services import working_copies as copies
 from backend.services.lookup_tools import (
     SEARCH_KINDS,
     TOOL_DESCRIPTIONS,
@@ -152,6 +154,14 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--model", default=semantic_findings.DEFAULT_MODEL, help="Ollama embedding model")
     actions.add_parser("baseline", help="record the current findings as known, so later answers show only new ones")
 
+    copy = commands.add_parser("copies", help="find copies of a project across the folders in working-copy-roots.json")
+    copy_actions = copy.add_subparsers(dest="action", required=True)
+    copy_scan = copy_actions.add_parser("scan", help="the full scan (tune-up): list every root, group the copies, "
+                                                     "and replace the folder_copy findings")
+    copy_scan.add_argument("--verify", action="store_true",
+                           help="also snapshot each metadata root before and after, and report any change")
+    copy_actions.add_parser("roots", help="show the configured roots and their modes")
+
     commands.add_parser("mcp", help="run the read-only MCP server on stdio")
     return parser
 
@@ -170,6 +180,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command == "index":
         return _manage_index(args)
+    if args.command == "copies":
+        return _copies(args)
     fields = {name: getattr(args, name) for name in _QUERY_FIELDS if getattr(args, name, None) is not None}
     try:
         request = _REQUESTS[args.command](**fields)
@@ -257,6 +269,56 @@ def _scan(conn, manifest_file: Path, semantic: findings_store.SemanticTier | Non
     for name in result.unlisted:
         print(f"{name}: git could not list its files; not compared", file=sys.stderr)
     return 0
+
+
+def _copies(args: argparse.Namespace) -> int:
+    try:
+        roots = copies.load_roots(copies.roots_path(args.index))
+    except (OSError, ValueError) as error:
+        print(f"{copies.roots_path(args.index).name}: {error}", file=sys.stderr)
+        return 2
+    if args.action == "roots":
+        for root in roots:
+            print(f"{root.label}: {root.mode}, {len(root.exclude)} excluded folders  {root.path}")
+        return 0
+    metadata = [root for root in roots if root.mode == "metadata"]
+    before = {root.label: copies.metadata_snapshot(root.path) for root in metadata} if args.verify else {}
+    result = copies.scan(roots)
+    inventory = copies.connect_inventory(copies.inventory_path(args.index))
+    try:
+        copies.write_inventory(inventory, result)
+    finally:
+        inventory.close()
+    conn = index.connect(args.index)
+    try:
+        copies.write_copy_findings(conn, result.findings())
+    finally:
+        conn.close()
+    _print_copy_scan(result)
+    return _verify_metadata(metadata, before) if args.verify else 0
+
+
+def _print_copy_scan(result: copies.CopyScan) -> None:
+    kinds = Counter(folder.kind for folder in result.folders)
+    files = sum(len(folder.files) for folder in result.folders)
+    counts = result.counts
+    print(f"walked {counts.folders} folders ({counts.unreadable} unreadable, {counts.synced_skipped} synced "
+          f"folders not entered); projects: {kinds['git']} git, {kinds['project']} other; {files} files listed "
+          f"({counts.cloud_only_files} cloud-only, never opened; {counts.secret_names_skipped} secret-like names "
+          f"skipped)")
+    print(f"copy groups: {len(result.groups)} ({sum(len(g.members) for g in result.groups)} folders); "
+          f"seconds: {', '.join(f'{k} {v}' for k, v in result.seconds.items())}")
+
+
+def _verify_metadata(metadata: Sequence[copies.Root], before: dict[str, copies.Snapshot]) -> int:
+    changed = 0
+    for root in metadata:
+        after = copies.metadata_snapshot(root.path)
+        changes = copies.snapshot_changes(before[root.label], after)
+        changed += changes
+        print(f"{root.label}: {len(after)} entries, cloud-only files {copies.cloud_only_count(before[root.label])} "
+              f"before and {copies.cloud_only_count(after)} after; {changes} changed")
+    return 1 if changed else 0
 
 
 def _list(conn) -> int:

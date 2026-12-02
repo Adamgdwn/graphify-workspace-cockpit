@@ -3461,6 +3461,7 @@ _METHOD_TEXT = {
     "token_clone": "a copied block of code",
     "near_duplicate": "near-duplicate documents",
     "semantic": "documents with similar meaning (local embeddings)",
+    "folder_copy": "copies of one project folder",
 }
 
 
@@ -3493,6 +3494,9 @@ def _load_overlap_subject(fingerprint: str) -> OverlapSubject:
             conn.close()
     if finding is None or finding["kind"] != "overlap":
         raise HTTPException(status_code=404, detail=f"No stored overlap finding {fingerprint!r}; run a findings scan.")
+    if finding["method"] == _findings_store.FOLDER_COPY:
+        # Its locations are whole folders, some in metadata-only roots: nothing in them may be read for a triage.
+        raise HTTPException(status_code=409, detail="Folder copies are reviewed under Working copies, not triaged.")
     locations = finding["locations"]
     first, others = locations[0], locations[1:]
     top_pairs = [

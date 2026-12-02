@@ -349,7 +349,9 @@ def findings_report(conn: sqlite3.Connection | None, *, baseline: Baseline | Non
 
     Unlike ``findings`` it is not cut to a token budget and hides nothing: each
     finding carries ``known`` (in the baseline) so the page can filter.
-    Overlaps use the same ranking as ``findings``.
+    Overlaps use the same ranking as ``findings``. Folder copies from the copy
+    scan are listed apart, as ``working_copies``: their locations are folders,
+    not files in indexed repositories.
     """
     problem = _index_problem(conn)
     scan: dict[str, str] = {}
@@ -366,12 +368,14 @@ def findings_report(conn: sqlite3.Connection | None, *, baseline: Baseline | Non
     for repo, name, status in conn.execute("SELECT repo, check_name, status FROM finding_checks ORDER BY repo"):
         checks[repo][name] = status
     gaps = sorted(_stored_findings(conn, "gap", None), key=lambda f: f.fingerprint)
+    overlaps = _ranked_overlaps(_stored_findings(conn, "overlap", None))
     return {
         "status": "ok",
         "reason": None,
         "scan": scan,
         "baseline_recorded_at": baseline.recorded_at if baseline else None,
-        "overlaps": [f.as_dict(f.fingerprint in known) for f in _ranked_overlaps(_stored_findings(conn, "overlap", None))],
+        "overlaps": [f.as_dict(f.fingerprint in known) for f in overlaps if f.method != "folder_copy"],
+        "working_copies": [f.as_dict(f.fingerprint in known) for f in overlaps if f.method == "folder_copy"],
         "gaps": [f.as_dict(f.fingerprint in known) for f in gaps],
         "checks": dict(checks),
         "repo_problems": {name: list(found) for name, found in repo_problems(conn).items()},
@@ -961,7 +965,8 @@ def _reference_names(node: _Node) -> list[str]:
 # ----------------------------------------------------------------- findings
 
 
-_METHOD_ORDER = {"exact_file": 0, "exact_section": 1, "token_clone": 2, "near_duplicate": 3, "semantic": 4}
+# Whole-folder copies (the copy scan, Chunk 11) explain many file-level overlaps, so they come first.
+_METHOD_ORDER = {"folder_copy": -1, "exact_file": 0, "exact_section": 1, "token_clone": 2, "near_duplicate": 3, "semantic": 4}
 _OTHERS_SHOWN = 3  # other locations named in one overlap line
 
 

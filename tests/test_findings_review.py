@@ -82,3 +82,18 @@ def test_chat_overlap_context_comes_from_findings(client) -> None:
 def test_chat_overlap_context_is_empty_without_a_scan(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(main, "LOOKUP_INDEX_FILE", tmp_path / "missing.sqlite3")
     assert main._build_overlap_action_context() == ""
+
+
+def test_folder_copies_are_not_triaged(client) -> None:
+    """A folder copy's locations are whole folders, some metadata-only: no overlap action may read them."""
+    from backend.services import working_copies as wc
+
+    copy = fs.Finding("overlap", fs.FOLDER_COPY, "folder_copy:cd34",
+                      (fs.Location("profile", "Code/app"), fs.Location("org", "Projects/app")),
+                      1.0, wc.ACTION, "2 copies of one project, matched by files")
+    writer = index.connect(main.LOOKUP_INDEX_FILE)
+    wc.write_copy_findings(writer, [copy])
+    writer.close()
+    for path in ("/overlap/triage", "/recommendations/from-overlap"):
+        response = client.post(path, json={"fingerprint": "folder_copy:cd34"})
+        assert response.status_code == 409 and "Working copies" in response.json()["detail"]

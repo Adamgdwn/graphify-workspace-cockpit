@@ -57,6 +57,7 @@ DOC_MIN_SHARED = 5  # fingerprints in a document block; the share rule below doe
 BOILERPLATE_FILES = 50  # a fingerprint in more files than this is ignored
 NEAR_DUPLICATE_SCORE = 0.5  # share of the smaller document's fingerprints
 GIT_TIMEOUT_S = 60
+FOLDER_COPY = "folder_copy"  # findings written by the copy scan (working_copies.py), not by this one
 
 Method = Literal["exact_file", "exact_section", "token_clone", "near_duplicate", "semantic"]
 CheckStatus = Literal["pass", "fail", "skip", "unknown"]
@@ -642,7 +643,10 @@ def gap_findings(statuses: dict[tuple[str, str], CheckStatus]) -> list[Finding]:
 
 
 def write_findings(conn: sqlite3.Connection, result: ScanResult) -> None:
-    """Replace every stored finding, check result and scan record in one transaction."""
+    """Replace this scan's findings, check results and scan record in one transaction.
+
+    Folder copies (``working_copies.METHOD``) come from the separate copy scan and are kept.
+    """
     meta = {
         "scanned_at": result.scanned_at,
         "files_read": str(result.files_read),
@@ -652,7 +656,10 @@ def write_findings(conn: sqlite3.Connection, result: ScanResult) -> None:
     }
     conn.execute("BEGIN IMMEDIATE")
     try:
-        for table in ("finding_locations", "findings", "finding_checks", "findings_scan"):
+        conn.execute("DELETE FROM finding_locations WHERE finding_id IN "
+                     "(SELECT finding_id FROM findings WHERE method != ?)", (FOLDER_COPY,))
+        conn.execute("DELETE FROM findings WHERE method != ?", (FOLDER_COPY,))
+        for table in ("finding_checks", "findings_scan"):
             conn.execute(f"DELETE FROM {table}")
         seen: set[str] = set()
         for finding in result.findings:
