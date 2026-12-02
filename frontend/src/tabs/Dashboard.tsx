@@ -3,6 +3,7 @@ import { API_AUTH_ERROR_MESSAGE, apiErrorMessage, apiFetch } from "../api/client
 import { WorkingStatus } from "../components/WorkingStatus";
 import type { ActiveCockpitContext } from "../domain/cockpitContext";
 import { loadFindings, loadReviews, methodLabel, reviewStatus, type FindingsReport, type ReviewRecord } from "../domain/findings";
+import { attentionGroups, loadWorkingCopies, type WorkingCopiesReport } from "../domain/workingCopies";
 
 export type DashboardDestination = "scope" | "map" | "findings" | "recommendations" | "work-queue" | "settings";
 
@@ -239,6 +240,7 @@ export function Dashboard({ onNavigate, onNavigateMapContext }: DashboardProps) 
   const [actions, setActions] = useState<QueuedAction[]>([]);
   const [findings, setFindings] = useState<FindingsReport | null>(null);
   const [reviews, setReviews] = useState<Record<string, ReviewRecord>>({});
+  const [copies, setCopies] = useState<WorkingCopiesReport | null>(null);
   const [rebuild, setRebuild] = useState<JobFreshness>({ status: "idle", last_run: null });
   const [org, setOrg] = useState<OrgSettings>({});
   const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatus | null>(null);
@@ -257,6 +259,7 @@ export function Dashboard({ onNavigate, onNavigateMapContext }: DashboardProps) 
       fetchJson<JobFreshness>("/graph/rebuild/status"),
       fetchJson<OrgSettings>("/settings/org"),
       fetchJson<RuntimeStatus>("/runtime/status"),
+      loadWorkingCopies(),
     ]);
 
     const failures = results.filter((result) => result.status === "rejected");
@@ -273,6 +276,7 @@ export function Dashboard({ onNavigate, onNavigateMapContext }: DashboardProps) 
       setRuntimeStatus(null);
       setRuntimeStatusError(results[6].reason instanceof Error ? results[6].reason.message : "Runtime status unavailable");
     }
+    if (results[7].status === "fulfilled") setCopies(results[7].value);
     if (failures.length) setError(`${failures.length} dashboard source${failures.length === 1 ? "" : "s"} could not be refreshed.`);
     setLoading(false);
   }, []);
@@ -300,8 +304,11 @@ export function Dashboard({ onNavigate, onNavigateMapContext }: DashboardProps) 
   const graphNeedsAttention = needsFreshnessAttention(rebuild.status, rebuild.last_run);
   const findingsNeedAttention = findings?.status !== "ok" || needsFreshnessAttention("complete", scannedAt);
   const runtimeNeedsAttention = Boolean(runtimeStatusError || (runtimeStatus && runtimeStatus.state !== "ready"));
+  const copyGroups = attentionGroups(copies);
+  const divergedCopies = copyGroups.filter((group) => group.status === "diverged").length;
   const attentionTotal =
     pendingRecommendations.length +
+    copyGroups.length +
     acceptedNotQueued.length +
     dryRunReadyActions.length +
     untriagedOverlaps.length +
@@ -389,6 +396,18 @@ export function Dashboard({ onNavigate, onNavigateMapContext }: DashboardProps) 
           action="Open Map"
           tone={untriagedOverlaps.length ? "red" : "slate"}
           onClick={openTopUntriagedOverlap}
+        />
+        <AttentionCard
+          count={copyGroups.length}
+          label="Working Copies"
+          detail={
+            copyGroups[0]
+              ? `${divergedCopies} diverged, ${copyGroups.length - divergedCopies} to tidy`
+              : copies?.status === "ok" ? "No copies need a decision" : "No copy scan yet"
+          }
+          action="Review"
+          tone={divergedCopies ? "red" : copyGroups.length ? "amber" : "slate"}
+          onClick={() => onNavigate("findings")}
         />
       </div>
 

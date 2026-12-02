@@ -6,6 +6,28 @@ changed, or fixed in that chunk.
 
 ---
 
+## Working Copies In The Cockpit (2026-12-02)
+
+### Added
+- Findings tab: a Working copies section. One card per copy group with the
+  verdict, each copy's role, what it has or lacks against the kept copy, who
+  made the changes, and the next steps. Actions: Mark current, Clear my
+  choice, Keep on purpose, Create task, Dismiss group.
+- Command Center: a Working Copies card counting the groups that need a
+  decision, red when any is diverged.
+- `GET /api/working-copies`, `PATCH /api/working-copies/{fingerprint}` and
+  `POST /recommendations/from-working-copy`
+  (`backend/services/working_copy_report.py`). The owner's review is kept by
+  group fingerprint with the overlap review statuses.
+- Next steps are worded against the kept copy: fold each copy's own work into
+  it, archive copies with none, push unpushed commits. The cockpit only
+  reports; it never moves, merges or deletes a copy.
+
+### Changed
+- The Command Center card grid fits its cards instead of four fixed columns.
+
+---
+
 ## Working Copies: Who Made The Changes (2026-12-02)
 
 ### Added

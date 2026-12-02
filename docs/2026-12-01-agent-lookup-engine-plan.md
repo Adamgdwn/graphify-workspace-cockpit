@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-02T16:14:54-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 slices 10a to 10f task complete (integration waits on the real index); Chunk 11 slices 11a (copy inventory), 11b (which copy is current) and 11c (who made the changes) task complete, 11d next
+Last updated: 2026-12-02T16:29:19-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 slices 10a to 10f task complete (integration waits on the real index); Chunk 11 (working copies across folders, slices 11a to 11d) task complete; its integration waits on the first copy scan in the owner's state
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -1428,6 +1428,58 @@ Findings to carry forward:
       window).
     - Grouped git folders' git directories and the metadata root were
       unchanged.
+- Slice 11d result (2026-12-02): Task complete.
+  - `backend/services/working_copy_report.py` reads `copy_status` and
+    `copy_authors` from the copy inventory, read-only (opening it creates
+    nothing), and adds the owner's review and the next steps.
+  - Endpoints:
+    - `GET /api/working-copies`: every group with its verdict, copies, roles,
+      comparison with the kept copy, attribution, review and next steps.
+      Groups that need the owner come first. Before the first copy scan it
+      answers `not_scanned` with the command to run.
+    - `PATCH /api/working-copies/{fingerprint}`: `current_copy` (null
+      clears it), `dismissed_copies` (copies kept on purpose), `status` and
+      `recommendation_id`. Handles are checked against the group (422), and
+      an unknown group is 404. The review is stored by fingerprint with the
+      overlap review statuses.
+    - `POST /recommendations/from-working-copy`: a `duplicates`
+      recommendation whose action plan is the group's next steps, with the
+      kept copy as the target and `working_copy` carrying the fingerprint.
+  - Next steps are worded against the kept copy: the owner's choice, else the
+    scan's current copy, else a suggestion (a full root, then a git copy,
+    then the newest change), with a first step to choose one.
+    - A copy with work: fold that work into the kept copy, then archive it.
+    - A copy without: archive it, after comparing any same-size files a
+      metadata root could not open.
+    - Unpushed commits in the kept copy: push them.
+    - Dismissed copies and linked worktrees get no step. A dismissed group,
+      or one with a task, no longer needs attention.
+  - Cockpit:
+    - The Findings tab has a Working copies section: one card per group, with
+      the verdict, a table of copies (role, state, comparison with the kept
+      copy, who), the next steps, and the actions Mark current, Clear my
+      choice, Keep on purpose (or Restore), Create task and Dismiss group.
+      It also shows when the file findings are unavailable.
+    - The Command Center has a Working Copies card: groups needing a
+      decision, red when any is diverged. The card grid now fits five cards.
+  - The cockpit only reports. Nothing moves, merges or deletes a copy.
+  - The CLI and the API share one wording: `work_text` and `who_text` read
+    the stored forms.
+  - Tests: 204 pass. `tests/test_working_copy_report.py` is new, with 4
+    tests: the planted diverged group's suggestion, roles and next steps;
+    marking a copy current, dismissing a copy and the group, and the 422 and
+    404 answers; Create task; and the view before any copy scan.
+  - Checked in the running cockpit (backend and Vite on spare ports, state in
+    a scratch copy of the real run): the card and section showed the 8 real
+    groups; Mark current and Create task worked, and every write went to the
+    scratch state. The only console error was the missing favicon.
+  - Complexity: `copy_task` 15 and `group_view` 12, in the review band and
+    tested. `next_steps` was split to 13.
+- Chunk 11 result (2026-12-02): Task complete. The planted pair is found,
+  ranked (diverged first) and attributed, and the real scan is recorded as
+  aggregates with the metadata root unchanged. Integration in the owner's own
+  state waits on the first `copies scan` there, which also creates the
+  lookup index file (an open owner item).
 - Done when: a planted test pair is detected and ranked correctly with the
   right attribution. A planted pair means a scratch copy of a repository,
   plus a non-git copy with a renamed folder, each with diverging changes.
@@ -1570,3 +1622,6 @@ Findings to carry forward:
   tests pass. The real run read the agent session logs into a scratch
   inventory, stored only paths, times, agents, sessions and models, and is
   recorded as aggregates only.
+- 2026-12-02T16:29:19-06:00: Chunk 11 slice 11d (cockpit and nudges) task complete, and with it
+  Chunk 11. 204 tests pass; the typecheck and build are clean. The cockpit
+  was checked in a browser against a scratch copy of the real scan.

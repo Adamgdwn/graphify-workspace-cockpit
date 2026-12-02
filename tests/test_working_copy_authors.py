@@ -113,7 +113,7 @@ def test_each_change_is_labelled_by_its_record(scene: dict) -> None:
     assert {c.path: c.source for c in authors[backup].changes} == {
         "draft.md": "agent session log", "src/module_0.py": "no record"}  # module_0 is newer than the clone's
 
-    assert wa.who_text(authors[clone]) == ("1 commit (commit record: Test with Helper Bot 1); 4 changed files "
+    assert wa.who_text(wa.as_dict(authors[clone])) ==("1 commit (commit record: Test with Helper Bot 1); 4 changed files "
                                            "(no record 2, agent session log: Claude Code, claude-test-model 1, "
                                            "agent session log: Codex, codex-test-model 1)")
     assert counts.logs == 2 and counts.read == 2 and counts.edits == 4

@@ -288,10 +288,6 @@ class CommitRecord:
     at_ns: int
     coauthors: tuple[str, ...]  # names from Co-authored-by trailers, without e-mail addresses
 
-    @property
-    def who(self) -> str:
-        return self.author + (f" with {', '.join(self.coauthors)}" if self.coauthors else "")
-
 
 _LOG_FORMAT = "%H%x1f%an%x1f%ct%x1f%(trailers:key=Co-authored-by,valueonly,separator=%x1e)%x1d"
 
@@ -400,27 +396,33 @@ def attribute(result: wc.CopyScan, statuses: Sequence[st.GroupStatus], edits: Ed
 
 
 def who_lines(folders: Sequence[wc.Folder], authors: dict[int, CopyAuthors]) -> list[str]:
-    return [f"    who, {folders[copy].handle}: {who_text(found)}" for copy, found in authors.items()]
+    return [f"    who, {folders[copy].handle}: {who_text(as_dict(found))}" for copy, found in authors.items()]
 
 
-def who_text(found: CopyAuthors) -> str:
+def who_text(found: dict) -> str:
+    """One line from a copy's stored attribution (``as_dict``): commits by author, changed files by record."""
     parts = []
-    commits = len(found.commits) + found.commits_unread
+    commits = len(found["commits"]) + found["commits_unread"]
     if commits:
-        tally = Counter(record.who for record in found.commits)
+        tally = Counter(_commit_label(record) for record in found["commits"])
         parts.append(f"{commits} commit{'s' if commits != 1 else ''} (commit record: {_tally(tally)}"
-                     + (f"; {found.commits_unread} not read" if found.commits_unread else "") + ")")
-    if found.changes:
-        tally = Counter(_change_label(change) for change in found.changes)
-        parts.append(f"{len(found.changes)} changed file{'s' if len(found.changes) != 1 else ''} ({_tally(tally)})")
+                     + (f"; {found['commits_unread']} not read" if found["commits_unread"] else "") + ")")
+    changes = found["changes"]
+    if changes:
+        tally = Counter(_change_label(change) for change in changes)
+        parts.append(f"{len(changes)} changed file{'s' if len(changes) != 1 else ''} ({_tally(tally)})")
     return "; ".join(parts)
 
 
-def _change_label(change: Change) -> str:
-    if change.edit is None:
-        return "no record"
-    model = f", {change.edit.model}" if change.edit.model else ""
-    return f"agent session log: {change.edit.agent}{model}"
+def _commit_label(record: dict) -> str:
+    return record["author"] + (f" with {', '.join(record['coauthors'])}" if record["coauthors"] else "")
+
+
+def _change_label(change: dict) -> str:
+    if change["source"] != "agent session log":
+        return change["source"]
+    model = f", {change['model']}" if change.get("model") else ""
+    return f"agent session log: {change['agent']}{model}"
 
 
 def _tally(tally: Counter) -> str:

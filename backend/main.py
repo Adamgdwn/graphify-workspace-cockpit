@@ -44,6 +44,7 @@ try:
     from backend.services import overlap_layer as _overlap_layer
     from backend.services import lookup_query as _lookup_query
     from backend.services import lookup_tools as _lookup_tools
+    from backend.services import working_copy_report as _copy_report
     from backend.routes import runtime as _runtime_routes
     from backend.routes import workspace_scope as _workspace_scope_routes
     from backend.services.graphify_service import (
@@ -90,6 +91,7 @@ except ModuleNotFoundError:
     from services import overlap_layer as _overlap_layer
     from services import lookup_query as _lookup_query
     from services import lookup_tools as _lookup_tools
+    from services import working_copy_report as _copy_report
     from routes import runtime as _runtime_routes
     from routes import workspace_scope as _workspace_scope_routes
     from services.graphify_service import (
@@ -4091,6 +4093,75 @@ def _overlap_recommendation_summary(subject: OverlapSubject, triage: dict, verdi
         f"{impact + chr(10) + chr(10) if impact else ''}"
         f"Locations:\n{locations}\n\n{tail}"
     )
+
+
+# ---------------------------------------------------------------------------
+# Working copies (lookup engine Chunk 11, slice 11d): the copy scan's groups, the
+# owner's review by fingerprint, and recommendations. The cockpit only reports.
+# ---------------------------------------------------------------------------
+
+
+class PatchWorkingCopyRequest(BaseModel):
+    status: Optional[OverlapWorkflowStatus] = None
+    current_copy: Optional[str] = Field(default=None, max_length=600)  # null clears the owner's choice
+    dismissed_copies: Optional[list[str]] = Field(default=None, max_length=50)
+    recommendation_id: Optional[str] = Field(default=None, max_length=100)
+
+
+class WorkingCopyTaskRequest(BaseModel):
+    fingerprint: str = Field(min_length=1, max_length=200)
+
+
+@app.get("/api/working-copies")
+def working_copies() -> dict:
+    """Copy groups from the last copy scan, with the owner's review and the suggested next steps."""
+    return _copy_report.copy_report(LOOKUP_INDEX_FILE, _load_overlap_statuses())
+
+
+def _working_copy_group(fingerprint: str) -> dict:
+    group = _copy_report.find_group(LOOKUP_INDEX_FILE, fingerprint, _load_overlap_statuses())
+    if group is None:
+        raise HTTPException(status_code=404, detail=f"No copy group {fingerprint!r}; run the copy scan.")
+    return group
+
+
+@app.patch("/api/working-copies/{fingerprint:path}")
+def patch_working_copy(fingerprint: str, req: PatchWorkingCopyRequest) -> dict:
+    """Mark a copy current, dismiss copies kept on purpose, or set the group's review status."""
+    group = _working_copy_group(fingerprint)
+    handles = {copy["handle"] for copy in group["copies"]}
+    named = ([req.current_copy] if req.current_copy else []) + list(req.dismissed_copies or [])
+    unknown = [handle for handle in named if handle not in handles]
+    if unknown:
+        raise HTTPException(status_code=422, detail=f"Not a copy in this group: {', '.join(unknown)}")
+    statuses = _load_overlap_statuses()
+    now = datetime.now(tz=timezone.utc).isoformat()
+    record = {**statuses.get(fingerprint, {}), "pair_key": fingerprint, "kind": "working_copies", "updated_at": now}
+    record.setdefault("created_at", now)
+    record.setdefault("status", "untriaged")
+    for name in req.model_fields_set & {"status", "current_copy", "dismissed_copies", "recommendation_id"}:
+        if name != "status" or req.status is not None:
+            record[name] = getattr(req, name)
+    statuses[fingerprint] = record
+    _save_overlap_statuses(statuses)
+    return record
+
+
+@app.post("/recommendations/from-working-copy", status_code=201)
+def create_working_copy_recommendation(req: WorkingCopyTaskRequest, request: Request) -> dict:
+    """A recommendation from one copy group's next steps: fold work into the kept copy, archive the rest."""
+    task = _copy_report.copy_task(_working_copy_group(req.fingerprint))
+    now = datetime.now(tz=timezone.utc).isoformat()
+    rec: dict = {
+        "id": str(uuid.uuid4()), "mode": "duplicates", **task, "confidence": 1.0, "status": "pending",
+        "created_at": now, "updated_at": now, "model": "copy-scan", "created_by": getattr(request.state, "user_id", "local"),
+    }
+    try:
+        rec["context"] = _build_scope_context(graph_summary())
+    except Exception:
+        rec["context"] = _build_scope_context({"nodes": [], "edges": [], "total_nodes": 0})
+    _save_recommendation(rec)
+    return _annotate_recommendation_scope(rec)
 
 
 # ---------------------------------------------------------------------------

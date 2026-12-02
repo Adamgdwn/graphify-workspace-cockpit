@@ -309,7 +309,7 @@ def describe(folders: Sequence[wc.Folder], status: GroupStatus) -> list[str]:
     for pair in _pairs_to_show(status):
         for this, other in ((pair.a, pair.b), (pair.b, pair.a)):
             if pair.work(this):
-                lines.append(f"    {folders[this].handle} has {_work_text(pair.side(this))} that "
+                lines.append(f"    {folders[this].handle} has {work_text(side_dict(pair.side(this)))} that "
                              f"{folders[other].handle} lacks")
         if pair.unconfirmed:
             lines.append(f"    {folders[pair.a].handle} and {folders[pair.b].handle}: {pair.unconfirmed} files with "
@@ -338,11 +338,18 @@ def _copy_line(folder: wc.Folder, state: GitState | None, newest: int) -> str:
     return f"{folder.handle}  ({', '.join(parts)})"
 
 
-def _work_text(side: Side) -> str:
-    parts = [_count(side.commits, "commit", "commits"),
-             _count(side.uncommitted, "uncommitted change", "uncommitted changes"),
-             _count(len(side.only), "file only here", "files only here") + _examples(side.only),
-             _count(len(side.newer), "newer version", "newer versions") + _examples(side.newer)]
+def side_dict(side: Side) -> dict:
+    """One side of a pair as stored: commits, uncommitted changes, files only here, newer versions."""
+    return {"commits": side.commits, "uncommitted": side.uncommitted, "only": list(side.only),
+            "newer": list(side.newer)}
+
+
+def work_text(side: dict) -> str:
+    """One side's work from its stored form, such as "2 commits, 3 files only here (a, b, c)"; empty for none."""
+    parts = [_count(side["commits"], "commit", "commits"),
+             _count(side["uncommitted"], "uncommitted change", "uncommitted changes"),
+             _count(len(side["only"]), "file only here", "files only here") + _examples(side["only"]),
+             _count(len(side["newer"]), "newer version", "newer versions") + _examples(side["newer"])]
     return ", ".join(part for part in parts if part)
 
 
@@ -402,12 +409,9 @@ def as_dict(folders: Sequence[wc.Folder], status: GroupStatus) -> dict:
                 "newest_change_ns": status.newest[m], "branch": state.branch if state else None,
                 "unpushed": state.unpushed if state else None, "uncommitted": list(state.changes) if state else []}
 
-    def side(s: Side) -> dict:
-        return {"commits": s.commits, "uncommitted": s.uncommitted, "only": list(s.only), "newer": list(s.newer)}
-
     return {"status": status.status,
             "current": None if status.current is None else folders[status.current].handle,
             "copies": [copy(m) for m in status.members],
             "pairs": [{"a": folders[p.a].handle, "b": folders[p.b].handle, "basis": p.basis,
-                       "a_has": side(p.sides[0]), "b_has": side(p.sides[1]), "unconfirmed": p.unconfirmed}
+                       "a_has": side_dict(p.sides[0]), "b_has": side_dict(p.sides[1]), "unconfirmed": p.unconfirmed}
                       for p in status.pairs]}

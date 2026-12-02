@@ -1,7 +1,7 @@
 # Start Here
 
-Last Updated: 2026-12-02T16:14:54-06:00
-Status: agent lookup engine plan active; Chunks 0 to 6 task complete, Chunk 7 integration complete (one repository rebuild deferred); Chunk 8 (measurement gate) task complete: no arm met the pre-recorded pass bar (the lookup service used 95% of native tokens, needing 75%; the Graphify CLI arm used 121%), so plain search stays the default, Graphify-first instructions are now optional, and the lookup service stays an optional tool (its `kind` defect fixed); Chunk 9 (findings pipeline for overlaps and gaps) task complete; Chunk 10 (cockpit as a client) in progress: slices 10a (Findings tab), 10b (embedding tier) and 10c (overlap review on findings; old semantic pass retired), 10d (Evidence as scoped requests and search), 10e (Ask through the lookup tools) and 10f (overlap size and lines to outside work on the Map) task complete; Chunk 11 (working copies across folders) in progress: slices 11a (copy inventory, `copies scan`), 11b (which copy is current, and how copies differ) and 11c (who made the changes) task complete, 11d (cockpit and nudges) next
+Last Updated: 2026-12-02T16:29:19-06:00
+Status: agent lookup engine plan active; Chunks 0 to 6 task complete, Chunk 7 integration complete (one repository rebuild deferred); Chunk 8 (measurement gate) task complete: no arm met the pre-recorded pass bar (the lookup service used 95% of native tokens, needing 75%; the Graphify CLI arm used 121%), so plain search stays the default, Graphify-first instructions are now optional, and the lookup service stays an optional tool (its `kind` defect fixed); Chunk 9 (findings pipeline for overlaps and gaps) task complete; Chunk 10 (cockpit as a client) in progress: slices 10a (Findings tab), 10b (embedding tier) and 10c (overlap review on findings; old semantic pass retired), 10d (Evidence as scoped requests and search), 10e (Ask through the lookup tools) and 10f (overlap size and lines to outside work on the Map) task complete; Chunk 11 (working copies across folders) in progress: task complete (slices 11a copy inventory, 11b which copy is current, 11c who made the changes, 11d the Working copies view and Command Center card)
 Owner: Adam Goodwin
 
 ## Fast Startup
@@ -15,7 +15,7 @@ historical build log by default.
 3. Read `docs/2026-12-01-session-handoff.md` for the latest shutdown note.
 4. Read `docs/2026-12-01-agent-lookup-engine-plan.md` (the active plan). Its
    evidence is in `docs/2026-12-01-purpose-audit.md`.
-5. Continue Chunk 11 of the active plan (working copies across folders) with slice 11d unless Adam redirects. The owner's roots are in local state (`working-copy-roots.json`).
+5. Chunk 11 of the active plan is task complete. Next: the owner's open items (build the real lookup index, then run `copies scan` in the real state) and landing the `agent-lookup-engine` branch on `main`, unless Adam redirects. The owner's roots are in local state (`working-copy-roots.json`).
    `docs/relationship-map-plan.md` is paused; open it only for relationship-map
    history. `docs/session-handoff-2026-06-23.md` is the previous shutdown note.
 6. Open `docs/workspace-scope-and-signal-plan.md` only for completed scope/signal evidence.

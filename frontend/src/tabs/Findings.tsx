@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { OverlapFindingCard } from "../components/OverlapFindingCard";
+import { WorkingCopiesSection } from "../components/WorkingCopies";
 import { WorkingStatus } from "../components/WorkingStatus";
 import {
   loadFindings,
@@ -97,6 +98,7 @@ export function Findings() {
       <div className="fnd-pane">
         <h2 className="fnd-title">Findings</h2>
         <FindingsUnavailable reason={report?.reason} />
+        <WorkingCopiesSection />
       </div>
     );
   }
@@ -115,6 +117,8 @@ export function Findings() {
           {loading ? "Refreshing…" : "Refresh"}
         </button>
       </div>
+
+      <WorkingCopiesSection />
 
       <GapMatrix report={report} />
 

@@ -587,8 +587,24 @@ List the roots in `working-copy-roots.json` beside the index:
     to its `copy_status` table, and the attribution to `copy_authors`. The groups are in `GET /api/findings` as
     `working_copies`, with the verdict at the start of each detail, and in
     the `findings` tool for agents.
-  - The cockpit's Working copies view comes in a later slice. Until then,
-    triage and `Create task` refuse folder copies.
+  - Overlap triage and the overlap `Create task` refuse folder copies:
+    they are reviewed under Working copies.
+- **In the cockpit.** The Findings tab has a Working copies section, and
+  the Command Center a Working Copies card counting the groups that need
+  a decision.
+  - Each group shows its copies with their role (current, suggested to
+    keep, holds work, behind, in step, linked worktree, kept on purpose),
+    what each has or lacks against the kept copy, who made it, and the
+    next steps.
+  - Mark current sets the copy to keep; Keep on purpose stops nudges about
+    a copy; Dismiss group hides the group; Create task makes a
+    recommendation from the next steps. The review is kept by the group's
+    fingerprint, so a copy added or removed starts a new review.
+  - API: `GET /api/working-copies`, `PATCH /api/working-copies/{fingerprint}`
+    (`current_copy`, `dismissed_copies`, `status`, `recommendation_id`)
+    and `POST /recommendations/from-working-copy` (`fingerprint`).
+  - The cockpit only reports. Moving, merging and deleting copies stay
+    with you.
 
 ### MCP server (Claude Code, Codex)
 
