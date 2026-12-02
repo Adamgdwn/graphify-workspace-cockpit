@@ -487,6 +487,14 @@ refreshing the index:
   flag. "Dismiss as intended" saves a review status through
   `PATCH /overlap/status/{fingerprint}`, so the fingerprint is the finding's
   one ID in the page and in the status store.
+- **Map and review.** The Map's Overlap mode shows the same findings (known
+  ones left out) with `Show on map`, which outlines the finding's repository
+  groups or file nodes. `Triage` (`POST /overlap/triage` with
+  `{"fingerprint": ...}`) asks the local Ollama model to classify the
+  finding from its method, detail and paths; file contents are not sent.
+  `Create task` (`POST /recommendations/from-overlap` with the fingerprint
+  and an optional triage result) makes a recommendation. Both read the
+  finding from the index and answer 404 for an unknown fingerprint.
 
 ### MCP server (Claude Code, Codex)
 

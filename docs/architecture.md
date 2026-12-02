@@ -64,7 +64,7 @@ workspace/state/
   chat-sessions/            (AI chat session records — pruned to 50)
   chat-config.json          (system prompt + model for AI assistant)
   cluster-selection.json    (active source + cluster toggles from Chunk 16)
-  overlap-status.json       (durable overlap triage/workflow states)
+  overlap-status.json       (overlap review states, keyed by finding fingerprint)
   settings.json
   graph-rebuild-status.json (background rebuild job state)
   lookup-index.sqlite3      (derived lookup index; delete and rebuild with `python -m backend.lookup index`)
@@ -88,7 +88,7 @@ workspace/state/
 
 **Lookup answer:** tool, query, status (ok / nothing_found / not_indexed / ambiguous), items (handle, symbol, kind, relation, direction, confidence, score, depth, note), total, truncated, freshness, notes, budget, tokens, text
 
-**Overlap status record:** pair_key, status (untriaged / triaged / task-created / dismissed), triage verdict, triage confidence, triage action, timestamps
+**Overlap status record:** pair_key (the finding's fingerprint; records from before Chunk 10 are keyed by cluster pair and no longer shown), status (untriaged / triaged / task-created / dismissed), optional triage_result and recommendation_id, timestamps. Triage (`POST /overlap/triage`) and `POST /recommendations/from-overlap` take a fingerprint and read the finding from the lookup index
 
 ## Dependencies
 

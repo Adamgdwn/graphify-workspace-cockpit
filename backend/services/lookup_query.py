@@ -333,6 +333,17 @@ def repo_problems(conn: sqlite3.Connection) -> dict[str, tuple[str, ...]]:
     return {state.name: state.problems for state in _repo_states(conn, ids)}
 
 
+def stored_finding(conn: sqlite3.Connection | None, fingerprint: str) -> dict | None:
+    """One stored finding by fingerprint, shaped as in ``findings_report`` (``known`` is False), or None."""
+    if conn is None or _index_problem(conn):
+        return None
+    row = conn.execute("SELECT kind FROM findings WHERE fingerprint = ?", (fingerprint,)).fetchone()
+    if row is None:
+        return None
+    found = [f for f in _stored_findings(conn, row[0], None) if f.fingerprint == fingerprint]
+    return {"kind": row[0], **found[0].as_dict(False)}
+
+
 def findings_report(conn: sqlite3.Connection | None, *, baseline: Baseline | None = None) -> dict:
     """Every stored finding with its locations, and the repository-by-check matrix, for the cockpit.
 

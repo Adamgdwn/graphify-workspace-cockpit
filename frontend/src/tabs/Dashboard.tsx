@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { API_AUTH_ERROR_MESSAGE, apiErrorMessage, apiFetch } from "../api/client";
 import { WorkingStatus } from "../components/WorkingStatus";
 import type { ActiveCockpitContext } from "../domain/cockpitContext";
+import { loadFindings, loadReviews, methodLabel, reviewStatus, type FindingsReport, type ReviewRecord } from "../domain/findings";
 
-export type DashboardDestination = "scope" | "map" | "recommendations" | "work-queue" | "settings";
+export type DashboardDestination = "scope" | "map" | "findings" | "recommendations" | "work-queue" | "settings";
 
 type RecStatus = "pending" | "accepted" | "rejected" | "deferred";
 type ActionStatus = "pending" | "dry-run-ready" | "executed" | "failed";
 type JobStatus = "idle" | "running" | "complete" | "error";
-type OverlapWorkflowStatus = "untriaged" | "triaged" | "task-created" | "dismissed";
 
 interface Recommendation {
   id: string;
@@ -27,42 +27,10 @@ interface QueuedAction {
   status: ActionStatus;
 }
 
-interface OverlapPair {
-  source: string;
-  target: string;
-  label_a?: string;
-  label_b?: string;
-  labelA?: string;
-  labelB?: string;
-  similarity?: number;
-}
-
-interface OverlapGroup {
-  cluster_a: string;
-  cluster_b: string;
-  edge_count: number;
-  avg_similarity: number;
-  top_pairs: OverlapPair[];
-}
-
-interface OverlapReport {
-  groups: OverlapGroup[];
-  created_at: string | null;
-}
-
-interface OverlapStatusRecord {
-  status: OverlapWorkflowStatus;
-}
-
 interface JobFreshness {
   status: JobStatus;
   last_run?: string | null;
   error?: string | null;
-}
-
-interface SemanticEdges {
-  edges: unknown[];
-  created_at?: string | null;
 }
 
 interface OrgSettings {
@@ -122,10 +90,6 @@ async function fetchJson<T>(path: string): Promise<T> {
   const response = await apiFetch(`${path}`);
   if (!response.ok) throw new Error(`${path}: ${await apiErrorMessage(response)}`);
   return response.json() as Promise<T>;
-}
-
-function overlapKey(group: Pick<OverlapGroup, "cluster_a" | "cluster_b">) {
-  return `${group.cluster_a}___${group.cluster_b}`;
 }
 
 function hoursSince(iso?: string | null): number | null {
@@ -273,11 +237,9 @@ function ReadinessPanel({
 export function Dashboard({ onNavigate, onNavigateMapContext }: DashboardProps) {
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [actions, setActions] = useState<QueuedAction[]>([]);
-  const [overlapReport, setOverlapReport] = useState<OverlapReport>({ groups: [], created_at: null });
-  const [overlapStatuses, setOverlapStatuses] = useState<Record<string, OverlapStatusRecord>>({});
+  const [findings, setFindings] = useState<FindingsReport | null>(null);
+  const [reviews, setReviews] = useState<Record<string, ReviewRecord>>({});
   const [rebuild, setRebuild] = useState<JobFreshness>({ status: "idle", last_run: null });
-  const [semantic, setSemantic] = useState<JobFreshness>({ status: "idle", last_run: null });
-  const [semanticEdges, setSemanticEdges] = useState<SemanticEdges>({ edges: [], created_at: null });
   const [org, setOrg] = useState<OrgSettings>({});
   const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatus | null>(null);
   const [runtimeStatusError, setRuntimeStatusError] = useState<string | null>(null);
@@ -290,11 +252,9 @@ export function Dashboard({ onNavigate, onNavigateMapContext }: DashboardProps) 
     const results = await Promise.allSettled([
       fetchJson<Recommendation[]>("/recommendations"),
       fetchJson<QueuedAction[]>("/actions"),
-      fetchJson<OverlapReport>("/graph/overlap-report"),
-      fetchJson<{ pairs?: Record<string, OverlapStatusRecord> }>("/overlap/status"),
+      loadFindings(),
+      loadReviews(),
       fetchJson<JobFreshness>("/graph/rebuild/status"),
-      fetchJson<JobFreshness>("/graph/semantic-pass/status"),
-      fetchJson<SemanticEdges>("/graph/semantic-edges"),
       fetchJson<OrgSettings>("/settings/org"),
       fetchJson<RuntimeStatus>("/runtime/status"),
     ]);
@@ -302,18 +262,16 @@ export function Dashboard({ onNavigate, onNavigateMapContext }: DashboardProps) 
     const failures = results.filter((result) => result.status === "rejected");
     if (results[0].status === "fulfilled") setRecommendations(results[0].value);
     if (results[1].status === "fulfilled") setActions(results[1].value);
-    if (results[2].status === "fulfilled") setOverlapReport(results[2].value);
-    if (results[3].status === "fulfilled") setOverlapStatuses(results[3].value.pairs ?? {});
+    if (results[2].status === "fulfilled") setFindings(results[2].value);
+    if (results[3].status === "fulfilled") setReviews(results[3].value);
     if (results[4].status === "fulfilled") setRebuild(results[4].value);
-    if (results[5].status === "fulfilled") setSemantic(results[5].value);
-    if (results[6].status === "fulfilled") setSemanticEdges(results[6].value);
-    if (results[7].status === "fulfilled") setOrg(results[7].value);
-    if (results[8].status === "fulfilled") {
-      setRuntimeStatus(results[8].value);
+    if (results[5].status === "fulfilled") setOrg(results[5].value);
+    if (results[6].status === "fulfilled") {
+      setRuntimeStatus(results[6].value);
       setRuntimeStatusError(null);
     } else {
       setRuntimeStatus(null);
-      setRuntimeStatusError(results[8].reason instanceof Error ? results[8].reason.message : "Runtime status unavailable");
+      setRuntimeStatusError(results[6].reason instanceof Error ? results[6].reason.message : "Runtime status unavailable");
     }
     if (failures.length) setError(`${failures.length} dashboard source${failures.length === 1 ? "" : "s"} could not be refreshed.`);
     setLoading(false);
@@ -336,14 +294,11 @@ export function Dashboard({ onNavigate, onNavigateMapContext }: DashboardProps) 
   const pendingRecommendations = currentMapRecommendations.filter((rec) => rec.status === "pending");
   const acceptedNotQueued = currentMapRecommendations.filter((rec) => rec.status === "accepted" && !queuedRecommendationIds.has(rec.id));
   const dryRunReadyActions = actions.filter((action) => action.status === "dry-run-ready");
-  const untriagedOverlaps = overlapReport.groups.filter((group) => {
-    const record = overlapStatuses[overlapKey(group)];
-    return (record?.status ?? "untriaged") === "untriaged";
-  });
-
-  const semanticLastRun = semantic.last_run ?? semanticEdges.created_at ?? null;
+  const overlaps = findings?.overlaps ?? [];
+  const untriagedOverlaps = overlaps.filter((f) => !f.known && reviewStatus(reviews, f.fingerprint) === "untriaged");
+  const scannedAt = findings?.scan?.scanned_at ?? null;
   const graphNeedsAttention = needsFreshnessAttention(rebuild.status, rebuild.last_run);
-  const semanticNeedsAttention = needsFreshnessAttention(semantic.status, semanticLastRun);
+  const findingsNeedAttention = findings?.status !== "ok" || needsFreshnessAttention("complete", scannedAt);
   const runtimeNeedsAttention = Boolean(runtimeStatusError || (runtimeStatus && runtimeStatus.state !== "ready"));
   const attentionTotal =
     pendingRecommendations.length +
@@ -351,26 +306,23 @@ export function Dashboard({ onNavigate, onNavigateMapContext }: DashboardProps) 
     dryRunReadyActions.length +
     untriagedOverlaps.length +
     (graphNeedsAttention ? 1 : 0) +
-    (semanticNeedsAttention ? 1 : 0) +
+    (findingsNeedAttention ? 1 : 0) +
     (runtimeNeedsAttention ? 1 : 0);
 
   function openTopUntriagedOverlap() {
-    const group = untriagedOverlaps[0];
-    if (!group) {
-      onNavigate("map");
+    const finding = untriagedOverlaps[0];
+    if (!finding) {
+      onNavigate("findings");
       return;
     }
-    const pair = group.top_pairs?.[0];
     onNavigateMapContext({
-      kind: "overlap-pair",
+      kind: "overlap-finding",
       source: "dashboard",
-      clusterA: group.cluster_a,
-      clusterB: group.cluster_b,
-      sourceNodeId: pair?.source,
-      targetNodeId: pair?.target,
-      labelA: pair?.label_a ?? pair?.labelA,
-      labelB: pair?.label_b ?? pair?.labelB,
-      similarity: pair?.similarity,
+      fingerprint: finding.fingerprint,
+      method: finding.method,
+      detail: finding.detail,
+      locations: finding.locations.map((l) => l.handle),
+      action: finding.action,
     });
   }
 
@@ -431,7 +383,7 @@ export function Dashboard({ onNavigate, onNavigateMapContext }: DashboardProps) 
           label="Untriaged Overlaps"
           detail={
             untriagedOverlaps[0]
-              ? `${untriagedOverlaps[0].cluster_a} ↔ ${untriagedOverlaps[0].cluster_b}`
+              ? `${methodLabel(untriagedOverlaps[0].method)}: ${untriagedOverlaps[0].locations[0]?.handle ?? ""}`
               : "Overlap review queue is clear"
           }
           action="Open Map"
@@ -453,11 +405,11 @@ export function Dashboard({ onNavigate, onNavigateMapContext }: DashboardProps) 
           </button>
           <button
             type="button"
-            className={`dash-freshness-row${semanticNeedsAttention ? " dash-freshness-warn" : ""}`}
-            onClick={() => onNavigate("settings")}
+            className={`dash-freshness-row${findingsNeedAttention ? " dash-freshness-warn" : ""}`}
+            onClick={() => onNavigate("findings")}
           >
-            <span className="dash-freshness-name">Semantic pass</span>
-            <span>{semantic.status === "error" ? semantic.error ?? "Semantic pass error" : freshnessLabel(semanticLastRun)}</span>
+            <span className="dash-freshness-name">Findings scan</span>
+            <span>{findings?.status === "ok" ? freshnessLabel(scannedAt) : "Not scanned"}</span>
           </button>
         </section>
 
@@ -467,7 +419,7 @@ export function Dashboard({ onNavigate, onNavigateMapContext }: DashboardProps) 
           <div className="dash-graph-meta">
             {(org.graph_stats?.raw_node_count ?? 0).toLocaleString()} nodes
             {" · "}
-            {semanticEdges.edges.length.toLocaleString()} semantic edges
+            {overlaps.length.toLocaleString()} overlap findings
           </div>
           <div className="dash-graph-meta">
             ~{(org.graph_stats?.estimated_tokens_saved_per_query ?? 0).toLocaleString()} tokens saved per query

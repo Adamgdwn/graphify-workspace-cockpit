@@ -3,22 +3,22 @@
 from __future__ import annotations
 
 import json
-import math
 import fnmatch
 import os
 import re
 import uuid
-from collections import Counter, OrderedDict, defaultdict
+from collections import Counter, defaultdict
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Literal, Optional
 
+import dataclasses
 import hashlib
 
 from fastapi import File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from slowapi.errors import RateLimitExceeded
 
 try:
@@ -39,6 +39,8 @@ try:
     from backend.routes import decisions as _decision_routes
     from backend.routes import findings as _findings_routes
     from backend.routes import graph_query as _graph_query_routes
+    from backend.services import lookup_query as _lookup_query
+    from backend.services import lookup_tools as _lookup_tools
     from backend.routes import runtime as _runtime_routes
     from backend.routes import workspace_scope as _workspace_scope_routes
     from backend.services.graphify_service import (
@@ -81,6 +83,8 @@ except ModuleNotFoundError:
     from routes import decisions as _decision_routes
     from routes import findings as _findings_routes
     from routes import graph_query as _graph_query_routes
+    from services import lookup_query as _lookup_query
+    from services import lookup_tools as _lookup_tools
     from routes import runtime as _runtime_routes
     from routes import workspace_scope as _workspace_scope_routes
     from services.graphify_service import (
@@ -184,7 +188,6 @@ CHAT_SESSIONS_DIR = _config.CHAT_SESSIONS_DIR
 LOOKUP_INDEX_FILE = _config.LOOKUP_INDEX_FILE
 SCAN_DIRS_FILE = _config.SCAN_DIRS_FILE
 WORKSPACE_SCOPE_FILE = _config.WORKSPACE_SCOPE_FILE
-SEMANTIC_EDGES_FILE = _config.SEMANTIC_EDGES_FILE
 OVERLAP_STATUS_FILE = _config.OVERLAP_STATUS_FILE
 _CHAT_DEFAULT_SYSTEM_PROMPT = _config.CHAT_DEFAULT_SYSTEM_PROMPT
 _USERS_FILE = _config.USERS_FILE
@@ -290,26 +293,6 @@ def _load_chat_config() -> dict:
 # Rebuild graph state
 _REBUILD_STATUS: dict = {"status": "idle", "last_run": None}
 
-# Semantic similarity pass state
-# 3 (2026-12-01): pairs from the same source file are no longer stored.
-SEMANTIC_EDGE_POLICY_VERSION = 3
-SEMANTIC_DEFAULT_THRESHOLD = 0.86
-SEMANTIC_DEFAULT_MAX_NEIGHBORS_PER_NODE = 12
-SEMANTIC_DEFAULT_MAX_STORED_EDGES = 50_000
-
-_SEMANTIC_STATUS: dict = {
-    "status": "idle",   # idle | running | complete | error
-    "progress": 0,
-    "total": 0,
-    "last_run": None,
-    "error": None,
-    "edge_count": 0,
-    "model": None,
-    "threshold": None,
-    "scope_node_count": 0,
-    "max_neighbors_per_node": SEMANTIC_DEFAULT_MAX_NEIGHBORS_PER_NODE,
-    "max_edges": SEMANTIC_DEFAULT_MAX_STORED_EDGES,
-}
 
 
 def _resolve_user(api_key: str) -> str:
@@ -433,40 +416,10 @@ def _graph_fingerprint(graph: dict) -> str:
     return h.hexdigest()
 
 
-def _semantic_edges_match_graph(graph: dict) -> bool:
-    if not SEMANTIC_EDGES_FILE.exists():
-        return True
-    try:
-        data = json.loads(SEMANTIC_EDGES_FILE.read_text())
-    except Exception:
-        return False
-    stored_fingerprint = str(data.get("graph_fingerprint") or "")
-    return bool(stored_fingerprint and stored_fingerprint == _graph_fingerprint(graph))
-
-
-def _clear_semantic_edges_if_graph_changed(path: Path, previous_graph_path: str) -> None:
-    if not SEMANTIC_EDGES_FILE.exists():
-        return
-    clear_cache = previous_graph_path != str(path)
-    if not clear_cache:
-        try:
-            graph = normalize_graph(json.loads(path.read_text()), require_link_targets=True)
-            clear_cache = not _semantic_edges_match_graph(graph)
-        except Exception:
-            clear_cache = True
-    if clear_cache:
-        try:
-            SEMANTIC_EDGES_FILE.unlink()
-        except OSError:
-            pass
-
-
 def _activate_rebuild_graph(path: Path) -> None:
-    previous_graph_path = _graph_path()
     settings = _load_settings_dict()
     settings["graph_path"] = str(path)
     write_json_atomic(SETTINGS_FILE, settings)
-    _clear_semantic_edges_if_graph_changed(path, previous_graph_path)
 
 
 def _load_saved_workspace_scope() -> dict | None:
@@ -609,14 +562,6 @@ def _node_workspace_label(node: dict, key: str | None = None) -> str:
 
 def _node_cluster_id(node: dict) -> str:
     return _node_workspace_label(node)
-
-
-def _node_overlap_cluster_id(node: dict) -> str:
-    workspace_key = _node_workspace_key(node)
-    _, module_label = _node_module_group(node, workspace_key)
-    if module_label != "(root)":
-        return f"{_node_workspace_label(node, workspace_key)}::{module_label}"
-    return _node_workspace_label(node, workspace_key)
 
 
 def _node_project_relative_parts(node: dict, workspace_key: str) -> list[str]:
@@ -1973,53 +1918,11 @@ def _current_map_recommendations(recommendations: list[dict]) -> list[dict]:
 
 
 def _build_overlap_action_context() -> str:
-    try:
-        report = get_overlap_summary()
-    except Exception:
+    """The findings scan's top overlaps, worded as the agents' findings tool words them (budgeted)."""
+    answer = _lookup_tools.run_query(_lookup_tools.FindingsRequest(kind="overlap", budget=800), LOOKUP_INDEX_FILE)
+    if answer.status != "ok":
         return ""
-
-    groups = report.get("groups") if isinstance(report, dict) else []
-    if not isinstance(groups, list) or not groups:
-        return ""
-
-    lines = ["Semantic overlap action queue (ranked; use as candidate decisions, not proof):"]
-    for group in groups[:8]:
-        if not isinstance(group, dict):
-            continue
-        cluster_a = str(group.get("cluster_a") or "left")
-        cluster_b = str(group.get("cluster_b") or "right")
-        kind = str(group.get("insight_kind") or "needs_review")
-        score = _bounded_score(group.get("actionability_score"), 0.0)
-        edge_count = int(group.get("edge_count") or 0)
-        same_name = int(group.get("same_name_count") or 0)
-        max_similarity = _bounded_score(group.get("max_similarity"), 0.0)
-        action = {
-            "waste_duplicate": "check for a canonical home and merge/delete duplicated wording or behavior",
-            "gap_missing_bridge": "add an explicit owner, reference, or integration note",
-            "cross_app_similarity": "compare for shared capability, standard, or reusable interface",
-            "shared_pattern": "name the shared pattern if it should guide future work",
-            "drift_risk": "pick the canonical source or document why both remain separate",
-        }.get(kind, "review or dismiss if the evidence is generic")
-        signals: list[str] = []
-        if same_name:
-            signals.append(f"{same_name} same-name pair{'s' if same_name != 1 else ''}")
-        if max_similarity:
-            signals.append(f"{round(max_similarity * 100)}% max similarity")
-        signals.append(f"{edge_count} candidate link{'s' if edge_count != 1 else ''}")
-        lines.append(
-            f"  - {cluster_a} <-> {cluster_b}: {round(score * 100)}% actionable, "
-            f"{kind}; suggested action: {action}; signals: {', '.join(signals)}."
-        )
-        top_pairs = group.get("top_pairs") if isinstance(group.get("top_pairs"), list) else []
-        for pair in top_pairs[:2]:
-            if not isinstance(pair, dict):
-                continue
-            label_a = pair.get("label_a") or pair.get("source") or "left item"
-            label_b = pair.get("label_b") or pair.get("target") or "right item"
-            similarity = _bounded_score(pair.get("similarity"), 0.0)
-            suffix = ", same filename" if pair.get("same_name") else ""
-            lines.append(f"      evidence: {label_a} <-> {label_b} ({round(similarity * 100)}%{suffix})")
-    return "\n".join(lines)
+    return "Overlap findings (ranked; candidates for review, not proof):\n" + answer.text()
 
 
 def _build_graph_context(summary: dict) -> str:
@@ -3502,1081 +3405,73 @@ def remove_scan_dir(body: ScanDirBody) -> dict:
     return {"dirs": dirs}
 
 
-# ---------------------------------------------------------------------------
-# Semantic similarity pass
-# ---------------------------------------------------------------------------
-
-def _read_source_window(
-    source_file: str,
-    source_root: str = "",
-    n_lines: int = 35,
-    configured_roots: list[Path] | None = None,
-) -> str:
-    """Read up to n_lines from a node's source file, preferring that node's root.
-
-    Pass ``configured_roots`` (from a single ``_configured_source_roots()`` call)
-    when reading windows for many nodes in a loop, so the saved-scope lookup and
-    path resolution are not repeated per node.
-    """
-    if not source_file:
-        return ""
-
-    roots: list[Path] = []
-
-    def add_root(raw: str | Path) -> None:
-        try:
-            root = Path(raw).expanduser().resolve()
-        except Exception:
-            root = Path(raw).expanduser()
-        if root not in roots:
-            roots.append(root)
-
-    if str(source_root or "").strip():
-        add_root(source_root)
-    for root in (configured_roots if configured_roots is not None else _configured_source_roots()):
-        add_root(root)
-
-    raw_path = Path(source_file).expanduser()
-    candidates = [raw_path] if raw_path.is_absolute() else [root / source_file for root in roots]
-    for p in candidates:
-        if p.exists():
-            try:
-                return "\n".join(p.read_text(errors="replace").splitlines()[:n_lines])
-            except Exception:
-                pass
-    return ""
-
-
-def _cosine_sim(a: list[float], b: list[float]) -> float:
-    dot = sum(x * y for x, y in zip(a, b))
-    mag = (sum(x * x for x in a) ** 0.5) * (sum(x * x for x in b) ** 0.5)
-    return dot / mag if mag else 0.0
-
-
-def _semantic_scope_fingerprint(node_ids: list[str]) -> str:
-    payload = json.dumps(sorted(node_ids), separators=(",", ":"))
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-
-def _embedding_vector(raw: object) -> list[float]:
-    if not isinstance(raw, list):
-        return []
-    vector: list[float] = []
-    try:
-        for value in raw:
-            vector.append(float(value))
-    except (TypeError, ValueError):
-        return []
-    return vector
-
-
-def _post_ollama_json(url: str, payload: dict, timeout: int) -> dict:
-    import urllib.request as _ureq
-
-    request = _ureq.Request(
-        url,
-        data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with _ureq.urlopen(request, timeout=timeout) as response:
-        data = json.loads(response.read())
-    return data if isinstance(data, dict) else {}
-
-
-def _embed_text_batch_ollama(model: str, texts: list[str], ollama_base: str) -> list[list[float]]:
-    if not texts:
-        return []
-
-    try:
-        data = _post_ollama_json(
-            f"{ollama_base}/api/embed",
-            {"model": model, "input": texts},
-            timeout=180,
-        )
-        raw_embeddings = data.get("embeddings")
-        if isinstance(raw_embeddings, list) and len(raw_embeddings) == len(texts):
-            return [_embedding_vector(raw) for raw in raw_embeddings]
-    except Exception:
-        pass
-
-    vectors: list[list[float]] = []
-    legacy_url = f"{ollama_base}/api/embeddings"
-    for text in texts:
-        try:
-            data = _post_ollama_json(
-                legacy_url,
-                {"model": model, "prompt": text},
-                timeout=90,
-            )
-            vectors.append(_embedding_vector(data.get("embedding")))
-        except Exception:
-            vectors.append([])
-    return vectors
-
-
-# Embedding cache. Embeddings are deterministic for a given (model, text), so
-# re-runs, threshold tweaks, and overlapping scopes reuse vectors instead of
-# paying for Ollama inference again. Keyed by text hash so a changed label or
-# source window naturally invalidates only the affected node. The cache is
-# persisted to disk so the first pass after a backend restart reuses unchanged
-# embeddings instead of re-embedding the whole graph (the slow cold path).
-_EMBED_CACHE: "OrderedDict[str, list[float]]" = OrderedDict()
-_EMBED_CACHE_MAX = 50_000
-_EMBED_CACHE_VERSION = 1
-# Guards the cache for concurrent embedding batches (see _run_semantic_pass).
-_EMBED_CACHE_LOCK = _threading.Lock()
-EMBED_CACHE_FILE = WORKSPACE_STATE / "embedding-cache.json"
-
-
-def _embed_cache_key(model: str, text: str) -> str:
-    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
-    return f"{model}\x00{digest}"
-
-
-def _embed_cache_store(model: str, text: str, vector: list[float]) -> None:
-    if not vector:
-        return
-    key = _embed_cache_key(model, text)
-    with _EMBED_CACHE_LOCK:
-        cache = _EMBED_CACHE
-        if key in cache:
-            cache.move_to_end(key)
-        cache[key] = vector
-        while len(cache) > _EMBED_CACHE_MAX:
-            cache.popitem(last=False)
-
-
-def _embed_cache_load() -> None:
-    """Warm the in-process cache from disk so a fresh process reuses vectors."""
-    try:
-        raw = json.loads(EMBED_CACHE_FILE.read_text())
-    except (FileNotFoundError, ValueError, OSError):
-        return
-    except Exception:
-        return
-    if not isinstance(raw, dict) or raw.get("version") != _EMBED_CACHE_VERSION:
-        return
-    entries = raw.get("entries")
-    if not isinstance(entries, dict):
-        return
-    with _EMBED_CACHE_LOCK:
-        for key, vector in entries.items():
-            if len(_EMBED_CACHE) >= _EMBED_CACHE_MAX:
-                break
-            if isinstance(key, str) and isinstance(vector, list) and vector:
-                _EMBED_CACHE[key] = vector
-
-
-def _embed_cache_save() -> None:
-    """Persist the cache atomically so embeddings survive a backend restart."""
-    with _EMBED_CACHE_LOCK:
-        snapshot = dict(_EMBED_CACHE)
-    try:
-        write_json_atomic(
-            EMBED_CACHE_FILE,
-            {"version": _EMBED_CACHE_VERSION, "entries": snapshot},
-        )
-    except Exception:
-        # Persistence is a best-effort speed optimization; never fail a pass on it.
-        pass
-
-
-def _embed_texts_cached(
-    model: str,
-    texts: list[str],
-    ollama_base: str,
-) -> tuple[list[list[float]], int]:
-    """Embed ``texts`` reusing cached vectors; only cache misses hit Ollama.
-
-    Returns the vectors aligned with ``texts`` and the number of texts that
-    actually required an embedding call (for progress/telemetry). Safe to call
-    from several threads at once: cache reads/writes are locked, but the Ollama
-    call runs unlocked so concurrent batches overlap.
-    """
-    vectors: list[list[float]] = [[] for _ in texts]
-    miss_texts: list[str] = []
-    miss_positions: list[int] = []
-    with _EMBED_CACHE_LOCK:
-        for position, text in enumerate(texts):
-            key = _embed_cache_key(model, text)
-            cached = _EMBED_CACHE.get(key)
-            if cached is not None:
-                _EMBED_CACHE.move_to_end(key)
-                vectors[position] = cached
-            else:
-                miss_texts.append(text)
-                miss_positions.append(position)
-
-    if miss_texts:
-        fresh = _embed_text_batch_ollama(model, miss_texts, ollama_base)
-        for position, text, vector in zip(miss_positions, miss_texts, fresh):
-            vectors[position] = vector
-            _embed_cache_store(model, text, vector)
-
-    return vectors, len(miss_texts)
-
-
-def _semantic_embed_concurrency() -> int:
-    """Number of embedding batches to send to Ollama at once (1-16)."""
-    try:
-        value = int(os.environ.get("SEMANTIC_EMBED_CONCURRENCY", "4"))
-    except (TypeError, ValueError):
-        value = 4
-    return max(1, min(16, value))
-
-
-# Warm the cache from the last run's persisted vectors at import time.
-_embed_cache_load()
-
-
-def _semantic_edge_policy_stale(payload: dict) -> bool:
-    edges = payload.get("edges")
-    return (
-        isinstance(edges, list)
-        and len(edges) > 0
-        and payload.get("edge_policy_version") != SEMANTIC_EDGE_POLICY_VERSION
-    )
-
-
-def _semantic_nodes_for_pass(
-    graph: dict,
-    *,
-    include_low_signal: bool = False,
-    knowledge_only: bool = False,
-    node_ids: list[str] | None = None,
-) -> list[dict]:
-    signal_graph = apply_signal_tiers_to_graph(graph)
-    requested_ids = {str(node_id) for node_id in node_ids or [] if str(node_id).strip()}
-    has_requested_scope = node_ids is not None
-    effective_knowledge_only = bool(knowledge_only) and not include_low_signal
-    nodes: list[dict] = []
-
-    for node in signal_graph.get("nodes", []):
-        if not isinstance(node, dict):
-            continue
-        node_id = str(node.get("id") or "")
-        if not node_id:
-            continue
-        if has_requested_scope and node_id not in requested_ids:
-            continue
-        if not is_visible_signal_node(node, include_low_signal=include_low_signal):
-            continue
-        if effective_knowledge_only and not is_visible_knowledge_node(node):
-            continue
-        nodes.append(node)
-
-    return nodes
-
-
-def _bounded_semantic_threshold(value: float) -> float:
-    try:
-        threshold = float(value)
-    except (TypeError, ValueError):
-        threshold = SEMANTIC_DEFAULT_THRESHOLD
-    return max(0.5, min(0.99, threshold))
-
-
-def _bounded_semantic_neighbor_count(value: int) -> int:
-    try:
-        count = int(value)
-    except (TypeError, ValueError):
-        count = SEMANTIC_DEFAULT_MAX_NEIGHBORS_PER_NODE
-    return max(1, min(50, count))
-
-
-def _bounded_semantic_edge_limit(value: int) -> int:
-    try:
-        count = int(value)
-    except (TypeError, ValueError):
-        count = SEMANTIC_DEFAULT_MAX_STORED_EDGES
-    return max(100, min(200_000, count))
-
-
-def _semantic_edges_from_rankings(
-    rank_by_pair: dict[tuple[int, int], dict[int, int]],
-    sim_by_pair: dict[tuple[int, int], float],
-    node_ids: list[str],
-    *,
-    mutual_top_neighbors: bool,
-    max_edges: int,
-) -> list[dict]:
-    candidates: list[tuple[float, int, str, str, int | None, int | None]] = []
-    for (left, right), ranks in rank_by_pair.items():
-        source_rank = ranks.get(0)
-        target_rank = ranks.get(1)
-        if mutual_top_neighbors and (source_rank is None or target_rank is None):
-            continue
-        rank_score = max(
-            source_rank if source_rank is not None else max_edges,
-            target_rank if target_rank is not None else max_edges,
-        )
-        candidates.append((
-            sim_by_pair.get((left, right), 0.0),
-            rank_score,
-            node_ids[left],
-            node_ids[right],
-            source_rank,
-            target_rank,
-        ))
-
-    candidates.sort(key=lambda item: (-item[0], item[1], item[2], item[3]))
-    semantic_edges: list[dict] = []
-    for similarity, _rank_score, source, target, source_rank, target_rank in candidates[:max_edges]:
-        semantic_edges.append({
-            "source": source,
-            "target": target,
-            "similarity": round(float(similarity), 4),
-            "relation": "semantic_similar",
-            "rank_source": source_rank,
-            "rank_target": target_rank,
-        })
-    return semantic_edges
-
-
-def _semantic_file_key(node: dict) -> str:
-    """The source file a node came from, or "" when unknown.
-
-    Nodes from one file are embedded with that file's shared source window, so
-    they look alike for a trivial reason. The semantic pass skips pairs whose
-    keys match; an empty key never matches.
-    """
-    source_file = str(node.get("source_file") or "").replace("\\", "/").strip()
-    if not source_file:
-        return ""
-    source_root = str(node.get("source_root") or "").replace("\\", "/").strip().rstrip("/")
-    return f"{source_root}::{source_file}"
-
-
-def _same_file_groups(file_keys: list[str]) -> list[list[int]]:
-    """Index groups of two or more embeddings that share a non-empty file key."""
-    by_key: dict[str, list[int]] = {}
-    for index, key in enumerate(file_keys):
-        if key:
-            by_key.setdefault(key, []).append(index)
-    return [indices for indices in by_key.values() if len(indices) > 1]
-
-
-def _semantic_edges_from_embeddings(
-    embeddings: list[tuple[str, list[float]]],
-    *,
-    threshold: float,
-    max_neighbors_per_node: int,
-    mutual_top_neighbors: bool,
-    max_edges: int,
-    file_keys: list[str] | None = None,
-) -> list[dict]:
-    """Rank nearest semantic neighbours and return the stored edge list.
-
-    When ``file_keys`` is given (one per embedding, see ``_semantic_file_key``),
-    pairs from the same file are excluded before ranking, so each node's
-    neighbour slots go to other files.
-    """
-    m = len(embeddings)
-    if m < 2:
-        return []
-    if file_keys is not None and len(file_keys) != m:
-        raise ValueError(f"file_keys has {len(file_keys)} entries for {m} embeddings")
-
-    node_ids = [node_id for node_id, _ in embeddings]
-    same_file_groups = _same_file_groups(file_keys) if file_keys is not None else []
-    top_k = min(max_neighbors_per_node, m - 1)
-    try:
-        import numpy as np  # type: ignore
-
-        mat = np.array([v for _, v in embeddings], dtype=np.float32)
-        norms = np.linalg.norm(mat, axis=1, keepdims=True)
-        mat /= np.maximum(norms, 1e-9)
-        sim_mat = mat @ mat.T
-        np.fill_diagonal(sim_mat, -np.inf)
-        for group in same_file_groups:
-            indices = np.array(group)
-            sim_mat[np.ix_(indices, indices)] = -np.inf
-
-        rank_by_pair: dict[tuple[int, int], dict[int, int]] = {}
-        sim_by_pair: dict[tuple[int, int], float] = {}
-        for node_index in range(m):
-            scores = sim_mat[node_index]
-            if top_k < m - 1:
-                candidate_indices = np.argpartition(scores, -top_k)[-top_k:]
-            else:
-                candidate_indices = np.arange(m)
-            candidate_indices = [
-                int(other_index)
-                for other_index in candidate_indices.tolist()
-                if float(scores[int(other_index)]) >= threshold
-            ]
-            candidate_indices.sort(key=lambda other_index: float(scores[other_index]), reverse=True)
-            for rank, other_index in enumerate(candidate_indices[:top_k], start=1):
-                left, right = sorted((node_index, other_index))
-                if left == right:
-                    continue
-                side = 0 if node_index == left else 1
-                key = (left, right)
-                rank_by_pair.setdefault(key, {})[side] = rank
-                sim_by_pair[key] = max(sim_by_pair.get(key, 0.0), float(sim_mat[left, right]))
-
-        return _semantic_edges_from_rankings(
-            rank_by_pair,
-            sim_by_pair,
-            node_ids,
-            mutual_top_neighbors=mutual_top_neighbors,
-            max_edges=max_edges,
-        )
-    except ImportError:
-        import heapq
-
-        group_of = {index: group_id for group_id, group in enumerate(same_file_groups) for index in group}
-        top_by_node: list[list[tuple[float, int]]] = [[] for _ in range(m)]
-        for left in range(m):
-            for right in range(left + 1, m):
-                if left in group_of and group_of.get(right) == group_of[left]:
-                    continue
-                similarity = _cosine_sim(embeddings[left][1], embeddings[right][1])
-                if similarity < threshold:
-                    continue
-                for source, target in ((left, right), (right, left)):
-                    item = (similarity, target)
-                    bucket = top_by_node[source]
-                    if len(bucket) < top_k:
-                        heapq.heappush(bucket, item)
-                    elif item[0] > bucket[0][0]:
-                        heapq.heapreplace(bucket, item)
-
-        rank_by_pair: dict[tuple[int, int], dict[int, int]] = {}
-        sim_by_pair: dict[tuple[int, int], float] = {}
-        for source, bucket in enumerate(top_by_node):
-            for rank, (similarity, target) in enumerate(sorted(bucket, reverse=True), start=1):
-                left, right = sorted((source, target))
-                side = 0 if source == left else 1
-                key = (left, right)
-                rank_by_pair.setdefault(key, {})[side] = rank
-                sim_by_pair[key] = max(sim_by_pair.get(key, 0.0), similarity)
-
-        return _semantic_edges_from_rankings(
-            rank_by_pair,
-            sim_by_pair,
-            node_ids,
-            mutual_top_neighbors=mutual_top_neighbors,
-            max_edges=max_edges,
-        )
-
-
-def _save_semantic_edges(
-    semantic_edges: list[dict],
-    model: str,
-    threshold: float,
-    created_at: str,
-    graph: dict | None = None,
-    metadata: dict | None = None,
-) -> None:
-    graph = graph or _load_graph()
-    payload = {
-        "edges": semantic_edges,
-        "model": model,
-        "threshold": threshold,
-        "created_at": created_at,
-        "graph_fingerprint": _graph_fingerprint(graph),
-        "graph_node_count": len(graph.get("nodes", [])),
-        "edge_policy_version": SEMANTIC_EDGE_POLICY_VERSION,
-    }
-    if metadata:
-        payload.update(metadata)
-    write_json_atomic(SEMANTIC_EDGES_FILE, payload)
-
-
-def _semantic_edges_response(data: dict | None = None) -> dict:
-    payload = dict(data or {
-        "edges": [],
-        "model": None,
-        "threshold": None,
-        "created_at": None,
-        "graph_fingerprint": None,
-        "graph_node_count": 0,
-        "edge_policy_version": SEMANTIC_EDGE_POLICY_VERSION,
-    })
-    raw_edges = payload.get("edges")
-    if not isinstance(raw_edges, list):
-        edges = []
-        payload["edges"] = edges
-    elif _semantic_edge_policy_stale(payload):
-        payload["legacy_edge_count"] = len(raw_edges)
-        payload["edge_policy_stale"] = True
-        payload["created_at"] = None
-        edges = []
-        payload["edges"] = edges
-    else:
-        edges = raw_edges
-        payload["edge_policy_stale"] = False
-
-    current_fingerprint: str | None = None
-    current_node_count = 0
-    current_edge_match_count = 0
-    try:
-        graph = _load_graph()
-        current_fingerprint = _graph_fingerprint(graph)
-        current_nodes = {str(node.get("id") or "") for node in graph.get("nodes", [])}
-        current_node_count = len(current_nodes)
-        current_edge_match_count = sum(
-            1
-            for edge in edges
-            if str(edge.get("source") or "") in current_nodes
-            and str(edge.get("target") or "") in current_nodes
-        )
-    except Exception:
-        pass
-
-    stored_fingerprint = payload.get("graph_fingerprint")
-    edge_count = len(edges)
-    graph_matches = bool(
-        not payload.get("edge_policy_stale")
-        and (
-            (edge_count == 0 and not stored_fingerprint)
-            or (stored_fingerprint and current_fingerprint and stored_fingerprint == current_fingerprint)
-        )
-    )
-    payload["edge_count"] = edge_count
-    payload["current_graph_fingerprint"] = current_fingerprint
-    payload["current_graph_node_count"] = current_node_count
-    payload["current_graph_edge_match_count"] = current_edge_match_count
-    payload["graph_matches"] = graph_matches
-    payload["graph_stale"] = bool(payload.get("edge_policy_stale") or (edge_count > 0 and not graph_matches))
-    return payload
-
-
-def _run_semantic_pass(
-    model: str,
-    threshold: float,
-    *,
-    include_low_signal: bool = False,
-    knowledge_only: bool = False,
-    node_ids: list[str] | None = None,
-    max_neighbors_per_node: int = SEMANTIC_DEFAULT_MAX_NEIGHBORS_PER_NODE,
-    mutual_top_neighbors: bool = True,
-    max_edges: int = SEMANTIC_DEFAULT_MAX_STORED_EDGES,
-) -> None:
-    global _SEMANTIC_STATUS
-    threshold = _bounded_semantic_threshold(threshold)
-    max_neighbors_per_node = _bounded_semantic_neighbor_count(max_neighbors_per_node)
-    max_edges = _bounded_semantic_edge_limit(max_edges)
-    _SEMANTIC_STATUS.update({
-        "status": "running", "progress": 0, "total": 0,
-        "error": None, "edge_count": 0, "model": model,
-        "threshold": threshold,
-        "scope_node_count": 0,
-        "max_neighbors_per_node": max_neighbors_per_node,
-        "max_edges": max_edges,
-    })
-    try:
-        g = _load_graph()
-        nodes = _semantic_nodes_for_pass(
-            g,
-            include_low_signal=include_low_signal,
-            knowledge_only=knowledge_only,
-            node_ids=node_ids,
-        )
-        scoped_node_ids = [str(node.get("id") or "") for node in nodes]
-        _SEMANTIC_STATUS["total"] = len(nodes)
-        _SEMANTIC_STATUS["scope_node_count"] = len(nodes)
-
-        _ollama_base = os.environ.get("OLLAMA_URL", "http://localhost:11434")
-        # Resolve source roots once for the whole pass and reuse each file's
-        # window across the (often many) nodes that share it, instead of
-        # re-reading the file and re-resolving roots per node.
-        configured_roots = _configured_source_roots()
-        window_cache: dict[tuple[str, str], str] = {}
-        embed_inputs: list[tuple[str, str]] = []
-        for node in nodes:
-            nid = str(node["id"])
-            label = node.get("label", nid)
-            ftype = node.get("file_type", "code")
-            source_file = node.get("source_file", "")
-            source_root = str(node.get("source_root") or "")
-            window_key = (source_file, source_root)
-            window = window_cache.get(window_key)
-            if window is None:
-                window = _read_source_window(
-                    source_file,
-                    source_root,
-                    configured_roots=configured_roots,
-                )
-                window_cache[window_key] = window
-            text = f"{ftype}: {label}\n{window}".strip()[:2000]
-            embed_inputs.append((nid, text))
-
-        # Embed in batches, several batches in flight at once. Cache hits cost
-        # nothing; the slow part is Ollama inference on cache misses, so we
-        # overlap those requests (bounded by SEMANTIC_EMBED_CONCURRENCY).
-        import concurrent.futures as _futures
-
-        batch_size = 32
-        batches = [
-            embed_inputs[start:start + batch_size]
-            for start in range(0, len(embed_inputs), batch_size)
-        ]
-        batch_results: list[list[tuple[str, list[float]]]] = [[] for _ in batches]
-        embedded_via_model = 0
-        processed = 0
-
-        def _embed_one_batch(batch: list[tuple[str, str]]) -> tuple[list[tuple[str, list[float]]], int]:
-            vectors, miss_count = _embed_texts_cached(
-                model, [text for _, text in batch], _ollama_base
-            )
-            pairs = [(nid, vector) for (nid, _text), vector in zip(batch, vectors) if vector]
-            return pairs, miss_count
-
-        with _futures.ThreadPoolExecutor(max_workers=_semantic_embed_concurrency()) as executor:
-            future_to_index = {
-                executor.submit(_embed_one_batch, batch): index
-                for index, batch in enumerate(batches)
-            }
-            for future in _futures.as_completed(future_to_index):
-                index = future_to_index[future]
-                pairs, miss_count = future.result()
-                batch_results[index] = pairs
-                embedded_via_model += miss_count
-                processed += len(batches[index])
-                _SEMANTIC_STATUS["progress"] = min(len(nodes), processed)
-
-        embeddings: list[tuple[str, list[float]]] = [
-            pair for pairs in batch_results for pair in pairs
-        ]
-        _SEMANTIC_STATUS["embedded_via_model"] = embedded_via_model
-        _SEMANTIC_STATUS["embedded_from_cache"] = max(0, len(embeddings) - embedded_via_model)
-        # Persist the cache only when this pass added vectors, so a fully-cached
-        # re-run doesn't rewrite the (potentially large) cache file for nothing.
-        if embedded_via_model > 0:
-            _embed_cache_save()
-
-        file_key_by_id = {str(node["id"]): _semantic_file_key(node) for node in nodes}
-        semantic_edges = _semantic_edges_from_embeddings(
-            embeddings,
-            threshold=threshold,
-            max_neighbors_per_node=max_neighbors_per_node,
-            mutual_top_neighbors=mutual_top_neighbors,
-            max_edges=max_edges,
-            file_keys=[file_key_by_id.get(nid, "") for nid, _ in embeddings],
-        )
-
-        ts = datetime.now(tz=timezone.utc).isoformat()
-        _save_semantic_edges(
-            semantic_edges,
-            model,
-            threshold,
-            ts,
-            g,
-            metadata={
-                "scope_node_count": len(nodes),
-                "embedded_node_count": len(embeddings),
-                "scope_fingerprint": _semantic_scope_fingerprint(scoped_node_ids),
-                "include_low_signal": include_low_signal,
-                "knowledge_only": bool(knowledge_only) and not include_low_signal,
-                "requested_node_count": len(node_ids) if node_ids is not None else None,
-                "max_neighbors_per_node": max_neighbors_per_node,
-                "mutual_top_neighbors": mutual_top_neighbors,
-                "max_edges": max_edges,
-            },
-        )
-
-        _SEMANTIC_STATUS.update({
-            "status": "complete",
-            "last_run": ts,
-            "edge_count": len(semantic_edges),
-            "error": None,
-        })
-
-    except Exception as exc:
-        ts = datetime.now(tz=timezone.utc).isoformat()
-        _SEMANTIC_STATUS.update({"status": "error", "last_run": ts, "error": str(exc)})
-
-
-class SemanticPassBody(BaseModel):
-    model: str = SEMANTIC_MODEL_DEFAULT
-    threshold: float = SEMANTIC_DEFAULT_THRESHOLD
-    include_low_signal: bool = False
-    knowledge_only: bool = False
-    node_ids: list[str] | None = None
-    max_neighbors_per_node: int = SEMANTIC_DEFAULT_MAX_NEIGHBORS_PER_NODE
-    mutual_top_neighbors: bool = True
-    max_edges: int = SEMANTIC_DEFAULT_MAX_STORED_EDGES
-
-
-@app.post("/graph/semantic-pass", status_code=202)
-def trigger_semantic_pass(body: SemanticPassBody) -> dict:
-    """Start a background semantic similarity pass using Ollama embeddings."""
-    if _SEMANTIC_STATUS.get("status") == "running":
-        raise HTTPException(status_code=409, detail="Semantic pass already in progress.")
-    import threading as _sem_t
-    threshold = _bounded_semantic_threshold(body.threshold)
-    max_neighbors_per_node = _bounded_semantic_neighbor_count(body.max_neighbors_per_node)
-    max_edges = _bounded_semantic_edge_limit(body.max_edges)
-    _sem_t.Thread(
-        target=_run_semantic_pass,
-        args=(body.model, threshold),
-        kwargs={
-            "include_low_signal": body.include_low_signal,
-            "knowledge_only": body.knowledge_only,
-            "node_ids": body.node_ids,
-            "max_neighbors_per_node": max_neighbors_per_node,
-            "mutual_top_neighbors": body.mutual_top_neighbors,
-            "max_edges": max_edges,
-        },
-        daemon=True,
-    ).start()
-    return {
-        "status": "running",
-        "model": body.model,
-        "threshold": threshold,
-        "max_neighbors_per_node": max_neighbors_per_node,
-        "mutual_top_neighbors": body.mutual_top_neighbors,
-        "max_edges": max_edges,
-    }
-
-
-@app.get("/graph/semantic-pass/status")
-def semantic_pass_status() -> dict:
-    return dict(_SEMANTIC_STATUS)
-
-
-@app.get("/graph/semantic-edges")
-def get_semantic_edges() -> dict:
-    """Return stored semantic similarity edges."""
-    if not SEMANTIC_EDGES_FILE.exists():
-        return _semantic_edges_response()
-    try:
-        return _semantic_edges_response(json.loads(SEMANTIC_EDGES_FILE.read_text()))
-    except Exception:
-        return _semantic_edges_response()
-
-
-def _summary_overlap_actionability(edge_count: int, avg_similarity: float, max_similarity: float, same_name_count: int) -> float:
-    density_score = min(0.16, math.log1p(max(0, edge_count)) / math.log1p(40) * 0.16)
-    same_name_score = 0.22 if same_name_count > 0 else 0.0
-    similarity_score = max(0.0, (max_similarity - 0.78) / 0.18) * 0.28
-    avg_score = max(0.0, (avg_similarity - 0.78) / 0.18) * 0.12
-    score = 0.28 + density_score + same_name_score + min(0.28, similarity_score) + min(0.12, avg_score)
-    return round(min(0.98, max(0.0, score)), 4)
-
-
-def _summary_overlap_insight(edge_count: int, avg_similarity: float, max_similarity: float, same_name_count: int) -> tuple[str, list[str]]:
-    signals: list[str] = []
-    if same_name_count > 0:
-        signals.append(f"{same_name_count} same-name pair{'s' if same_name_count != 1 else ''}")
-    if max_similarity >= 0.9:
-        signals.append("very high similarity" if max_similarity >= 0.94 else "high similarity")
-    if edge_count >= 8:
-        signals.append(f"{edge_count} related links")
-
-    # Same-name pairs across clusters are the canonical-duplication signal: the
-    # two sides are "the same thing" living in different places.
-    if same_name_count > 0:
-        if max_similarity >= 0.90:
-            return "waste_duplicate", signals or ["same-name near-duplicate"]
-        # Same name but no longer near-identical: the copies have drifted apart.
-        # This is the one place drift belongs — a known-shared artifact diverging,
-        # not any sparse high-similarity pair.
-        return "drift_risk", signals or ["same-name pair drifting apart"]
-    # No canonical/same-name signal. High cosine is this embedding model's
-    # baseline, so distinguish by structure (how many links, how dense) rather
-    # than raw similarity, instead of collapsing every strong pair into "drift".
-    if edge_count >= 18 and avg_similarity >= 0.88:
-        return "cross_app_similarity", signals or ["dense cross-area similarity"]
-    if edge_count >= 8:
-        return "gap_missing_bridge", signals or ["related areas lack one clear bridge"]
-    if edge_count >= 3:
-        return "shared_pattern", signals or ["repeated semantic pattern"]
-    return "low_value", signals or ["single weak candidate"]
-
-
-@app.get("/graph/overlap-summary")
-def get_overlap_summary(project: str | None = None) -> dict:
-    """Compute semantic overlap groups aligned to the visible summary map."""
-    if not SEMANTIC_EDGES_FILE.exists():
-        return {
-            "groups": [],
-            "total_cross_edges": 0,
-            "created_at": None,
-            "level": "top" if project is None else "project",
-            "project": project,
-        }
-    try:
-        sem_data = json.loads(SEMANTIC_EDGES_FILE.read_text())
-    except Exception:
-        return {
-            "groups": [],
-            "total_cross_edges": 0,
-            "created_at": None,
-            "level": "top" if project is None else "project",
-            "project": project,
-        }
-    if _semantic_edge_policy_stale(sem_data):
-        return {
-            "groups": [],
-            "total_cross_edges": 0,
-            "created_at": None,
-            "level": "top" if project is None else "project",
-            "project": project,
-            "edge_policy_stale": True,
-            "legacy_edge_count": len(sem_data.get("edges", [])) if isinstance(sem_data.get("edges"), list) else 0,
-        }
-
-    edges = sem_data.get("edges", [])
-    if not edges:
-        return {
-            "groups": [],
-            "total_cross_edges": 0,
-            "created_at": sem_data.get("created_at"),
-            "level": "top" if project is None else "project",
-            "project": project,
-        }
-
-    try:
-        graph = apply_signal_tiers_to_graph(_load_graph())
-    except Exception:
-        return {
-            "groups": [],
-            "total_cross_edges": 0,
-            "created_at": sem_data.get("created_at"),
-            "level": "top" if project is None else "project",
-            "project": project,
-        }
-
-    selection = _load_cluster_selection()
-    sel_sources = selection.get("sources", ["local", "sharepoint", "onenote"])
-    sel_clusters = selection.get("clusters")
-    nodes_raw = [
-        n for n in graph.get("nodes", [])
-        if isinstance(n, dict)
-        and _is_node_selected(n, sel_sources, sel_clusters)
-        and is_visible_signal_node(n)
-    ]
-    node_map: dict[str, dict] = {str(n.get("id")): n for n in nodes_raw}
-    get_cluster, cluster_labels, _cluster_group_types = _summary_cluster_getter(
-        nodes_raw,
-        project,
-    )
-    node_clusters: dict[str, str] = {}
-    for node in nodes_raw:
-        node_id = str(node.get("id"))
-        cluster = get_cluster(node)
-        if cluster:
-            node_clusters[node_id] = cluster
-
-    def basename(source_file: str) -> str:
-        return source_file.replace("\\", "/").split("/")[-1]
-
-    groups: dict[str, dict] = {}
-    total_cross = 0
-    for edge in edges:
-        source_id = str(edge.get("source") or "")
-        target_id = str(edge.get("target") or "")
-        src_node = node_map.get(source_id)
-        tgt_node = node_map.get(target_id)
-        if not src_node or not tgt_node:
-            continue
-        src_cluster = node_clusters.get(source_id)
-        tgt_cluster = node_clusters.get(target_id)
-        if not src_cluster or not tgt_cluster or src_cluster == tgt_cluster:
-            continue
-        try:
-            similarity = float(edge.get("similarity") or 0)
-        except (TypeError, ValueError):
-            similarity = 0.0
-        total_cross += 1
-        cluster_a, cluster_b = sorted((src_cluster, tgt_cluster))
-        key = f"{cluster_a}___{cluster_b}"
-        if key not in groups:
-            groups[key] = {
-                "cluster_a": cluster_a,
-                "cluster_b": cluster_b,
-                "label_a": cluster_labels.get(cluster_a, cluster_a),
-                "label_b": cluster_labels.get(cluster_b, cluster_b),
-                "edge_count": 0,
-                "total_similarity": 0.0,
-                "max_similarity": 0.0,
-                "same_name_count": 0,
-                "pairs": [],
-            }
-
-        file_a = str(src_node.get("source_file") or "")
-        file_b = str(tgt_node.get("source_file") or "")
-        same_name = bool(file_a and file_b and basename(file_a) == basename(file_b))
-        groups[key]["edge_count"] += 1
-        groups[key]["total_similarity"] += similarity
-        groups[key]["max_similarity"] = max(groups[key]["max_similarity"], similarity)
-        if same_name:
-            groups[key]["same_name_count"] += 1
-        groups[key]["pairs"].append(
-            {
-                "source": source_id,
-                "target": target_id,
-                "label_a": src_node.get("label", source_id),
-                "label_b": tgt_node.get("label", target_id),
-                "file_a": file_a,
-                "file_b": file_b,
-                "similarity": round(similarity, 4),
-                "same_name": same_name,
-            }
-        )
-
-    result: list[dict] = []
-    for group in groups.values():
-        pairs = sorted(
-            group["pairs"],
-            key=lambda pair: (
-                -int(bool(pair.get("same_name"))),
-                -float(pair.get("similarity") or 0),
-            ),
-        )[:6]
-        avg_similarity = (
-            group["total_similarity"] / group["edge_count"]
-            if group["edge_count"]
-            else 0.0
-        )
-        actionability_score = _summary_overlap_actionability(
-            int(group["edge_count"]),
-            float(avg_similarity),
-            float(group["max_similarity"]),
-            int(group["same_name_count"]),
-        )
-        insight_kind, decision_signals = _summary_overlap_insight(
-            int(group["edge_count"]),
-            float(avg_similarity),
-            float(group["max_similarity"]),
-            int(group["same_name_count"]),
-        )
-        result.append(
-            {
-                "cluster_a": group["cluster_a"],
-                "cluster_b": group["cluster_b"],
-                "label_a": group["label_a"],
-                "label_b": group["label_b"],
-                "edge_count": group["edge_count"],
-                "avg_similarity": round(avg_similarity, 4),
-                "max_similarity": round(group["max_similarity"], 4),
-                "same_name_count": group["same_name_count"],
-                "top_pairs": pairs,
-                "actionability_score": actionability_score,
-                "insight_kind": insight_kind,
-                "decision_signals": decision_signals,
-            }
-        )
-    result.sort(
-        key=lambda item: (
-            -float(item.get("actionability_score") or 0),
-            -int(item.get("same_name_count") or 0),
-            -int(item.get("edge_count") or 0),
-            -float(item.get("max_similarity") or 0),
-        )
-    )
-
-    return {
-        "groups": result,
-        "total_cross_edges": total_cross,
-        "created_at": sem_data.get("created_at"),
-        "level": "top" if project is None else "project",
-        "project": project,
-    }
-
-
-@app.get("/graph/overlap-report")
-def get_overlap_report() -> dict:
-    """Compute cross-cluster semantic overlap groups from stored semantic edges + graph."""
-    if not SEMANTIC_EDGES_FILE.exists():
-        return {"groups": [], "total_cross_edges": 0, "created_at": None}
-    try:
-        sem_data = json.loads(SEMANTIC_EDGES_FILE.read_text())
-    except Exception:
-        return {"groups": [], "total_cross_edges": 0, "created_at": None}
-    if _semantic_edge_policy_stale(sem_data):
-        return {
-            "groups": [],
-            "total_cross_edges": 0,
-            "created_at": None,
-            "edge_policy_stale": True,
-            "legacy_edge_count": len(sem_data.get("edges", [])) if isinstance(sem_data.get("edges"), list) else 0,
-        }
-
-    edges = sem_data.get("edges", [])
-    if not edges:
-        return {"groups": [], "total_cross_edges": 0, "created_at": sem_data.get("created_at")}
-
-    try:
-        g = apply_signal_tiers_to_graph(_load_graph())
-    except Exception:
-        return {"groups": [], "total_cross_edges": 0, "created_at": sem_data.get("created_at")}
-
-    node_meta: dict[str, dict] = {
-        n["id"]: {
-            "label": n.get("label", n["id"]),
-            "cluster": _node_overlap_cluster_id(n),
-            "source_file": n.get("source_file", ""),
-        }
-        for n in g.get("nodes", [])
-        if isinstance(n, dict) and is_visible_signal_node(n)
-    }
-
-    groups: dict[str, dict] = {}
-    total_cross = 0
-
-    for edge in edges:
-        sm = node_meta.get(edge["source"])
-        tm = node_meta.get(edge["target"])
-        if not sm or not tm:
-            continue
-        sc, tc = sm["cluster"], tm["cluster"]
-        if sc == tc:
-            continue
-        total_cross += 1
-        ca, cb = (sc, tc) if sc <= tc else (tc, sc)
-        key = f"{ca}___{cb}"
-        if key not in groups:
-            groups[key] = {"cluster_a": ca, "cluster_b": cb, "edge_count": 0, "total_sim": 0.0, "pairs": []}
-        groups[key]["edge_count"] += 1
-        groups[key]["total_sim"] += edge["similarity"]
-        groups[key]["pairs"].append({
-            "source": edge["source"], "target": edge["target"],
-            "label_a": sm["label"], "label_b": tm["label"],
-            "file_a": sm["source_file"], "file_b": tm["source_file"],
-            "similarity": round(edge["similarity"], 4),
-        })
-
-    result: list[dict] = []
-    for gd in sorted(groups.values(), key=lambda x: -x["edge_count"]):
-        top = sorted(gd["pairs"], key=lambda p: -p["similarity"])[:5]
-        avg_sim = gd["total_sim"] / gd["edge_count"] if gd["edge_count"] else 0.0
-        result.append({
-            "cluster_a": gd["cluster_a"],
-            "cluster_b": gd["cluster_b"],
-            "edge_count": gd["edge_count"],
-            "avg_similarity": round(avg_sim, 4),
-            "top_pairs": top,
-        })
-
-    return {"groups": result, "total_cross_edges": total_cross, "created_at": sem_data.get("created_at")}
-
-
 class CreateOverlapRecommendationRequest(BaseModel):
-    cluster_a: str
-    cluster_b: str
-    edge_count: int
-    avg_similarity: float
-    top_pairs: list[dict]
-    triage_verdict: Optional[str] = None   # "duplicate" | "reference" | "related"
-    triage_action: Optional[str] = None
-    triage_confidence: Optional[float] = None
+    fingerprint: str = Field(min_length=1, max_length=200)
     triage_result: Optional[dict] = None
 
 
 class TriageOverlapRequest(BaseModel):
+    fingerprint: str = Field(min_length=1, max_length=200)
+    model: Optional[str] = None
+
+
+_METHOD_TEXT = {
+    "exact_file": "identical files",
+    "exact_section": "identical Markdown sections",
+    "token_clone": "a copied block of code",
+    "near_duplicate": "near-duplicate documents",
+    "semantic": "documents with similar meaning (local embeddings)",
+}
+
+
+@dataclasses.dataclass(frozen=True)
+class OverlapSubject:
+    """A stored overlap finding, shaped for the triage prompt, the fallback dossier and the action plan.
+
+    Side A is the first location; side B is the second, or the rest when there are more.
+    """
+
+    fingerprint: str
+    method: str
+    detail: str
+    action: str
+    handles: tuple[str, ...]
     cluster_a: str
     cluster_b: str
-    edge_count: int
-    avg_similarity: float
+    edge_count: int  # locations besides the first
+    avg_similarity: float  # the finding's score
     top_pairs: list[dict]
-    actionability_score: Optional[float] = None
-    decision_signals: Optional[list[str]] = None
-    model: Optional[str] = None
+    triage_result: Optional[dict] = None
+
+
+def _load_overlap_subject(fingerprint: str) -> OverlapSubject:
+    conn = _lookup_query.open_index(LOOKUP_INDEX_FILE)
+    try:
+        finding = _lookup_query.stored_finding(conn, fingerprint)
+    finally:
+        if conn is not None:
+            conn.close()
+    if finding is None or finding["kind"] != "overlap":
+        raise HTTPException(status_code=404, detail=f"No stored overlap finding {fingerprint!r}; run a findings scan.")
+    locations = finding["locations"]
+    first, others = locations[0], locations[1:]
+    top_pairs = [
+        {
+            "label_a": first["handle"],
+            "label_b": other["handle"],
+            "file_a": f"{first['repo']}:{first['path']}",
+            "file_b": f"{other['repo']}:{other['path']}",
+            "similarity": finding["score"],
+            "same_name": first["path"].rsplit("/", 1)[-1] == other["path"].rsplit("/", 1)[-1],
+        }
+        for other in others[:6]
+    ]
+    side_b = others[0]["handle"] if len(others) == 1 else f"{others[0]['handle']} and {len(others) - 1} more"
+    return OverlapSubject(
+        fingerprint=fingerprint, method=finding["method"], detail=finding["detail"], action=finding["action"],
+        handles=tuple(loc["handle"] for loc in locations), cluster_a=first["handle"], cluster_b=side_b,
+        edge_count=len(others), avg_similarity=float(finding["score"]), top_pairs=top_pairs,
+    )
 
 
 def _truncate_text(value: object, max_len: int) -> str:
@@ -4625,7 +3520,7 @@ def _bounded_score(value: object, fallback: float) -> float:
     return round(min(1.0, max(0.0, score)), 2)
 
 
-def _heuristic_overlap_insight(req: TriageOverlapRequest, verdict: str = "related") -> dict:
+def _heuristic_overlap_insight(req: OverlapSubject, verdict: str = "related") -> dict:
     pairs = req.top_pairs[:6]
     same_name_count = sum(1 for pair in pairs if pair.get("same_name"))
     max_similarity = max((float(pair.get("similarity") or 0) for pair in pairs), default=req.avg_similarity)
@@ -4680,9 +3575,7 @@ def _heuristic_overlap_insight(req: TriageOverlapRequest, verdict: str = "relate
             if same_name_count == 0 and avg >= 0.80
             else "Gap signal is secondary to stronger duplicate/reference evidence."
         ),
-        "cross_app_similarity": (
-            f"{req.edge_count} cross-container semantic links at {round(avg * 100)}% average similarity."
-        ),
+        "cross_app_similarity": f"The findings scan reports {req.detail}.",
     }
 
 
@@ -4709,7 +3602,7 @@ def _side_examples(top_pairs: list[dict], side: str) -> str:
     return "; ".join(examples) if examples else "No concrete node examples were supplied."
 
 
-def _fallback_overlap_dossier(req: TriageOverlapRequest, verdict: str = "related") -> dict:
+def _fallback_overlap_dossier(req: OverlapSubject, verdict: str = "related") -> dict:
     pairs = req.top_pairs[:6]
     insight = _heuristic_overlap_insight(req, verdict)
     same_name_count = sum(1 for pair in pairs if pair.get("same_name"))
@@ -4718,7 +3611,8 @@ def _fallback_overlap_dossier(req: TriageOverlapRequest, verdict: str = "related
     avg_pct = round(req.avg_similarity * 100)
 
     similarities = [
-        f"{_overlap_pair_name(pair)} shares {round(float(pair.get('similarity') or 0) * 100)}% semantic similarity"
+        f"{_overlap_pair_name(pair)}: {_METHOD_TEXT.get(req.method, req.method)} "
+        f"(score {round(float(pair.get('similarity') or 0) * 100)}%)"
         + (" and the same filename" if pair.get("same_name") else "")
         + "."
         for pair in pairs[:3]
@@ -4756,13 +3650,13 @@ def _fallback_overlap_dossier(req: TriageOverlapRequest, verdict: str = "related
         "confidence": round(min(0.85, max(0.35, req.avg_similarity)), 2),
         **insight,
         "reason": (
-            f"{req.cluster_a} and {req.cluster_b} overlap across {req.edge_count} semantic connections, "
-            f"but the graph alone does not prove whether one side should replace the other."
+            f"{req.cluster_a} and {req.cluster_b}: {req.detail}. "
+            f"The scan alone does not prove whether one side should replace the other."
         ),
         "action": "Inspect the named pairs, choose a canonical owner when duplication is confirmed, and preserve explicit references when both sides serve different jobs.",
         "evidence_summary": (
-            f"This matters because {req.edge_count} cross-container semantic connections link {req.cluster_a} and {req.cluster_b} "
-            f"(average {avg_pct}%). The top evidence points to {_overlap_pair_name(max_pair) if max_pair else 'the listed pairs'}."
+            f"The findings scan reports {req.detail} ({_METHOD_TEXT.get(req.method, req.method)}, score {avg_pct}%). "
+            f"The top evidence points to {_overlap_pair_name(max_pair) if max_pair else 'the listed locations'}."
         ),
         "per_side_purpose": {
             "cluster_a": f"{req.cluster_a} appears to cover: {_side_examples(pairs, 'a')}",
@@ -4779,7 +3673,7 @@ def _fallback_overlap_dossier(req: TriageOverlapRequest, verdict: str = "related
     }
 
 
-def _normalize_overlap_triage(data: dict, req: TriageOverlapRequest, model: str) -> dict:
+def _normalize_overlap_triage(data: dict, req: OverlapSubject, model: str) -> dict:
     fallback = _fallback_overlap_dossier(req, str(data.get("verdict", "related")))
     verdict = str(data.get("verdict", fallback["verdict"]))
     if verdict not in ("duplicate", "reference", "related"):
@@ -4837,7 +3731,7 @@ def _unique_texts(values: list[object], limit: int = 8) -> list[str]:
     return result
 
 
-def _overlap_action_plan(req: CreateOverlapRecommendationRequest, verdict: str, proposed_action: str) -> dict:
+def _overlap_action_plan(req: OverlapSubject, verdict: str, proposed_action: str) -> dict:
     pairs = req.top_pairs[:6]
     triage = req.triage_result if isinstance(req.triage_result, dict) else {}
     insight_kind = str(triage.get("insight_kind") or "unknown")
@@ -4863,7 +3757,7 @@ def _overlap_action_plan(req: CreateOverlapRecommendationRequest, verdict: str, 
             "Select the canonical file or container and list the exact source files that will be merged into it.",
             "Move only non-duplicate detail into the canonical target; preserve useful links or history notes.",
             "Update references that still point to the merged-away wording or stale source.",
-            "Re-run graph and overlap checks to confirm the duplicate signal dropped.",
+            "Re-run the findings scan to confirm the finding is gone.",
         ]
         default_risks = [
             "A merge could remove context that is intentionally repo-specific.",
@@ -4919,7 +3813,7 @@ def _overlap_action_plan(req: CreateOverlapRecommendationRequest, verdict: str, 
                 f"Use the triage purpose notes as a starting hypothesis: {req.cluster_a}: {purpose_a or 'unknown'}; {req.cluster_b}: {purpose_b or 'unknown'}.",
             )
     if insight_kind != "unknown" and decision_impact:
-        concrete_steps.insert(0, f"Use the semantic insight category `{insight_kind}` as the review frame: {decision_impact}")
+        concrete_steps.insert(0, f"Use the insight category `{insight_kind}` as the review frame: {decision_impact}")
 
     return {
         "canonical_target": canonical_target,
@@ -4928,12 +3822,11 @@ def _overlap_action_plan(req: CreateOverlapRecommendationRequest, verdict: str, 
         "savings_estimate": {
             "duplicate_node_count": len(pair_names),
             "affected_files": len(files),
-            "semantic_edge_reduction": min(req.edge_count, max(0, len(pair_names) * 2)),
             "rough_context_savings": (
-                f"Conservative: reviewing or consolidating the top {len(pair_names)} pair(s) could remove "
-                f"roughly {min(req.edge_count, max(1, len(pair_names) * 2))} repeated semantic references from future graph context."
+                f"Consolidating could remove up to {req.edge_count} extra "
+                f"cop{'y' if req.edge_count == 1 else 'ies'} that agents and reviewers otherwise read separately."
             ),
-            "caveat": "Estimate is directional only; verify by rerunning Graphify/semantic overlap after the actual edit.",
+            "caveat": "Estimate is directional only; verify by rerunning the findings scan after the actual edit.",
         },
         "risks": risks,
         "acceptance_criteria": acceptance_criteria,
@@ -5010,46 +3903,26 @@ def patch_overlap_status(pair_key: str, req: PatchOverlapStatusRequest) -> dict:
 
 @app.post("/overlap/triage")
 def triage_overlap(req: TriageOverlapRequest) -> dict:
-    """Ask the local LLM to classify overlap as duplicate/reference/related."""
+    """Ask the local LLM to classify one stored overlap finding as duplicate, reference or related."""
+    subject = _load_overlap_subject(req.fingerprint)
     model = (req.model or RECOMMEND_MODEL_DEFAULT).strip()
-    same_name_pairs = [p for p in req.top_pairs if p.get("same_name")]
-    pairs_text = "\n".join(
-        f"- '{p.get('label_a', '?')}' ↔ '{p.get('label_b', '?')}'  "
-        f"[{round(p.get('similarity', 0) * 100)}% similar"
-        f"{', same filename' if p.get('same_name') else ''}] "
-        f"A path: {p.get('file_a') or 'unknown'}; B path: {p.get('file_b') or 'unknown'}"
-        for p in req.top_pairs[:6]
-    )
-    same_name_note = (
-        f"\nNote: {len(same_name_pairs)} pairs share the same filename — strong duplicate signal."
-        if same_name_pairs else ""
-    )
-    decision_signals = [
-        _truncate_text(signal, 120)
-        for signal in (req.decision_signals or [])
-        if str(signal or "").strip()
-    ][:5]
-    signal_note = (
-        "\nSignal ranking: "
-        f"{round(_bounded_score(req.actionability_score, req.avg_similarity) * 100)}% actionable; "
-        f"{'; '.join(decision_signals)}."
-        if decision_signals or req.actionability_score is not None
-        else ""
-    )
+    locations_text = "\n".join(f"- {handle}" for handle in subject.handles[:8])
+    if len(subject.handles) > 8:
+        locations_text += f"\n- and {len(subject.handles) - 8} more"
     prompt = (
-        f"You are analysing code-repository overlap. Two repository clusters have "
-        f"{req.edge_count} semantically similar content connections "
-        f"(avg {round(req.avg_similarity * 100)}% cosine similarity).{same_name_note}{signal_note}\n\n"
-        f"Cluster A: {req.cluster_a}\n"
-        f"Cluster B: {req.cluster_b}\n\n"
-        f"Top overlapping content pairs:\n{pairs_text}\n\n"
+        f"You are reviewing an overlap that a deterministic scan found across a developer's repositories.\n"
+        f"Method: {_METHOD_TEXT.get(subject.method, subject.method)}.\n"
+        f"Finding: {subject.detail}.\n"
+        f"Locations (repository:path:lines):\n{locations_text}\n"
+        f"The scanner's suggested action: {subject.action}\n\n"
+        f"Side A is {subject.cluster_a}. Side B is {subject.cluster_b}.\n\n"
         f"Classify this overlap as exactly ONE of:\n"
         f'- "duplicate": content is nearly identical — should be merged into one canonical location\n'
-        f'- "reference": one document intentionally references or extends the other — keep both\n'
+        f'- "reference": one location intentionally references, extends or copies the other on purpose — keep both\n'
         f'- "related": similar topic but different enough in purpose to keep separate\n\n'
-        f"Do not merely restate that semantic similarity is high. Explain what each side appears to do, "
+        f"Judge from the paths, repository names and the method. Explain what each side appears to do, "
         f"why the overlap matters to a decision-maker, what looks the same, what differs, whether either "
-        f"side looks canonical, and what questions remain before merge/review/document action.\n\n"
+        f"side looks canonical, and what questions remain before acting.\n\n"
         f"Also classify the decision-useful insight as exactly ONE of:\n"
         f'- "waste_duplicate": duplicated work, wording, behavior, or knowledge that can likely be consolidated\n'
         f'- "gap_missing_bridge": related areas lack an explicit owner, reference, integration, or explanatory bridge\n'
@@ -5057,9 +3930,9 @@ def triage_overlap(req: TriageOverlapRequest) -> dict:
         f'- "shared_pattern": similar vocabulary/design appears intentional and should be named as a reusable pattern\n'
         f'- "drift_risk": similar material should stay separate but may diverge unless one side is canonical\n'
         f'- "intentional_reference": one side intentionally references, extends, or summarizes the other\n'
-        f'- "low_value": similarity is generic vocabulary and is unlikely to drive a useful action\n\n'
+        f'- "low_value": the overlap is boilerplate or generic and is unlikely to drive a useful action\n\n'
         f"Score actionability from 0.0 to 1.0. Give a high score only when the overlap can help cut waste, close a gap, "
-        f"or reveal highly similar application areas. Penalize generic vocabulary, framework boilerplate, and weak evidence.\n\n"
+        f"or reveal highly similar application areas. Penalize boilerplate and weak evidence.\n\n"
         f"Return ONLY valid JSON with no extra text:\n"
         f'{{"verdict":"duplicate"|"reference"|"related","confidence":0.0-1.0,'
         f'"insight_kind":"waste_duplicate"|"gap_missing_bridge"|"cross_app_similarity"|"shared_pattern"|"drift_risk"|"intentional_reference"|"low_value",'
@@ -5070,8 +3943,8 @@ def triage_overlap(req: TriageOverlapRequest) -> dict:
         f'"cross_app_similarity":"specific evidence about similar parts across applications",'
         f'"reason":"one sentence decision rationale",'
         f'"action":"one sentence recommended action",'
-        f'"evidence_summary":"why this matters beyond high similarity",'
-        f'"per_side_purpose":{{"cluster_a":"what {req.cluster_a} appears to do","cluster_b":"what {req.cluster_b} appears to do"}},'
+        f'"evidence_summary":"why this matters",'
+        f'"per_side_purpose":{{"cluster_a":"what side A appears to do","cluster_b":"what side B appears to do"}},'
         f'"similarities":["concrete similarity"],'
         f'"differences":["concrete difference"],'
         f'"canonicality_signals":["signal or unclear canonicality"],'
@@ -5080,9 +3953,9 @@ def triage_overlap(req: TriageOverlapRequest) -> dict:
     try:
         raw = _call_ollama(prompt, model, timeout=90)
         data = json.loads(raw)
-        return _normalize_overlap_triage(data, req, model)
+        return _normalize_overlap_triage(data, subject, model)
     except Exception as exc:
-        fallback = _fallback_overlap_dossier(req, "unknown")
+        fallback = _fallback_overlap_dossier(subject, "unknown")
         return {
             **fallback,
             "verdict": "unknown",
@@ -5092,102 +3965,88 @@ def triage_overlap(req: TriageOverlapRequest) -> dict:
         }
 
 
+_OVERLAP_TITLE_BY_INSIGHT = {
+    "waste_duplicate": "Cut Waste",
+    "gap_missing_bridge": "Close Gap",
+    "cross_app_similarity": "Compare Apps",
+    "shared_pattern": "Name Pattern",
+    "drift_risk": "Prevent Drift",
+    "intentional_reference": "Clarify Reference",
+    "low_value": "Defer Low-Signal",
+}
+_OVERLAP_TITLE_BY_VERDICT = {"duplicate": "Merge", "reference": "Review Cross-Reference", "related": "Document Relationship"}
+_OVERLAP_SUMMARY_TAIL = {
+    "duplicate": "These look like copies. Review and keep one canonical location.",
+    "reference": "One side intentionally references or extends the other. Verify the cross-references are explicit and current.",
+    "related": "The content is similar but serves different purposes. Consider documenting the relationship.",
+}
+
+
 @app.post("/recommendations/from-overlap", status_code=201)
 def create_overlap_recommendation(req: CreateOverlapRecommendationRequest, request: Request) -> dict:
-    """Create a recommendation from overlap analysis, enriched with triage verdict when available."""
-    pairs_text = "\n".join(
-        f"- {p.get('label_a', '?')} ↔ {p.get('label_b', '?')} [{round(p.get('similarity', 0) * 100)}% similar]"
-        for p in req.top_pairs[:5]
-    )
+    """Create a recommendation from one stored overlap finding, enriched with its triage when given."""
+    triage = req.triage_result if isinstance(req.triage_result, dict) else {}
+    subject = dataclasses.replace(_load_overlap_subject(req.fingerprint), triage_result=triage or None)
+    exact = subject.method in ("exact_file", "exact_section")
+    verdict = str(triage.get("verdict") or ("duplicate" if exact else "related"))
+    insight_kind = str(triage.get("insight_kind") or "")
+    confidence = _bounded_score(triage.get("confidence"), subject.avg_similarity) if triage else subject.avg_similarity
+    title_prefix = (_OVERLAP_TITLE_BY_INSIGHT.get(insight_kind)
+                    or _OVERLAP_TITLE_BY_VERDICT.get(verdict, "Consolidate"))
+    proposed_action = str(triage.get("action") or subject.action)
     now = datetime.now(tz=timezone.utc).isoformat()
-    effort = "medium" if req.edge_count > 50 else "low"
-
-    verdict = req.triage_verdict or "duplicate"
-    triage_result = req.triage_result if isinstance(req.triage_result, dict) else {}
-    insight_kind = str(triage_result.get("insight_kind") or "")
-    actionability_score = _bounded_score(triage_result.get("actionability_score"), req.triage_confidence or req.avg_similarity)
-    decision_impact = _truncate_text(triage_result.get("decision_impact") or "", 420)
-    title_prefix = {
-        "duplicate": "Merge",
-        "reference": "Review Cross-Reference",
-        "related": "Document Relationship",
-    }.get(verdict, "Consolidate")
-    insight_title_prefix = {
-        "waste_duplicate": "Cut Waste",
-        "gap_missing_bridge": "Close Gap",
-        "cross_app_similarity": "Compare Apps",
-        "shared_pattern": "Name Pattern",
-        "drift_risk": "Prevent Drift",
-        "intentional_reference": "Clarify Reference",
-        "low_value": "Defer Low-Signal",
-    }.get(insight_kind)
-    if insight_title_prefix:
-        title_prefix = insight_title_prefix
-    title = f"{title_prefix}: {req.cluster_a} ↔ {req.cluster_b} ({req.edge_count} overlapping nodes)"
-
-    triage_note = ""
-    if req.triage_verdict:
-        conf_pct = round((req.triage_confidence or 0) * 100)
-        actionability_pct = round(actionability_score * 100)
-        insight_note = f"; insight: {insight_kind.replace('_', ' ')}" if insight_kind else ""
-        triage_note = f"\n\nLLM triage verdict: {req.triage_verdict.upper()} ({conf_pct}% confidence{insight_note}; {actionability_pct}% actionable)"
-
-    summary_tail = {
-        "duplicate": "These files appear to be near-duplicates. Review and merge into one canonical location.",
-        "reference": "One cluster intentionally references or extends the other. Verify cross-references are explicit and up-to-date.",
-        "related": "Content is similar in topic but serves different purposes. Consider documenting the relationship to avoid future confusion.",
-    }.get(verdict, "Review these files for duplication and consolidate where appropriate.")
-
-    proposed_action = req.triage_action if req.triage_action else (
-        f"Review and consolidate overlapping content between '{req.cluster_a}' and '{req.cluster_b}'. "
-        f"Focus on the {len(req.top_pairs)} highest-similarity node pairs listed above."
-    )
-
-    confidence = round(req.triage_confidence or min(0.95, req.avg_similarity), 2)
-
-    action_plan = _overlap_action_plan(req, verdict, proposed_action)
-    try:
-        scope_context = _build_scope_context(graph_summary())
-    except Exception:
-        scope_context = _build_scope_context({"nodes": [], "edges": [], "total_nodes": 0})
-
     rec: dict = {
         "id": str(uuid.uuid4()),
         "mode": "duplicates",
-        "title": title,
-        "summary": (
-            f"Semantic analysis detected {req.edge_count} cross-repo similarity connections between "
-            f"'{req.cluster_a}' and '{req.cluster_b}' (avg {round(req.avg_similarity * 100)}% similar).{triage_note}\n\n"
-            f"{decision_impact + chr(10) + chr(10) if decision_impact else ''}"
-            f"Top overlapping content:\n{pairs_text}\n\n"
-            f"{summary_tail}"
-        ),
-        "evidence": [
-            f"{p.get('label_a', '?')} ↔ {p.get('label_b', '?')} ({round(p.get('similarity', 0) * 100)}%)"
-            for p in req.top_pairs[:5]
-        ],
-        "confidence": confidence,
+        "title": f"{title_prefix}: {subject.cluster_a} ↔ {subject.cluster_b}",
+        "summary": _overlap_recommendation_summary(subject, triage, verdict, confidence),
+        "evidence": list(subject.handles[:8]),
+        "confidence": round(confidence, 2),
         "risk": "low",
-        "effort": effort,
+        "effort": "medium" if len(subject.handles) > 4 else "low",
         "proposed_action": proposed_action,
-        "action_plan": action_plan,
+        "action_plan": _overlap_action_plan(subject, verdict, proposed_action),
         "overlap": {
-            "cluster_a": req.cluster_a,
-            "cluster_b": req.cluster_b,
-            "edge_count": req.edge_count,
-            "avg_similarity": req.avg_similarity,
-            "top_pairs": req.top_pairs[:5],
+            "fingerprint": subject.fingerprint,
+            "method": subject.method,
+            "cluster_a": subject.cluster_a,
+            "cluster_b": subject.cluster_b,
+            "edge_count": subject.edge_count,
+            "avg_similarity": subject.avg_similarity,
+            "top_pairs": subject.top_pairs[:5],
         },
-        "overlap_dossier": req.triage_result if isinstance(req.triage_result, dict) else None,
+        "overlap_dossier": triage or None,
         "status": "pending",
         "created_at": now,
         "updated_at": now,
-        "model": "overlap-analysis" if not req.triage_verdict else f"overlap-analysis+triage",
+        "model": "overlap-finding+triage" if triage else "overlap-finding",
         "created_by": getattr(request.state, "user_id", "local"),
-        "context": scope_context,
     }
+    try:
+        rec["context"] = _build_scope_context(graph_summary())
+    except Exception:
+        rec["context"] = _build_scope_context({"nodes": [], "edges": [], "total_nodes": 0})
     _save_recommendation(rec)
     return _annotate_recommendation_scope(rec)
+
+
+def _overlap_recommendation_summary(subject: OverlapSubject, triage: dict, verdict: str, confidence: float) -> str:
+    triage_note = ""
+    if triage:
+        insight_kind = str(triage.get("insight_kind") or "")
+        insight_note = f"; insight: {insight_kind.replace('_', ' ')}" if insight_kind else ""
+        actionable = _bounded_score(triage.get("actionability_score"), confidence)
+        triage_note = (f"\n\nLLM triage verdict: {verdict.upper()} ({round(confidence * 100)}% confidence"
+                       f"{insight_note}; {round(actionable * 100)}% actionable)")
+    impact = _truncate_text(triage.get("decision_impact") or "", 420)
+    locations = "\n".join(f"- {handle}" for handle in subject.handles[:8])
+    tail = _OVERLAP_SUMMARY_TAIL.get(verdict, "Review these files for duplication and consolidate where appropriate.")
+    return (
+        f"The findings scan reports {subject.detail} ({_METHOD_TEXT.get(subject.method, subject.method)})."
+        f"{triage_note}\n\n"
+        f"{impact + chr(10) + chr(10) if impact else ''}"
+        f"Locations:\n{locations}\n\n{tail}"
+    )
 
 
 # ---------------------------------------------------------------------------

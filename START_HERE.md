@@ -1,7 +1,7 @@
 # Start Here
 
-Last Updated: 2026-12-02T10:07:32-06:00
-Status: agent lookup engine plan active; Chunks 0 to 6 task complete, Chunk 7 integration complete (one repository rebuild deferred); Chunk 8 (measurement gate) task complete: no arm met the pre-recorded pass bar (the lookup service used 95% of native tokens, needing 75%; the Graphify CLI arm used 121%), so plain search stays the default, Graphify-first instructions are now optional, and the lookup service stays an optional tool (its `kind` defect fixed); Chunk 9 (findings pipeline for overlaps and gaps) task complete; Chunk 10 (cockpit as a client) in progress: slices 10a (Findings tab) and 10b (embedding tier) task complete, 10c (Map and Command Center read findings) next
+Last Updated: 2026-12-02T10:41:51-06:00
+Status: agent lookup engine plan active; Chunks 0 to 6 task complete, Chunk 7 integration complete (one repository rebuild deferred); Chunk 8 (measurement gate) task complete: no arm met the pre-recorded pass bar (the lookup service used 95% of native tokens, needing 75%; the Graphify CLI arm used 121%), so plain search stays the default, Graphify-first instructions are now optional, and the lookup service stays an optional tool (its `kind` defect fixed); Chunk 9 (findings pipeline for overlaps and gaps) task complete; Chunk 10 (cockpit as a client) in progress: slices 10a (Findings tab), 10b (embedding tier) and 10c (overlap review on findings; old semantic pass retired) task complete, 10d (Evidence as search plus neighbourhood) next
 Owner: Adam Goodwin
 
 ## Fast Startup
@@ -15,7 +15,7 @@ historical build log by default.
 3. Read `docs/2026-12-01-session-handoff.md` for the latest shutdown note.
 4. Read `docs/2026-12-01-agent-lookup-engine-plan.md` (the active plan). Its
    evidence is in `docs/2026-12-01-purpose-audit.md`.
-5. Continue Chunk 10 of the active plan at slice 10c (the Map and Command Center read findings) unless Adam redirects.
+5. Continue Chunk 10 of the active plan at slice 10d (Evidence as search plus scoped neighbourhood requests) unless Adam redirects.
    `docs/relationship-map-plan.md` is paused; open it only for relationship-map
    history. `docs/session-handoff-2026-06-23.md` is the previous shutdown note.
 6. Open `docs/workspace-scope-and-signal-plan.md` only for completed scope/signal evidence.

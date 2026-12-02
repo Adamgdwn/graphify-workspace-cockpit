@@ -82,8 +82,8 @@ manual checklist protects the click path.
 3. Click `Ask`, submit `What projects are in this workspace?`, and confirm an answer plus `Evidence nodes`.
 4. Click one evidence node and confirm the app moves to `Map` with a focus notice for Ask evidence.
 5. In `Map`, confirm the mode switch shows `Explore`, `Trace`, `Overlap`, and `Review`.
-6. Turn on `Semantic` in Evidence/full view when usable semantic edges are available, click one bright semantic link, and confirm the `Semantic Link` inspector shows why it matters, actionability, similarity, decision signals, endpoints, and practical options.
-7. Open `Overlap` and confirm the action queue or summary overlap pairs show decision signals and LLM triage controls when local Ollama is available.
+6. Open `Overlap` and confirm the panel lists overlap findings from the last findings scan (needs `python -m backend.lookup index scan`), filtered by method and review status, each with `Show on map`, `Triage` (local Ollama), `Create task` and `Dismiss as intended`.
+7. Click `Show on map` on one finding and confirm its repository groups (Overview) or file nodes (Evidence) are outlined in amber with a focus notice.
 8. Click `Decisions`, create or edit one low-risk demo decision, and confirm it appears in the active decision list.
 9. Return to `Map` and confirm the decision badge is visible on the relevant node when that target is present in the graph.
 10. Click `Recommendations` and confirm pending cards show evidence chips, confidence, risk, `Next action`, and `Review Decision Packet`.

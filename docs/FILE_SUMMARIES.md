@@ -58,7 +58,10 @@ target file only when the current task needs its details.
 | `frontend/src/api/client.ts` | Shared API client for base URL, API key, multipart handling, and auth error copy. |
 | `frontend/src/tabs/Dashboard.tsx` | Command Center, workspace readiness, graph health, and attention cards. |
 | `frontend/src/tabs/Ask.tsx` | Ask flow, Graphify-backed answers, and evidence display. |
-| `frontend/src/tabs/Map.tsx` | Cytoscape graph map, filtering, and node detail inspection. |
+| `frontend/src/tabs/Map.tsx` | Cytoscape graph map, filtering, and node detail inspection. Overlap mode opens the overlap findings panel and outlines a shown finding's repository groups or file nodes. |
+| `frontend/src/components/MapOverlapPanel.tsx` | The Map's Overlap panel: overlap findings (known ones left out) filtered by method and review status, with `Show on map` and the Command Center hand-off. |
+| `frontend/src/components/OverlapFindingCard.tsx` | One overlap finding with its review workflow (triage, create task, dismiss or reopen), shared by the Findings tab and the Map. |
+| `frontend/src/domain/findings.ts` | Finding and review types, method labels and the findings API calls (`/api/findings`, `/overlap/status`, `/overlap/triage`, `/recommendations/from-overlap`). |
 | `frontend/src/tabs/Findings.tsx` | Findings tab: gap check matrix, overlap list filtered by method and repository, known and dismissed toggles, and dismiss/reopen saved by fingerprint. |
 | `frontend/src/tabs/Decisions.tsx` | Decision ledger UI. |
 | `frontend/src/tabs/Recommendations.tsx` | Recommendation cards, decision packets, accept/reject/defer flows. |
@@ -81,6 +84,7 @@ target file only when the current task needs its details.
 | `tests/test_lookup_query.py` | Query core tools, statuses (including not indexed), budget truncation, freshness, handle resolution, and stored findings with the baseline. |
 | `tests/test_semantic_findings.py` | Semantic tier with a fake embedder: chunking, the loopback-only rule, mutual cross-repository pairs that skip explained files, the vector cache, the status recorded when Ollama is unreachable, and the CLI flag. |
 | `tests/test_findings.py` | Findings tiers (exact files and sections, clone classes, near duplicates), winnowing, boilerplate and secret-file skipping, manifest and checks, an end-to-end scan over real git repositories, baseline, and rollback. |
+| `tests/test_findings_review.py` | Overlap triage and recommendations by finding fingerprint (prompt, model fallback, 404 for unknown fingerprints) and the chat overlap context from findings. |
 | `tests/test_lookup_surfaces.py` | Same answer on API, MCP and CLI; request validation; API key; MCP over real stdio; CLI index commands; the cockpit's findings endpoint and review status keys containing `/`. |
 | `tests/lookup_fixtures.py` | Two small repository graphs shared by the lookup tests. |
 | `tests/test_lookup_benchmark.py` | Measurement harness scoring, transcript parsing, run planning, session isolation flags and the pass threshold. |

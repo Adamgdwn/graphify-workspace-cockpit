@@ -30,7 +30,6 @@ def _patch_empty_state(monkeypatch, tmp_path: Path) -> tuple[Path, Path]:
     monkeypatch.setattr(main, "CHAT_CONFIG_FILE", state_dir / "chat-config.json")
     monkeypatch.setattr(main, "CHAT_SESSIONS_DIR", state_dir / "chat-sessions")
     monkeypatch.setattr(main, "SCAN_DIRS_FILE", state_dir / "scan-dirs.json")
-    monkeypatch.setattr(main, "SEMANTIC_EDGES_FILE", state_dir / "semantic-edges.json")
     monkeypatch.setattr(main, "OVERLAP_STATUS_FILE", state_dir / "overlap-status.json")
     monkeypatch.setattr(main, "RECOMMENDATIONS_DIR", state_dir / "recommendations")
     monkeypatch.setattr(main, "ACTION_QUEUE_DIR", state_dir / "action-queue")
@@ -107,12 +106,6 @@ def test_clean_empty_state_can_write_local_json_surfaces(monkeypatch, tmp_path: 
     )
     assert overlap.status_code == 200
 
-    main._save_semantic_edges(
-        [{"source": "alpha", "target": "beta", "relation": "semantic_similar"}],
-        "test-model",
-        0.75,
-        "2026-06-16T19:32:01-06:00",
-    )
     main._save_sync_status({"sharepoint": {"status": "complete", "item_count": 1}})
 
     monkeypatch.setattr(
@@ -142,7 +135,6 @@ def test_clean_empty_state_can_write_local_json_surfaces(monkeypatch, tmp_path: 
         main.CLUSTER_SELECTION_FILE,
         main.SCAN_DIRS_FILE,
         main.OVERLAP_STATUS_FILE,
-        main.SEMANTIC_EDGES_FILE,
         main.CONNECTORS_DIR / "sync-status.json",
         session_file,
         main.CHAT_CONFIG_FILE,

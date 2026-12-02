@@ -50,7 +50,6 @@ CHAT_CONFIG_FILE = WORKSPACE_STATE / "chat-config.json"
 CHAT_SESSIONS_DIR = WORKSPACE_STATE / "chat-sessions"
 SCAN_DIRS_FILE = WORKSPACE_STATE / "scan-dirs.json"
 WORKSPACE_SCOPE_FILE = WORKSPACE_STATE / "workspace-scope.json"
-SEMANTIC_EDGES_FILE = WORKSPACE_STATE / "semantic-edges.json"
 OVERLAP_STATUS_FILE = WORKSPACE_STATE / "overlap-status.json"
 # Derived lookup index (backend/services/lookup_index.py); safe to delete and rebuild.
 LOOKUP_INDEX_FILE = WORKSPACE_STATE / "lookup-index.sqlite3"
@@ -59,7 +58,7 @@ CHAT_DEFAULT_SYSTEM_PROMPT = (
     "You are an assistant with access to the user's knowledge graph. "
     "Answer based on the provided graph context. "
     "If the answer is not in the graph, say so. "
-    "When the user asks about semantic overlap or connections, give a concise action queue: "
+    "When the user asks about overlaps or connections, give a concise action queue from the overlap findings: "
     "what to merge or consolidate, what needs an explicit reference or bridge, what should be compared, "
     "and what can be dismissed as low-value."
 )

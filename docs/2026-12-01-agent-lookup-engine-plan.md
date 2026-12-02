@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-02T10:07:32-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 in progress (slices 10a and 10b task complete; 10c next)
+Last updated: 2026-12-02T10:41:51-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 in progress (slices 10a to 10c task complete; 10d next)
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -911,6 +911,58 @@ Findings to carry forward:
     pass. Every new function scores 10 or below.
   - Not done here: the cockpit's older semantic pass and its Overlap views
     still exist; slice 10c moves them onto findings.
+- Slice 10c result (2026-12-02): Task complete.
+  - Owner decision (2026-12-02): retire the old semantic pass entirely in
+    this slice, not only its overlap views.
+  - Removed, backend:
+    - The semantic pass and its endpoints (`/graph/semantic-pass`, its status,
+      `/graph/semantic-edges`), `semantic-edges.json` handling and the
+      embedding cache.
+    - `/graph/overlap-summary` and `/graph/overlap-report`.
+    - 34 tests that covered the removed code: two whole test files and 17
+      test functions in three others.
+  - Removed, frontend:
+    - The browser's overlap grouping and scoring rules.
+    - The Semantic overlay, semantic tracing and the semantic-link inspector.
+    - The Settings run control and 120 unused CSS rules.
+    - `Map.tsx` went from 5,889 to 3,247 lines.
+  - One ID: overlap triage, recommendations and review status take the
+    finding's fingerprint; the server reads the finding from the index.
+    The browser no longer builds overlap payloads. This closes the audit's
+    `overlap-rules-in-browser` and `overlap-pair-identity` findings.
+  - One review workflow:
+    - `OverlapFindingCard` (triage, create task, dismiss or reopen) is
+      shared by the Findings tab and the Map's new Overlap panel.
+    - `Show on map` outlines a finding's repository groups (Overview) or
+      file nodes (Evidence). Matching uses the map's workspace scope, so
+      another repository's file with the same path is not lit.
+  - Command Center:
+    - Counts untriaged findings and shows the findings scan's freshness.
+    - Opens the Map focused on the top finding.
+  - The assistant's overlap context is now the agents' budgeted `findings`
+    answer.
+  - Settings explains the semantic tier (a command-line scan, since it writes
+    the index) and whether the embedding model is installed.
+  - Tests: 176 pass; 5 new in `tests/test_findings_review.py`. Typecheck and
+    production build clean, with no new unused names.
+  - New functions score 7 or below, except `create_overlap_recommendation`
+    (13, review band, covered by two tests). The dossier and action-plan
+    helpers kept their old scores (25 each).
+  - Real run against the scratch index and this repository's graph:
+    - The Command Center showed 432 untriaged findings and opened the Map on
+      the top one.
+    - `Show on map` lit the `docs` group in Overview and 8 file nodes in
+      Evidence.
+    - `Create task` made a recommendation keyed by the fingerprint.
+    - A real triage through `local-balanced` took 57 s.
+    - No console errors. The existing invalid Cytoscape shadow styles still
+      warn (audit `tests-build`).
+  - Two fixes found in the run:
+    - On a one-repository graph, the node field `repo` holds the top folder,
+      so matching uses `source_root_name`.
+    - The highlight now waits for the canvas render to finish.
+  - Not changed: `overlap-status.json` keeps any records keyed by the old
+    cluster pairs. They are no longer shown and can be deleted by hand.
 
 ### Chunk 11: Business documents and other machines
 
@@ -1018,3 +1070,6 @@ Findings to carry forward:
 - 2026-12-02T10:07:32-06:00: Chunk 10 slice 10b (embedding tier as
   findings) task complete. 205 tests pass; the calibration and a real scan
   ran on a scratch copy of the index, and only aggregates are recorded here.
+- 2026-12-02T10:41:51-06:00: Chunk 10 slice 10c (overlap review on
+  findings; old semantic pass retired, by owner decision) task complete. 176
+  tests pass; the real run used scratch copies only.

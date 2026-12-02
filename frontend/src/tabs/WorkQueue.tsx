@@ -164,7 +164,8 @@ function ActionPlanSummary({ plan }: { plan: ActionPlan }) {
         <div className="wq-plan-row">
           <strong>Savings</strong>
           <span>
-            {savings.duplicate_node_count ?? 0} pair(s), {savings.affected_files ?? 0} file(s), up to {savings.semantic_edge_reduction ?? 0} semantic edge(s). {savings.caveat ?? ""}
+            {savings.duplicate_node_count ?? 0} pair(s), {savings.affected_files ?? 0} file(s)
+            {savings.semantic_edge_reduction !== undefined ? `, up to ${savings.semantic_edge_reduction} semantic edge(s)` : ""}. {savings.caveat ?? ""}
           </span>
         </div>
       )}

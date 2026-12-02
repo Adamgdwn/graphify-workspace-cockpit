@@ -17,36 +17,13 @@ export type ActiveCockpitContext =
       label?: string;
     }
   | {
-      kind: "overlap-pair";
-      source: "map" | "dashboard";
-      clusterA: string;
-      clusterB: string;
-      sourceNodeId?: string;
-      targetNodeId?: string;
-      labelA?: string;
-      labelB?: string;
-      similarity?: number;
-    }
-  | {
-      kind: "semantic-link";
-      source: "map";
-      sourceGroup: string;
-      targetGroup: string;
-      sourceNodeId: string;
-      targetNodeId: string;
-      labelA?: string;
-      labelB?: string;
-      fileA?: string;
-      fileB?: string;
-      sourceRepo?: string;
-      targetRepo?: string;
-      similarity?: number;
-      actionabilityScore?: number;
-      insightKind?: string;
-      insightLabel?: string;
-      why?: string;
-      options?: string[];
-      decisionSignals?: string[];
+      kind: "overlap-finding";
+      source: "map" | "findings" | "dashboard";
+      fingerprint: string;
+      method: string;
+      detail: string;
+      locations: string[];
+      action?: string;
     }
   | {
       kind: "recommendation";

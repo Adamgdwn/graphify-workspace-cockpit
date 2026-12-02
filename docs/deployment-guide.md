@@ -322,7 +322,7 @@ For hosted Caddy, point the smoke gate at the API prefix and frontend origin. If
 source "$HOME/.nvm/nvm.sh" && API_URL=https://cockpit.example.com/api FRONTEND_URL=https://cockpit.example.com node scripts/demo-path-smoke.mjs
 ```
 
-Open `http://localhost:5173` → confirm all seven tabs render (`Command`, `Ask`, `Map`, `Decisions`, `Recommendations`, `Work Queue`, `Settings`) → confirm the AI assistant button appears in the bottom-right corner → confirm Settings tab shows active graph and Ollama status → confirm Map shows Explore / Trace / Overlap / Review modes and the Overlap Analysis panel when semantic edges are available.
+Open `http://localhost:5173` → confirm the tabs render (`Command`, `Ask`, `Scope`, `Importance Criteria Table`, `Map`, `Findings`, `Decisions`, `Recommendations`, `Work Queue`, `Settings`) → confirm the AI assistant button appears in the bottom-right corner → confirm Settings tab shows active graph and Ollama status → confirm Map shows Explore / Trace / Overlap / Review modes, and that Overlap opens the overlap findings panel (findings come from `python -m backend.lookup index scan`).
 
 ---
 

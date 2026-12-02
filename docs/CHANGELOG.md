@@ -6,6 +6,38 @@ changed, or fixed in that chunk.
 
 ---
 
+## Overlap Review On Findings (2026-12-02)
+
+### Added
+- Findings tab: the repository-by-check gap matrix and every overlap finding
+  from the lookup index's findings scan (`GET /api/findings`).
+- `index scan --semantic`: documents with similar meaning, from a local
+  Ollama embedding model, stored as `semantic` findings.
+- The Map's Overlap mode lists overlap findings and outlines a finding's
+  repository groups (Overview) or file nodes (Evidence).
+
+### Changed
+- Overlap review uses one ID, the finding's fingerprint, everywhere: review
+  status, `POST /overlap/triage` and `POST /recommendations/from-overlap`
+  take a fingerprint and read the finding on the server.
+- The Command Center counts untriaged overlap findings, shows the findings
+  scan's freshness, and opens the Map on the top finding.
+- The assistant's overlap context is the agents' `findings` answer.
+
+### Removed
+- The old semantic pass: `POST /graph/semantic-pass`, its status endpoint,
+  `GET /graph/semantic-edges`, `semantic-edges.json`, the embedding cache,
+  the Map's Semantic overlay and semantic tracing, and the Settings control.
+  An audit found 4,570 of its 4,645 stored links joined nodes in one file.
+- `GET /graph/overlap-summary`, `GET /graph/overlap-report` and the
+  browser's overlap grouping and scoring rules.
+
+### Fixed
+- Review statuses whose key contained `/` were never saved (the route took
+  one path segment).
+
+---
+
 ## Agent Lookup Over MCP, HTTP and Command Line (2026-12-01)
 
 ### Added

@@ -1,81 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
-import { apiErrorMessage, apiFetch } from "../api/client";
-import { useToast } from "../components/Toast";
+import { OverlapFindingCard } from "../components/OverlapFindingCard";
 import { WorkingStatus } from "../components/WorkingStatus";
+import {
+  loadFindings,
+  loadReviews,
+  methodLabel,
+  reviewStatus,
+  type CheckStatus,
+  type FindingsReport,
+  type ReviewRecord,
+} from "../domain/findings";
 
 // Overlaps and gaps from the lookup index's findings scan (GET /api/findings).
-// The rules live server-side (backend/services/findings.py); this page only
-// filters and records review status, keyed by each finding's fingerprint.
-
-interface FindingLocation {
-  repo: string;
-  path: string;
-  start_line: number | null;
-  end_line: number | null;
-  handle: string;
-}
-
-interface Finding {
-  fingerprint: string;
-  method: string;
-  score: number;
-  action: string;
-  detail: string;
-  known: boolean;
-  locations: FindingLocation[];
-}
-
-interface CheckInfo {
-  expectation: string;
-  action: string;
-  default: boolean;
-}
-
-type CheckStatus = "pass" | "fail" | "skip" | "unknown";
-
-interface FindingsReport {
-  status: "ok" | "not_indexed";
-  reason: string | null;
-  scan?: Record<string, string>;
-  baseline_recorded_at?: string | null;
-  overlaps?: Finding[];
-  gaps?: Finding[];
-  checks?: Record<string, Record<string, CheckStatus>>;
-  repo_problems?: Record<string, string[]>;
-  check_info: Record<string, CheckInfo>;
-}
-
-type ReviewStatus = "untriaged" | "triaged" | "task-created" | "dismissed";
-
-interface ReviewRecord {
-  status: ReviewStatus;
-  updated_at?: string;
-}
-
-const METHOD_LABELS: Record<string, string> = {
-  exact_file: "Identical files",
-  exact_section: "Identical sections",
-  token_clone: "Copied code",
-  near_duplicate: "Near-duplicate documents",
-  semantic: "Similar meaning",
-};
 
 const CHECK_TEXT: Record<CheckStatus, string> = { pass: "pass", fail: "fail", skip: "skip", unknown: "?" };
 const PAGE = 100;
-
-function methodLabel(method: string): string {
-  return METHOD_LABELS[method] ?? method.replace(/_/g, " ");
-}
 
 function scanLine(report: FindingsReport): string {
   const scan = report.scan ?? {};
   const when = scan.scanned_at ? `${scan.scanned_at.slice(0, 16).replace("T", " ")} UTC` : "an unknown time";
   const semantic = scan.semantic && scan.semantic !== "off" ? `; semantic tier: ${scan.semantic}` : "";
   return `Scanned ${when}: ${scan.files_read ?? "?"} files compared, ${scan.files_skipped ?? "?"} skipped${semantic}`;
-}
-
-function repoCount(finding: Finding): number {
-  return new Set(finding.locations.map((l) => l.repo)).size;
 }
 
 export function Findings() {
@@ -88,22 +33,13 @@ export function Findings() {
   const [showKnown, setShowKnown] = useState(false);
   const [showDismissed, setShowDismissed] = useState(false);
   const [shown, setShown] = useState(PAGE);
-  const [saving, setSaving] = useState<string | null>(null);
-  const { addToast } = useToast();
 
   async function load() {
     setLoading(true);
     try {
-      const [findingsResponse, statusResponse] = await Promise.all([
-        apiFetch(`/api/findings`),
-        apiFetch(`/overlap/status`),
-      ]);
-      if (!findingsResponse.ok) throw new Error(await apiErrorMessage(findingsResponse));
-      setReport(await findingsResponse.json());
-      if (statusResponse.ok) {
-        const body = (await statusResponse.json()) as { pairs?: Record<string, ReviewRecord> };
-        setReviews(body.pairs ?? {});
-      }
+      const [found, saved] = await Promise.all([loadFindings(), loadReviews().catch(() => ({}))]);
+      setReport(found);
+      setReviews(saved);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -115,24 +51,6 @@ export function Findings() {
   useEffect(() => {
     load();
   }, []);
-
-  async function setReview(fingerprint: string, status: ReviewStatus) {
-    setSaving(fingerprint);
-    try {
-      const r = await apiFetch(`/overlap/status/${encodeURIComponent(fingerprint)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
-      });
-      if (!r.ok) throw new Error(await apiErrorMessage(r));
-      const record = (await r.json()) as ReviewRecord;
-      setReviews((current) => ({ ...current, [fingerprint]: record }));
-    } catch (e) {
-      addToast(e instanceof Error ? e.message : String(e), "error");
-    } finally {
-      setSaving(null);
-    }
-  }
 
   const overlaps = report?.overlaps ?? [];
   const methods = useMemo(() => {
@@ -149,13 +67,13 @@ export function Findings() {
       if (method !== "all" && f.method !== method) return false;
       if (repo !== "all" && !f.locations.some((l) => l.repo === repo)) return false;
       if (f.known && !showKnown) return false;
-      if (reviews[f.fingerprint]?.status === "dismissed" && !showDismissed) return false;
+      if (reviewStatus(reviews, f.fingerprint) === "dismissed" && !showDismissed) return false;
       return true;
     }),
     [overlaps, method, repo, showKnown, showDismissed, reviews],
   );
   const knownCount = overlaps.filter((f) => f.known).length;
-  const dismissedCount = overlaps.filter((f) => reviews[f.fingerprint]?.status === "dismissed").length;
+  const dismissedCount = overlaps.filter((f) => reviewStatus(reviews, f.fingerprint) === "dismissed").length;
 
   useEffect(() => setShown(PAGE), [method, repo, showKnown, showDismissed]);
 
@@ -178,11 +96,7 @@ export function Findings() {
     return (
       <div className="fnd-pane">
         <h2 className="fnd-title">Findings</h2>
-        <div className="fnd-empty">
-          <p>No findings to show: {report?.reason ?? "the lookup index did not answer"}.</p>
-          <p>Build the lookup index and scan it from this repository:</p>
-          <pre className="fnd-code">python -m backend.lookup index add &lt;repository folder&gt;{"\n"}python -m backend.lookup index scan</pre>
-        </div>
+        <FindingsUnavailable reason={report?.reason} />
       </div>
     );
   }
@@ -239,12 +153,11 @@ export function Findings() {
         ) : (
           <ol className="fnd-list">
             {visible.slice(0, shown).map((f) => (
-              <OverlapCard
+              <OverlapFindingCard
                 key={f.fingerprint}
                 finding={f}
                 review={reviews[f.fingerprint]}
-                saving={saving === f.fingerprint}
-                onReview={(status) => setReview(f.fingerprint, status)}
+                onReviewChange={(fingerprint, record) => setReviews((current) => ({ ...current, [fingerprint]: record }))}
               />
             ))}
           </ol>
@@ -255,6 +168,16 @@ export function Findings() {
           </button>
         )}
       </section>
+    </div>
+  );
+}
+
+export function FindingsUnavailable({ reason }: { reason?: string | null }) {
+  return (
+    <div className="fnd-empty">
+      <p>No findings to show: {reason ?? "the lookup index did not answer"}.</p>
+      <p>Build the lookup index and scan it from this repository:</p>
+      <pre className="fnd-code">python -m backend.lookup index add &lt;repository folder&gt;{"\n"}python -m backend.lookup index scan [--semantic]</pre>
     </div>
   );
 }
@@ -311,52 +234,5 @@ function GapMatrix({ report }: { report: FindingsReport }) {
         </ul>
       )}
     </section>
-  );
-}
-
-const LOCATIONS_SHOWN = 6;
-
-function OverlapCard({ finding, review, saving, onReview }: {
-  finding: Finding;
-  review?: ReviewRecord;
-  saving: boolean;
-  onReview: (status: ReviewStatus) => void;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const dismissed = review?.status === "dismissed";
-  const locations = expanded ? finding.locations : finding.locations.slice(0, LOCATIONS_SHOWN);
-  const repos = repoCount(finding);
-
-  return (
-    <li className={`fnd-card${dismissed ? " fnd-dismissed" : ""}`}>
-      <div className="fnd-card-head">
-        <span className={`fnd-method fnd-method-${finding.method}`}>{methodLabel(finding.method)}</span>
-        <span className="fnd-score">{Math.round(finding.score * 100)}%</span>
-        <span className="fnd-repos">{repos} {repos === 1 ? "repository" : "repositories"}</span>
-        {finding.known && <span className="fnd-tag">known</span>}
-        {dismissed && <span className="fnd-tag">dismissed</span>}
-        <span className="fnd-detail">{finding.detail}</span>
-      </div>
-      <ul className="fnd-locations">
-        {locations.map((l) => <li key={l.handle}><code>{l.handle}</code></li>)}
-      </ul>
-      {finding.locations.length > LOCATIONS_SHOWN && (
-        <button type="button" className="fnd-link" onClick={() => setExpanded((v) => !v)}>
-          {expanded ? "Show fewer" : `Show all ${finding.locations.length} locations`}
-        </button>
-      )}
-      <div className="fnd-action">{finding.action}</div>
-      <div className="fnd-card-foot">
-        <code className="fnd-fingerprint" title="Stable ID for this finding">{finding.fingerprint}</code>
-        <button
-          type="button"
-          className="fnd-btn"
-          disabled={saving}
-          onClick={() => onReview(dismissed ? "untriaged" : "dismissed")}
-        >
-          {saving ? "Saving…" : dismissed ? "Reopen" : "Dismiss as intended"}
-        </button>
-      </div>
-    </li>
   );
 }

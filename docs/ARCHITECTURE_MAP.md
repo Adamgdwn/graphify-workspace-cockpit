@@ -24,8 +24,8 @@ large source files. For the fuller narrative, read `docs/architecture.md`.
 | Frontend shell | `frontend/src/App.tsx` | Seven-tab shell and cross-tab state orchestration. |
 | API client | `frontend/src/api/client.ts` | Shared backend requests, `VITE_API_URL`, API-key header, error normalization. |
 | Command Center | `frontend/src/tabs/Dashboard.tsx` | Runtime readiness panel and attention cards. |
-| Map | `frontend/src/tabs/Map.tsx` | Cytoscape graph view and drill-down behavior. |
-| Findings | `frontend/src/tabs/Findings.tsx` | Gap check matrix and overlap list from the lookup index's findings scan, with review status by fingerprint. |
+| Map | `frontend/src/tabs/Map.tsx`, `frontend/src/components/MapOverlapPanel.tsx` | Cytoscape graph view and drill-down behavior; Overlap mode shows findings and outlines their files. |
+| Findings | `frontend/src/tabs/Findings.tsx`, `frontend/src/components/OverlapFindingCard.tsx`, `frontend/src/domain/findings.ts` | Gap check matrix and overlap list from the lookup index's findings scan, with review status by fingerprint. |
 | Settings | `frontend/src/tabs/Settings.tsx` | Graph activation/upload, API key, Graphify/Ollama/readiness controls. |
 | Assistant | `frontend/src/components/AICopilot.tsx` | Floating SSE chat overlay. |
 

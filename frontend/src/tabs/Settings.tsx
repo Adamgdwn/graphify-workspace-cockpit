@@ -15,9 +15,6 @@ interface SettingsProps {
   onNavigateScope: () => void;
 }
 
-const DEFAULT_SEMANTIC_THRESHOLD = 0.86;
-const DEFAULT_SEMANTIC_NEIGHBOR_LIMIT = 12;
-const DEFAULT_SEMANTIC_STORED_EDGE_LIMIT = 50000;
 
 interface AppSettings {
   version: string;
@@ -195,14 +192,7 @@ export function Settings({ onNavigateScope }: SettingsProps) {
   const [scanDirInput, setScanDirInput] = useState("");
   const [addingDir, setAddingDir] = useState(false);
 
-  // Semantic similarity pass
-  const [semanticStatus, setSemanticStatus] = useState<{
-    status: string; progress: number; total: number;
-    last_run: string | null; error: string | null; edge_count: number; model: string | null;
-  } | null>(null);
-  const [semanticModel, setSemanticModel] = useState(DEFAULT_SEMANTIC_MODEL);
-  const [runningSemantic, setRunningSemantic] = useState(false);
-  const semanticPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
 
   // API key
   const [apiKeyInput, setApiKeyInput] = useState(() => getStoredApiKey());
@@ -233,12 +223,7 @@ export function Settings({ onNavigateScope }: SettingsProps) {
         setSettingsLoadError(err instanceof Error ? err.message : "Settings unavailable");
       });
     loadJson<OllamaStatus>(`/status/ollama`)
-      .then((data) => {
-        setOllama(data);
-        if (data.embedding_model) {
-          setSemanticModel((prev) => prev === DEFAULT_SEMANTIC_MODEL ? data.embedding_model! : prev);
-        }
-      })
+      .then(setOllama)
       .catch(() => setOllama(null));
     loadJson<GraphEntry[]>(`/graphs`)
       .then(setGraphs)
@@ -258,9 +243,6 @@ export function Settings({ onNavigateScope }: SettingsProps) {
     loadJson<{ dirs: string[] }>(`/graph/scan-dirs`)
       .then((d: { dirs: string[] }) => setScanDirs(d.dirs))
       .catch(() => setScanDirs([]));
-    loadJson<typeof semanticStatus>(`/graph/semantic-pass/status`)
-      .then(setSemanticStatus)
-      .catch(() => setSemanticStatus(null));
     loadConnectors();
   }
 
@@ -448,49 +430,6 @@ export function Settings({ onNavigateScope }: SettingsProps) {
     }
   }
 
-  async function handleRunSemanticPass() {
-    setRunningSemantic(true);
-    try {
-      const r = await apiFetch(`/graph/semantic-pass`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: semanticModel,
-          threshold: DEFAULT_SEMANTIC_THRESHOLD,
-          max_neighbors_per_node: DEFAULT_SEMANTIC_NEIGHBOR_LIMIT,
-          mutual_top_neighbors: true,
-          max_edges: DEFAULT_SEMANTIC_STORED_EDGE_LIMIT,
-        }),
-      });
-      if (!r.ok) {
-        throw new Error(await apiErrorMessage(r));
-      }
-      addToast("Semantic analysis started", "info");
-      if (semanticPollRef.current) clearInterval(semanticPollRef.current);
-      semanticPollRef.current = setInterval(async () => {
-        try {
-          const sr = await apiFetch(`/graph/semantic-pass/status`);
-          const sd = await sr.json();
-          setSemanticStatus(sd);
-          if (sd.status === "complete") {
-            clearInterval(semanticPollRef.current!);
-            semanticPollRef.current = null;
-            setRunningSemantic(false);
-            addToast(`Semantic analysis complete — ${sd.edge_count} candidate edges found`, "success");
-          } else if (sd.status === "error") {
-            clearInterval(semanticPollRef.current!);
-            semanticPollRef.current = null;
-            setRunningSemantic(false);
-            addToast(`Semantic analysis failed: ${sd.error}`, "error");
-          }
-        } catch { /* ignore poll errors */ }
-      }, 3000);
-    } catch (err) {
-      addToast(`Failed to start semantic analysis: ${(err as Error).message}`, "error");
-      setRunningSemantic(false);
-    }
-  }
-
   async function handleSaveChatConfig() {
     if (!chatDraft) return;
     setSavingChat(true);
@@ -672,8 +611,9 @@ export function Settings({ onNavigateScope }: SettingsProps) {
   const hasActiveGraph = Boolean(settings?.graph_configured);
   const edgesZero = Boolean(settings?.graph_configured) && settings !== null && settings.edge_count === 0;
   const graphifyMissing = settings?.graphify.available === false;
-  const semanticModelInstalled = ollama?.connected
-    ? ollamaModelAvailable(ollama.models, semanticModel)
+  const embeddingModel = ollama?.embedding_model ?? DEFAULT_SEMANTIC_MODEL;
+  const embeddingModelInstalled = ollama?.connected
+    ? ollamaModelAvailable(ollama.models, embeddingModel)
     : false;
   const chatDraftModelInstalled = ollama?.connected && chatDraft
     ? ollamaModelAvailable(ollama.models, chatDraft.model)
@@ -878,94 +818,32 @@ export function Settings({ onNavigateScope }: SettingsProps) {
         </form>
       </section>
 
-      {/* Semantic Analysis */}
+      {/* Similar-meaning overlaps */}
       <section className="settings-section">
-        <div className="settings-section-title">Semantic Analysis</div>
+        <div className="settings-section-title">Similar-Meaning Overlaps</div>
         <p className="settings-dim" style={{ marginBottom: 10 }}>
-          Builds strong mutual top-neighbor semantic candidates using your local embedding model. The Map
-          keeps the visible layer filtered for actionable overlaps, drift, duplicate, and bridge signals.
+          The findings scan can also compare documents by meaning with your local embedding model, and the
+          results appear as &quot;Similar meaning&quot; overlaps in Findings and on the Map. The scan writes the
+          lookup index, so it runs from the command line in this repository:
         </p>
-
-        {!ollama?.connected && (
-          <p className="settings-dim" style={{ color: "#f97316", marginBottom: 10 }}>
-            Ollama not connected — make sure it is running before starting the analysis.
-          </p>
-        )}
-
-        {ollama?.connected && !semanticModelInstalled && (
-          <div className="settings-row" style={{ marginBottom: 10, padding: "8px 10px", background: "#1a1c2a", borderRadius: 6, border: "1px solid #2a3050" }}>
-            <span className="settings-dim" style={{ fontSize: 12 }}>
-              Recommended: <code>{ollama.embedding_model ?? DEFAULT_SEMANTIC_MODEL}</code> for semantic similarity.
-              Pull it with Ollama, reload this page, or pick an installed embedding-capable model below.
-            </span>
-          </div>
-        )}
-
-        <div className="settings-row" style={{ marginBottom: 10 }}>
+        <pre className="settings-mono-input" style={{ whiteSpace: "pre-wrap", marginBottom: 10 }}>
+          python -m backend.lookup index scan --semantic
+        </pre>
+        <p className="settings-dim" style={{ marginBottom: 10 }}>
+          Document text goes only to Ollama on this machine. The first run is slow (about a second per text
+          chunk without a GPU); later scans only embed what changed.
+        </p>
+        <div className="settings-row">
           <span className="settings-label">Embedding model</span>
-          <select
-            className="settings-mono-input"
-            style={{ flex: 1, maxWidth: 260 }}
-            value={semanticModel}
-            onChange={(e) => setSemanticModel(e.target.value)}
-          >
-            {ollama?.connected && !semanticModelInstalled && (
-              <option value={semanticModel}>{semanticModel} (not installed)</option>
-            )}
-            {ollama?.models.filter((m) => m.startsWith("nomic-embed-text")).map((m) => (
-              <option key={m} value={m}>{m} (recommended)</option>
-            ))}
-            {ollama?.models.filter((m) => !m.startsWith("nomic-embed-text")).map((m) => (
-              <option key={m} value={m}>{m}</option>
-            ))}
-          </select>
+          <span className="settings-dim">
+            <code>{embeddingModel}</code>{" "}
+            {!ollama?.connected
+              ? "(Ollama not connected)"
+              : embeddingModelInstalled
+              ? "(installed)"
+              : `(not installed: ollama pull ${embeddingModel})`}
+          </span>
         </div>
-
-        {semanticStatus && semanticStatus.status !== "idle" && (
-          <div style={{ marginBottom: 10 }}>
-            {semanticStatus.status === "running" && (
-              <>
-                <WorkingStatus
-                  label={`Embedding nodes ${semanticStatus.progress} / ${semanticStatus.total}`}
-                />
-                <div style={{ background: "#1a1c2a", borderRadius: 4, height: 6, overflow: "hidden" }}>
-                  <div style={{
-                    background: "#a855f7",
-                    height: "100%",
-                    width: semanticStatus.total > 0
-                      ? `${Math.round((semanticStatus.progress / semanticStatus.total) * 100)}%`
-                      : "0%",
-                    transition: "width 1s linear",
-                  }} />
-                </div>
-              </>
-            )}
-            {semanticStatus.status === "complete" && (
-              <p className="settings-dim" style={{ color: "#4ade80" }}>
-                Complete — {semanticStatus.edge_count} semantic candidate edges found
-                {semanticStatus.last_run ? ` (${new Date(semanticStatus.last_run).toLocaleString()})` : ""}.
-                Toggle <strong>Semantic</strong> on the Map to view them.
-              </p>
-            )}
-            {semanticStatus.status === "error" && (
-              <p className="settings-dim" style={{ color: "#f97316" }}>
-                Error: {semanticStatus.error}
-              </p>
-            )}
-          </div>
-        )}
-
-        <button
-          className="settings-upload-btn"
-          onClick={handleRunSemanticPass}
-          disabled={runningSemantic || !ollama?.connected || !semanticModelInstalled || semanticStatus?.status === "running"}
-        >
-          {runningSemantic || semanticStatus?.status === "running"
-            ? `Analysing… ${semanticStatus?.progress ?? 0}/${semanticStatus?.total ?? 0}`
-            : semanticStatus?.status === "complete"
-            ? "Re-run Semantic Analysis"
-            : "Run Semantic Analysis"}
-        </button>
       </section>
 
       {/* Knowledge Sources */}

@@ -39,33 +39,15 @@ function clampedPos(p: Vec2, sz: Size): Vec2 {
   };
 }
 
-function percent(value: number | undefined): string {
-  return Number.isFinite(value) ? `${Math.round(Number(value) * 100)}%` : "unknown";
-}
-
 function contextSummary(context: ActiveCockpitContext | null | undefined): string {
   if (!context) return "";
-  if (context.kind === "semantic-link") {
+  if (context.kind === "overlap-finding") {
     return [
-      "Active cockpit context: semantic Evidence link selected on the Map.",
-      `Insight: ${context.insightLabel ?? context.insightKind ?? "unknown"}`,
-      `Actionability: ${percent(context.actionabilityScore)}; similarity: ${percent(context.similarity)}`,
-      `Source: ${context.labelA ?? context.sourceNodeId} (${context.sourceGroup}${context.sourceRepo ? `, ${context.sourceRepo}` : ""})`,
-      context.fileA ? `Source path: ${context.fileA}` : "",
-      `Target: ${context.labelB ?? context.targetNodeId} (${context.targetGroup}${context.targetRepo ? `, ${context.targetRepo}` : ""})`,
-      context.fileB ? `Target path: ${context.fileB}` : "",
-      context.why ? `Why the UI flagged it: ${context.why}` : "",
-      context.decisionSignals?.length ? `Decision signals: ${context.decisionSignals.join("; ")}` : "",
-      context.options?.length ? `Current UI options: ${context.options.join(" | ")}` : "",
+      `Active cockpit context: overlap finding ${context.fingerprint} (${context.method}).`,
+      `Finding: ${context.detail}`,
+      `Locations: ${context.locations.slice(0, 8).join("; ")}`,
+      context.action ? `Scanner's suggested action: ${context.action}` : "",
     ].filter(Boolean).join("\n");
-  }
-  if (context.kind === "overlap-pair") {
-    return [
-      "Active cockpit context: semantic overlap pair selected on the Map.",
-      `Clusters: ${context.clusterA} and ${context.clusterB}`,
-      `Top pair: ${context.labelA ?? context.sourceNodeId ?? "unknown"} to ${context.labelB ?? context.targetNodeId ?? "unknown"}`,
-      `Similarity: ${percent(context.similarity)}`,
-    ].join("\n");
   }
   if (context.kind === "node") {
     return [
