@@ -43,6 +43,7 @@ def test_query_searches_the_index_and_returns_handles_as_evidence(client, monkey
 
 def test_explain_traces_both_ways_and_path_traces_to_the_target(client) -> None:
     explain = client.post("/ask", json={"question": "", "mode": "explain", "node_a": "run_query"}).json()
+    assert explain["subject"] == "alpha:app/svc.py:20"  # where the Map starts a line to an outside neighbour
     neighbours = {(e["label"], e["relation"], e["direction"]) for e in explain["evidence"]}
     assert ("handler()", "calls", "in") in neighbours
     assert ("helper()", "calls", "out") in neighbours

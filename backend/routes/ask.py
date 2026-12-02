@@ -60,6 +60,7 @@ class AskResponse(BaseModel):
     mode_used: Mode
     status: str
     answer: str
+    subject: str | None = None  # the traced node's handle: where the Map starts a line to an outside result
     evidence: list[dict]
     suggestions: list[FollowUp]
 
@@ -109,6 +110,14 @@ def answer_summary(answer: lq.Answer) -> str:
     """The answer's text without its item lines, which the evidence list shows."""
     lines = answer.text().splitlines()
     return "\n".join(lines[:2] + lines[2 + len(answer.items):])
+
+
+def subject_handle(answer: lq.Answer) -> str | None:
+    """The handle a trace started from, from its "subject: <handle>  <symbol>" note."""
+    for note in answer.notes:
+        if note.startswith("subject: "):
+            return note[len("subject: "):].split("  ", 1)[0]
+    return None
 
 
 def follow_ups(mode: Mode, answer: lq.Answer) -> list[FollowUp]:
@@ -163,6 +172,7 @@ def answer_question(req: AskRequest, deps: AskDeps) -> AskResponse:
         mode_used=req.mode,
         status=answer.status,
         answer=summary,
+        subject=subject_handle(answer),
         evidence=evidence,
         suggestions=suggestion_list,
     )

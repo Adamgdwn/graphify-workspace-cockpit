@@ -15,6 +15,19 @@ import { WorkingStatus } from "../components/WorkingStatus";
 import { MapOverlapPanel } from "../components/MapOverlapPanel";
 import { MapSearch } from "../components/MapSearch";
 import {
+  EMPTY_OVERLAY,
+  OVERLAY_STYLES,
+  drawOverlay,
+  layerOverlay,
+  loadOverlapLayer,
+  scoreText,
+  shareStyle,
+  type GhostNode,
+  type MapLine,
+  type MapOverlay,
+  type OverlapLayer,
+} from "../components/mapOverlay";
+import {
   ALL_EVIDENCE,
   evidencePath,
   evidenceScopeText,
@@ -1177,7 +1190,7 @@ function buildFullElements(
 function applyStructuralEdgeVisibility(cy: Core, showStructural: boolean) {
   cy.batch(() => {
     if (showStructural) cy.edges().removeClass("struct-hidden");
-    else cy.edges().addClass("struct-hidden");
+    else cy.edges().not(".map-line").addClass("struct-hidden");
   });
 }
 
@@ -1208,6 +1221,90 @@ function parseLocationHandle(text: string): { repo: string; path: string } | nul
 function scopeRepoNames(summary: GraphSummary | null): Set<string> {
   return new Set((summary?.workspace_scope?.included_paths ?? [])
     .map((path) => normalizedPath(path).split("/").filter(Boolean).pop() ?? ""));
+}
+
+// Find a handle or name on this map. A handle in a repository that is not on the map comes back as
+// `elsewhere`, never as a same-named node in another repository.
+async function resolveOnMap(
+  candidate: string,
+  symbol: string,
+  scopeRepos: Set<string>,
+): Promise<{ found?: SearchResult; elsewhere?: string }> {
+  const handle = parseLocationHandle(candidate);
+  if (!handle) return { found: (await searchGraph(candidate).catch(() => [])).find((result) => result.exact) };
+  if (scopeRepos.size && !scopeRepos.has(handle.repo)) return { elsewhere: handle.repo };
+  const inFile = (r: SearchResult) => {
+    const path = normalizedPath(r.relative_path);
+    return path === handle.path || path.endsWith(`/${handle.path}`);
+  };
+  // Ask evidence names a symbol in that file: prefer it, then the file's own node.
+  const bySymbol = symbol && symbol !== candidate ? (await searchGraph(symbol).catch(() => [])).filter(inFile) : [];
+  const byPath = bySymbol.length ? [] : (await searchGraph(handle.path).catch(() => [])).filter(inFile);
+  return {
+    found: bySymbol.find((r) => r.label === symbol)
+      ?? bySymbol[0]
+      ?? byPath.find((r) => r.label === handle.path.split("/").pop())
+      ?? byPath[0],
+  };
+}
+
+const MAX_FINDING_GHOSTS = 8;
+
+// One finding drawn on the canvas: its files (Evidence) or groups (Overview) outlined, a line between
+// each pair (a star from the first past six), as thick as the finding's score, and a ghost for each file
+// that is not on the map or not in this view.
+function findingOverlay(
+  cy: Core,
+  finding: Finding,
+  viewMode: ViewMode,
+  fullNodeMap: Record<string, FullNode>,
+  scopeRepos: Set<string>,
+): { overlay: MapOverlay; matched: number; outside: number } {
+  const ends: string[] = [];
+  const ghosts: GhostNode[] = [];
+  const matchedIds: string[] = [];
+  for (const location of finding.locations) {
+    const onMap = !scopeRepos.size || scopeRepos.has(location.repo);
+    const candidates = onMap ? cy.nodes().filter((node: any) => {
+      if (node.hasClass("map-ghost")) return false;
+      if (viewMode !== "full") {
+        // Overview groups are repositories, or one repository's top folders and root files.
+        const label = String(node.data("label") ?? "");
+        return label === location.repo || label === location.path.split("/")[0] || node.id() === location.repo;
+      }
+      const full = fullNodeMap[node.id()];
+      return Boolean(full) && nodeMatchesLocation(full, location);
+    }) : cy.collection();
+    let end: string;
+    if (candidates.nonempty()) {
+      candidates.addClass("finding-match");
+      const fileNode = candidates.filter((node: any) => node.data("label") === location.path.split("/").pop());
+      end = (fileNode.nonempty() ? fileNode : candidates).first().id();
+      if (!matchedIds.includes(end)) matchedIds.push(end);
+    } else {
+      end = `ghost:${location.handle}`;
+      if (ghosts.length >= MAX_FINDING_GHOSTS) continue;
+      ghosts.push({ id: end, label: location.path, handle: location.handle, repo: location.repo, onMap });
+    }
+    if (!ends.includes(end)) ends.push(end);
+  }
+  const style = shareStyle(finding.score);
+  const pairs = ends.length <= 6
+    ? ends.flatMap((a, i) => ends.slice(i + 1).map((b) => [a, b] as const))
+    : ends.slice(1).map((b) => [ends[0], b] as const);
+  const label = scoreText(finding.method, finding.score);
+  const lines: MapLine[] = pairs.map(([source, target], index) => ({
+    id: `finding:${finding.fingerprint}:${index}`,
+    source,
+    target,
+    ...style,
+    label: pairs.length <= 3 || index === 0 ? label : "",
+  }));
+  return {
+    overlay: { ghosts, lines, rings: [], fitTo: matchedIds },
+    matched: matchedIds.length,
+    outside: ghosts.length,
+  };
 }
 
 const FULL_CY_STYLE: object[] = [
@@ -1492,6 +1589,11 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
   // Overlap mode: overlap findings from the lookup index; the rules are server-side
   const [showOverlap, setShowOverlap] = useState(false);
   const [shownFinding, setShownFinding] = useState<Finding | null>(null);
+  // Lines and ghosts over the canvas: one shown finding, outside evidence, or the Overview overlap layer.
+  const [shownFindingOverlay, setShownFindingOverlay] = useState<MapOverlay>(EMPTY_OVERLAY);
+  const [evidenceOverlay, setEvidenceOverlay] = useState<MapOverlay>(EMPTY_OVERLAY);
+  const [overlapLayer, setOverlapLayer] = useState<OverlapLayer | null>(null);
+  const [layerSelection, setLayerSelection] = useState<{ label: string; fingerprints: string[] } | null>(null);
   const [focusNotice, setFocusNotice] = useState<{ tone: "info" | "warn"; text: string } | null>(null);
   const [scopeGate, setScopeGate] = useState<ScopeGateState>("checking");
   const [scopeGateReason, setScopeGateReason] = useState("Choose folders before generating a workspace map.");
@@ -1568,7 +1670,7 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
     const source = cy.getElementById(src);
     try {
       const traversalElements = cy.elements().filter((ele: any) => (
-        ele.isNode() || !ele.hasClass("struct-hidden")
+        ele.isNode() ? !ele.hasClass("map-ghost") : !ele.hasClass("struct-hidden") && !ele.hasClass("map-line")
       ));
       const dijk = (traversalElements as any).dijkstra({
         root: source,
@@ -1672,40 +1774,73 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
       .catch(() => {});
   }, []);
 
-  // Overlap mode: highlight the files of the finding shown from the Overlap panel.
+  // Overlap mode: outline the shown finding's files (or groups), with lines sized by its score and
+  // ghosts for files that are not on this map or not in this view.
   useEffect(() => {
     const cy = cyRef.current;
     if (!cy || mapRendering) return;  // wait for the canvas the current view builds
     cy.nodes().removeClass("finding-match");
-    if (!shownFinding) return;
-    // A location in a repository that is not on this map has no node here.
-    const scopeRepos = scopeRepoNames(summary);
-    const locations = shownFinding.locations.filter((location) => !scopeRepos.size || scopeRepos.has(location.repo));
-    // Summary groups are repositories on a multi-repository map, or a repository's top folders and root files.
-    const groups = new Set(locations.flatMap((location) => [location.repo, location.path.split("/")[0]]));
-    const matches = cy.nodes().filter((node: any) => {
-      if (viewMode !== "full") return groups.has(String(node.data("label") ?? "")) || groups.has(node.id());
-      const full = fullNodeMap[node.id()];
-      return Boolean(full) && locations.some((location) => nodeMatchesLocation(full, location));
-    });
-    if (matches.empty()) {
-      setFocusNotice({
-        tone: "info",
-        text: viewMode === "full"
-          ? "None of this finding's files are in the current Evidence view."
-          : "None of this finding's repositories is a group at this map level.",
-      });
+    if (!shownFinding) {
+      setShownFindingOverlay(EMPTY_OVERLAY);
       return;
     }
-    matches.addClass("finding-match");
-    cy.fit(matches, 80);
+    const { overlay, matched, outside } = findingOverlay(cy, shownFinding, viewMode, fullNodeMap, scopeRepoNames(summary));
+    setShownFindingOverlay(overlay);
+    const where = viewMode === "full" ? `node${matched === 1 ? "" : "s"}` : `group${matched === 1 ? "" : "s"}`;
+    const away = outside ? `; the dashed line${outside === 1 ? " goes" : "s go"} to ${outside} file${outside === 1 ? "" : "s"} outside this view` : "";
     setFocusNotice({
       tone: "info",
-      text: viewMode === "full"
-        ? `Showing ${matches.length} node${matches.length === 1 ? "" : "s"} from this finding's files.`
-        : `Showing the ${matches.length} group${matches.length === 1 ? "" : "s"} holding this finding's files; open Evidence to see the files.`,
+      text: `${scoreText(shownFinding.method, shownFinding.score)}: ${matched} ${where} on the map${away}.`,
     });
   }, [shownFinding, viewMode, fullNodeMap, summary, mapRendering]);
+
+  // The Overview overlap layer: lines between groups, as heavy as the findings they share.
+  useEffect(() => {
+    if (!showOverlap || viewMode !== "summary" || !summary) return;
+    let cancelled = false;
+    loadOverlapLayer(summary.project)
+      .then((layer) => { if (!cancelled) setOverlapLayer(layer); })
+      .catch(() => { if (!cancelled) setOverlapLayer(null); });
+    return () => { cancelled = true; };
+  }, [showOverlap, viewMode, summary]);
+
+  const overlay = useMemo<MapOverlay>(() => {
+    if (shownFinding) return shownFindingOverlay;
+    if (evidenceOverlay.lines.length || evidenceOverlay.ghosts.length) return evidenceOverlay;
+    if (showOverlap && viewMode === "summary" && overlapLayer?.status === "ok") {
+      const labels = Object.fromEntries((summary?.nodes ?? []).map((node) => [node.id, node.label]));
+      return { ...layerOverlay(overlapLayer, (id) => labels[id] ?? id.replace(/^outside:/, "")), fitTo: [] };
+    }
+    return EMPTY_OVERLAY;
+  }, [shownFinding, shownFindingOverlay, evidenceOverlay, showOverlap, viewMode, overlapLayer, summary]);
+
+  // Draw the overlay on the current canvas, and open what its ghosts and layer lines point to.
+  useEffect(() => {
+    const cy = cyRef.current;
+    if (!cy || mapRendering) return;
+    drawOverlay(cy, overlay);
+    const onGhost = (e: any) => {
+      const ghost = e.target;
+      const label = String(ghost.data("label") ?? "").split("\n")[0];
+      if (ghost.data("onMap") && ghost.data("handle")) {
+        void openOnMap(String(ghost.data("handle")), label);
+        return;
+      }
+      setFocusNotice({ tone: "info", text: `${label} is in ${ghost.data("repo")}, which is not on this map.` });
+    };
+    const onLine = (e: any) => {
+      const fingerprints = (e.target.data("fingerprints") ?? []) as string[];
+      if (!fingerprints.length) return;
+      setLayerSelection({ label: String(e.target.data("title") ?? ""), fingerprints });
+      setShowOverlap(true);
+    };
+    cy.on("tap", "node.map-ghost", onGhost);
+    cy.on("tap", "edge.map-line", onLine);
+    return () => {
+      cy.off("tap", "node.map-ghost", onGhost);
+      cy.off("tap", "edge.map-line", onLine);
+    };
+  }, [overlay, mapRendering, viewMode, summary, fullGraph]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Toggle structural edges on/off (class swap — no layout restart)
   useEffect(() => {
@@ -1746,6 +1881,7 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
     setSelectedFull(null);
     setFullGraph(null);
     setEvidenceScope(ALL_EVIDENCE);
+    setEvidenceOverlay(EMPTY_OVERLAY);
     setPendingFocusId(null);
     setFilter("all");
     setPathMode(false);
@@ -1967,6 +2103,7 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
   }, [evidenceRequest, fullGraph]);
 
   function openEvidence(scope: EvidenceScope, focusId: string | null = null) {
+    setEvidenceOverlay(EMPTY_OVERLAY);
     setEvidenceScope(scope);
     setPendingFocusId(focusId);
     if (focusId) setFilter("all");
@@ -1977,18 +2114,48 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
     setViewMode("full");
   }
 
+  async function openOnMap(handle: string, label: string) {
+    const { found, elsewhere } = await resolveOnMap(handle, "", scopeRepoNames(summaryRef.current));
+    if (found) {
+      setShownFinding(null);
+      openEvidence({ kind: "neighbourhood", nodeId: found.id, label: found.label }, found.id);
+      return;
+    }
+    setFocusNotice({
+      tone: "warn",
+      text: elsewhere ? `${label} is in ${elsewhere}, which is not on this map.` : `${label} is not in the active graph.`,
+    });
+  }
+
   // After a scope that was opened for one node has drawn, select that node.
   useEffect(() => {
     if (!pendingFocusId || viewMode !== "full" || mapRendering || fullLoading) return;
     if (fullGraph?.requestKey !== evidenceRequest) return;
     setPendingFocusId(null);
     const node = fullNodeMap[pendingFocusId];
+    const cy = cyRef.current;
+    if (node && cy && evidenceOverlay.ghosts.length) {
+      // A dashed line to outside work: keep the notice that explains it, and frame the node with its
+      // ghost once the inspector panel has opened and narrowed the canvas.
+      const target = cy.getElementById(node.id);
+      if (target.nonempty()) {
+        cy.nodes().removeClass("selected");
+        target.addClass("selected");
+        setSelectedFull(node);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (cy.destroyed()) return;
+          cy.resize();
+          cy.fit(target.union(cy.nodes(".map-ghost")), 90);
+        }));
+        return;
+      }
+    }
     if (node && focusVisibleNode(node.id, `Showing ${node.label} and its links.`)) {
       setSelectedFull(node);
       return;
     }
     setFocusNotice({ tone: "warn", text: "That node is hidden by the current filters." });
-  }, [pendingFocusId, viewMode, mapRendering, fullLoading, fullGraph, evidenceRequest, fullNodeMap]);
+  }, [pendingFocusId, viewMode, mapRendering, fullLoading, fullGraph, evidenceRequest, fullNodeMap, evidenceOverlay]);
 
   // The inspector's excerpt, purpose and decisions, for the opened node only.
   useEffect(() => {
@@ -2032,7 +2199,7 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
     const cy = cytoscape({
       container: containerRef.current,
       elements: buildElements(summary, decisions, godNodeIds),
-      style: CY_STYLE as any,
+      style: [...CY_STYLE, ...OVERLAY_STYLES] as any,
       pixelRatio: 1,
       minZoom: 0.05,
       maxZoom: 8,
@@ -2046,6 +2213,7 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
 
     cy.on("tap", "node", (e: any) => {
       const node = e.target;
+      if (node.hasClass("map-ghost")) return;  // the overlay's own tap handler opens it
       const nodeId: string = node.id();
 
       if (handlePathNodeTap(cy, node, nodeId)) return;
@@ -2109,7 +2277,7 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
     const cy = cytoscape({
       container: containerRef.current,
       elements: buildFullElements(fullGraph, filter, selectedClusters, fastPresetLayout),
-      style: FULL_CY_STYLE as any,
+      style: [...FULL_CY_STYLE, ...OVERLAY_STYLES] as any,
       ...(useFastLayout ? { layout: FULL_FAST_LAYOUT as any } : {}),
       pixelRatio: 1,
       minZoom: 0.02,
@@ -2181,6 +2349,7 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
 
     cy.on("tap", "node", (e: any) => {
       const node = e.target;
+      if (node.hasClass("map-ghost")) return;  // the overlay's own tap handler opens it
       const nodeId: string = node.id();
       if (handlePathNodeTap(cy, node, nodeId)) return;
 
@@ -2260,57 +2429,73 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
     const candidates = evidenceCandidates(activeContext);
     const scopeRepos = scopeRepoNames(summary);
     const symbol = activeContext.label ?? "";
+    const anchors = activeContext.anchors ?? [];
     // No cleanup cancel: StrictMode re-runs this effect, and the key check drops a lookup a newer context replaced.
     void (async () => {
       let elsewhere = "";
+      let outsideHandle = "";
       for (const candidate of candidates) {
-        // A handle (repo:path[:line], from findings or Ask) names a file in one repository.
-        const handle = parseLocationHandle(candidate);
-        if (handle && scopeRepos.size && !scopeRepos.has(handle.repo)) {
-          elsewhere = handle.repo;  // a same-named node in another repository would be the wrong one
-          break;
-        }
-        const inFile = (r: SearchResult) => {
-          const path = normalizedPath(r.relative_path);
-          return Boolean(handle) && (path === handle?.path || path.endsWith(`/${handle?.path}`));
-        };
-        let found: SearchResult | undefined;
-        if (handle) {
-          // Ask evidence names a symbol in that file: prefer it, then the file's own node.
-          const bySymbol = symbol && symbol !== candidate
-            ? (await searchGraph(symbol).catch(() => [])).filter(inFile)
-            : [];
-          const byPath = bySymbol.length ? [] : (await searchGraph(handle.path).catch(() => [])).filter(inFile);
-          found = bySymbol.find((r) => r.label === symbol)
-            ?? bySymbol[0]
-            ?? byPath.find((r) => r.label === handle.path.split("/").pop())
-            ?? byPath[0];
-        } else {
-          found = (await searchGraph(candidate).catch(() => [])).find((result) => result.exact);
-        }
+        const result = await resolveOnMap(candidate, symbol, scopeRepos);
         if (appliedContextKeyRef.current !== key) return;
-        if (!found) continue;
+        if (result.elsewhere) {
+          elsewhere = result.elsewhere;
+          outsideHandle = candidate;
+          break;  // a same-named node in another repository would be the wrong one
+        }
+        if (!result.found) continue;
         setKnowledgeOnly(false);
         setShowOverlap(false);
         setShownFinding(null);
-        openEvidence({ kind: "neighbourhood", nodeId: found.id, label: found.label }, found.id);
+        openEvidence({ kind: "neighbourhood", nodeId: result.found.id, label: result.found.label }, result.found.id);
         setFocusNotice({ tone: "info", text: `${sourceLabel}: ${requested}` });
         return;
       }
-      // Not a node: perhaps an Overview group (a repository or folder).
-      const wanted = new Set(candidates.map(normalizeLookup));
-      const group = summaryRef.current?.nodes.find((n) => wanted.has(normalizeLookup(n.id)) || wanted.has(normalizeLookup(n.label)));
-      if (group) {
-        setShowOverlap(false);
-        setShownFinding(null);
-        openEvidence({ kind: "group", project: summaryRef.current?.project ?? null, group: group.id, label: group.label });
-        setFocusNotice({ tone: "info", text: `${sourceLabel}: ${requested}` });
-        return;
+      if (elsewhere) {
+        // Still draw it: a ghost for the outside target, joined to the first related item that is on the map.
+        for (const anchor of anchors) {
+          const { found } = await resolveOnMap(anchor, "", scopeRepos);
+          if (appliedContextKeyRef.current !== key) return;
+          if (!found) continue;
+          const ghostId = `ghost:${outsideHandle}`;
+          setKnowledgeOnly(false);
+          setShowOverlap(false);
+          setShownFinding(null);
+          openEvidence({ kind: "neighbourhood", nodeId: found.id, label: found.label }, found.id);
+          setEvidenceOverlay({
+            ghosts: [{
+              id: ghostId,
+              // A symbol from Ask names itself; a bare handle shows its path, since the ghost names the repository.
+              label: symbol && symbol !== outsideHandle ? symbol : parseLocationHandle(outsideHandle)?.path ?? outsideHandle,
+              handle: outsideHandle,
+              repo: elsewhere,
+              onMap: false,
+            }],
+            lines: [{ id: `evidence:${ghostId}`, source: found.id, target: ghostId, ...shareStyle(0.5), label: "" }],
+            rings: [],
+            fitTo: [found.id],
+          });
+          setFocusNotice({
+            tone: "info",
+            text: `${sourceLabel}: ${requested} is in ${elsewhere}, which is not on this map. The dashed line shows it from ${found.label}.`,
+          });
+          return;
+        }
+      } else {
+        // Not a node: perhaps an Overview group (a repository or folder).
+        const wanted = new Set(candidates.map(normalizeLookup));
+        const group = summaryRef.current?.nodes.find((n) => wanted.has(normalizeLookup(n.id)) || wanted.has(normalizeLookup(n.label)));
+        if (group) {
+          setShowOverlap(false);
+          setShownFinding(null);
+          openEvidence({ kind: "group", project: summaryRef.current?.project ?? null, group: group.id, label: group.label });
+          setFocusNotice({ tone: "info", text: `${sourceLabel}: ${requested}` });
+          return;
+        }
       }
       setFocusNotice({
         tone: "warn",
         text: elsewhere
-          ? `${sourceLabel}: ${requested} is in ${elsewhere}, which is not on this map.`
+          ? `${sourceLabel}: ${requested} is in ${elsewhere}, which is not on this map, and nothing it relates to is on the map either.`
           : `${sourceLabel} not found in the active graph: ${requested}`,
       });
     })();
@@ -2955,6 +3140,8 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
         {/* Overlap findings panel */}
         {showOverlap && (
           <MapOverlapPanel
+            only={layerSelection}
+            onClearOnly={() => setLayerSelection(null)}
             focusFingerprint={focusFingerprint}
             shownFingerprint={shownFinding?.fingerprint ?? null}
             onShow={(finding) => {
@@ -2972,6 +3159,7 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
             }}
             onClose={() => {
               setShowOverlap(false);
+              setLayerSelection(null);
               setShownFinding(null);
               setFocusFingerprint(null);
               onActiveContextChange?.(null);

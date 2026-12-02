@@ -35,8 +35,19 @@ interface AskResponse {
   mode_used: Mode;
   status: "ok" | "ambiguous" | "nothing_found";
   answer: string;
+  subject: string | null;  // the traced node's handle
   evidence: EvidenceNode[];
   suggestions: FollowUp[];
+}
+
+// What an evidence row relates to, so the Map can draw a line to it when it is not on the map:
+// an explained name's subject, or a path step's neighbours on the path.
+function evidenceAnchors(response: AskResponse, index: number): string[] {
+  if (response.mode_used === "explain") return response.subject ? [response.subject] : [];
+  if (response.mode_used === "path") {
+    return [response.evidence[index - 1]?.handle, response.evidence[index + 1]?.handle].filter(Boolean) as string[];
+  }
+  return [];
 }
 
 const MODE_LABELS: Record<Mode, string> = {
@@ -221,6 +232,7 @@ export function Ask({ focusTrigger = 0, askRef, onEvidenceNavigate }: AskProps) 
                         source: "ask",
                         nodeId: e.handle,
                         label: e.label,
+                        anchors: evidenceAnchors(response, i),
                       })}
                       title="Open this evidence node on the Map"
                     >

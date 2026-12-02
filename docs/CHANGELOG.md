@@ -6,6 +6,28 @@ changed, or fixed in that chunk.
 
 ---
 
+## Overlap Size And Outside Work On The Map (2026-12-02)
+
+### Added
+- Overview overlap layer (Overlap mode).
+  - One amber line for each pair of groups that share overlap findings, as
+    thick as their summed scores.
+  - Dashed ghost nodes for repositories that are not on the map, and an
+    amber ring for overlap inside one group.
+  - Tapping a line lists its findings in the Overlap panel
+    (`GET /graph/overlap-layer`).
+- `Show on map` draws lines between a finding's files or groups, sized by
+  its score and labelled "exact copy", "N% shared" or "0.NN similar
+  meaning". Files outside the map or the view become dashed ghosts.
+- Evidence from Ask or Recommendations whose repository is not on the map
+  is still drawn: a ghost joined by a dashed line to a related item that is
+  on the map.
+
+### Changed
+- Ask responses include `subject`, the handle an Explain traced from.
+
+---
+
 ## Ask Through The Lookup Tools (2026-12-02)
 
 ### Changed

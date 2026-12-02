@@ -1,7 +1,7 @@
 # Start Here
 
-Last Updated: 2026-12-02T11:41:37-06:00
-Status: agent lookup engine plan active; Chunks 0 to 6 task complete, Chunk 7 integration complete (one repository rebuild deferred); Chunk 8 (measurement gate) task complete: no arm met the pre-recorded pass bar (the lookup service used 95% of native tokens, needing 75%; the Graphify CLI arm used 121%), so plain search stays the default, Graphify-first instructions are now optional, and the lookup service stays an optional tool (its `kind` defect fixed); Chunk 9 (findings pipeline for overlaps and gaps) task complete; Chunk 10 (cockpit as a client) in progress: slices 10a (Findings tab), 10b (embedding tier) and 10c (overlap review on findings; old semantic pass retired), 10d (Evidence as scoped requests and search) and 10e (Ask through the lookup tools) task complete; Chunk 11 (working copies across folders) next: roots and scan cadence chosen
+Last Updated: 2026-12-02T12:12:17-06:00
+Status: agent lookup engine plan active; Chunks 0 to 6 task complete, Chunk 7 integration complete (one repository rebuild deferred); Chunk 8 (measurement gate) task complete: no arm met the pre-recorded pass bar (the lookup service used 95% of native tokens, needing 75%; the Graphify CLI arm used 121%), so plain search stays the default, Graphify-first instructions are now optional, and the lookup service stays an optional tool (its `kind` defect fixed); Chunk 9 (findings pipeline for overlaps and gaps) task complete; Chunk 10 (cockpit as a client) in progress: slices 10a (Findings tab), 10b (embedding tier) and 10c (overlap review on findings; old semantic pass retired), 10d (Evidence as scoped requests and search), 10e (Ask through the lookup tools) and 10f (overlap size and lines to outside work on the Map) task complete; Chunk 11 (working copies across folders) next: roots and scan cadence chosen
 Owner: Adam Goodwin
 
 ## Fast Startup

@@ -83,7 +83,7 @@ manual checklist protects the click path.
 4. Click one evidence node from a repository on the map and confirm the app moves to `Map` with that node selected in Evidence; one from another repository shows a notice naming that repository.
 5. In `Map`, confirm the mode switch shows `Explore`, `Trace`, `Overlap`, and `Review`. Type a file or symbol name in `Find a file or symbol`, pick a result, and confirm Evidence opens around that node with its source excerpt in the inspector. Select an Overview group and confirm `Open in Evidence` shows only that group.
 6. Open `Overlap` and confirm the panel lists overlap findings from the last findings scan (needs `python -m backend.lookup index scan`), filtered by method and review status, each with `Show on map`, `Triage` (local Ollama), `Create task` and `Dismiss as intended`.
-7. Click `Show on map` on one finding and confirm its repository groups (Overview) or file nodes (Evidence) are outlined in amber with a focus notice.
+7. In Overview with `Overlap` open, confirm amber lines join groups (thicker for more shared work) and dashed ghosts stand for repositories not on the map; tap a line and confirm the panel lists its findings. Click `Show on map` on one finding and confirm its groups (Overview) or file nodes (Evidence) are outlined and joined by a line labelled with its size, with dashed lines to ghosts for copies outside the map.
 8. Click `Decisions`, create or edit one low-risk demo decision, and confirm it appears in the active decision list.
 9. Return to `Map` and confirm the decision badge is visible on the relevant node when that target is present in the graph.
 10. Click `Recommendations` and confirm pending cards show evidence chips, confidence, risk, `Next action`, and `Review Decision Packet`.

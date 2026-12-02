@@ -40,6 +40,8 @@ try:
     from backend.routes import findings as _findings_routes
     from backend.routes import graph_query as _graph_query_routes
     from backend.services import evidence_graph as _evidence
+    from backend.services import findings as _findings_store
+    from backend.services import overlap_layer as _overlap_layer
     from backend.services import lookup_query as _lookup_query
     from backend.services import lookup_tools as _lookup_tools
     from backend.routes import runtime as _runtime_routes
@@ -84,6 +86,8 @@ except ModuleNotFoundError:
     from routes import findings as _findings_routes
     from routes import graph_query as _graph_query_routes
     from services import evidence_graph as _evidence
+    from services import findings as _findings_store
+    from services import overlap_layer as _overlap_layer
     from services import lookup_query as _lookup_query
     from services import lookup_tools as _lookup_tools
     from routes import runtime as _runtime_routes
@@ -1383,6 +1387,68 @@ def graph_evidence(
             for e in edges
         ],
     }
+
+
+def _location_grouper(graph: dict, index: _evidence.EvidenceGraph, project: str | None) -> Callable[[str, str], str | None]:
+    """Map a finding location (repository, path) to the Overview group holding it at this level.
+
+    Returns None when the repository is not on the map, or is outside the drilled-in project.
+    Groups follow /graph/summary exactly, so the IDs are the Overview's node IDs.
+    """
+    selection = _load_cluster_selection()
+    sel_sources = selection.get("sources", ["local", "sharepoint", "onenote"])
+    basis = [
+        n for n in index.nodes.values()
+        if _is_node_selected(n, sel_sources, selection.get("clusters")) and is_visible_signal_node(n)
+    ]
+    get_cluster, _, _ = _summary_cluster_getter(basis, project)
+    root_fields = ("source_root", "source_root_name", "repo_project_name")
+    templates: dict[str, dict] = {}
+    for n in basis:
+        fields = {key: n[key] for key in root_fields if n.get(key)}
+        if fields:
+            templates.setdefault(_node_workspace_label(n), fields)
+    # A one-repository graph without root metadata: its repository is the generated scope's folder.
+    scope = _workspace_scope_summary_metadata(graph) or {}
+    rootless = set() if templates else {
+        str(path).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] for path in scope.get("included_paths", [])
+    }
+
+    def group_of(repo: str, path: str) -> str | None:
+        if repo in templates:
+            return get_cluster({**templates[repo], "source_file": path})
+        if repo in rootless:
+            return get_cluster({"source_file": path})
+        return None
+
+    return group_of
+
+
+@app.get("/graph/overlap-layer")
+def graph_overlap_layer(project: str | None = None) -> dict:
+    """Overlap findings as lines between Overview groups, with ghosts for repositories not on the map.
+
+    Known (baseline) and dismissed findings are left out, as in the Map's Overlap panel.
+    """
+    graph, index = _evidence_graph()
+    conn = _lookup_query.open_index(LOOKUP_INDEX_FILE)
+    try:
+        report = _lookup_query.findings_report(
+            conn, baseline=_findings_store.load_baseline(_findings_store.baseline_path(LOOKUP_INDEX_FILE)),
+        )
+    finally:
+        if conn is not None:
+            conn.close()
+    if report["status"] != "ok":
+        return {"status": report["status"], "reason": report.get("reason"), "lines": [], "inside": {},
+                "ghosts": [], "shown_findings": 0}
+    reviews = _load_overlap_statuses()
+
+    def active(finding: dict) -> bool:
+        return not finding.get("known") and reviews.get(finding["fingerprint"], {}).get("status") != "dismissed"
+
+    layer = _overlap_layer.overlap_layer(report["overlaps"], _location_grouper(graph, index, project), include=active)
+    return {"status": "ok", "reason": None, **layer}
 
 
 @app.get("/graph/search")

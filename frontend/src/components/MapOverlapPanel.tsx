@@ -21,13 +21,16 @@ type StatusFilter = "active" | ReviewStatus;
 const PAGE = 25;
 
 interface Props {
+  // Only the findings behind one line of the Overview overlap layer, when one was tapped.
+  only?: { label: string; fingerprints: string[] } | null;
+  onClearOnly?: () => void;
   focusFingerprint: string | null;
   shownFingerprint: string | null;
   onShow: (finding: Finding) => void;
   onClose: () => void;
 }
 
-export function MapOverlapPanel({ focusFingerprint, shownFingerprint, onShow, onClose }: Props) {
+export function MapOverlapPanel({ only, onClearOnly, focusFingerprint, shownFingerprint, onShow, onClose }: Props) {
   const [report, setReport] = useState<FindingsReport | null>(null);
   const [reviews, setReviews] = useState<Record<string, ReviewRecord>>({});
   const [error, setError] = useState<string | null>(null);
@@ -64,14 +67,16 @@ export function MapOverlapPanel({ focusFingerprint, shownFingerprint, onShow, on
     return tally;
   }, [overlaps, reviews]);
   const methods = useMemo(() => [...new Set(overlaps.map((f) => f.method))], [overlaps]);
+  const onlySet = useMemo(() => (only ? new Set(only.fingerprints) : null), [only]);
   const visible = useMemo(() => {
     const matching = overlaps.filter((f) => {
+      if (onlySet && !onlySet.has(f.fingerprint)) return false;
       if (method !== "all" && f.method !== method) return false;
       const status = reviewStatus(reviews, f.fingerprint);
       return statusFilter === "active" ? status !== "dismissed" : status === statusFilter;
     });
     return focused && !matching.includes(focused) ? [focused, ...matching] : matching;
-  }, [overlaps, reviews, method, statusFilter, focused]);
+  }, [overlaps, onlySet, reviews, method, statusFilter, focused]);
 
   return (
     <aside className="map-panel map-overlap-panel" aria-label="Overlap findings">
@@ -104,9 +109,19 @@ export function MapOverlapPanel({ focusFingerprint, shownFingerprint, onShow, on
                 ))}
               </select>
             </div>
-            <p className="fnd-meta">
-              Known (baseline) findings are left out here; the Findings tab shows them.
-            </p>
+            {only ? (
+              <p className="fnd-meta">
+                {only.label}.{" "}
+                <button type="button" className="fnd-link-btn" onClick={() => { setShown(PAGE); onClearOnly?.(); }}>
+                  Show all findings
+                </button>
+              </p>
+            ) : (
+              <p className="fnd-meta">
+                Known (baseline) findings are left out here; the Findings tab shows them. In Overview, line
+                thickness shows how much two groups share; tap a line to list its findings.
+              </p>
+            )}
             {visible.length === 0 ? (
               <div className="fnd-empty">No overlap findings match.</div>
             ) : (

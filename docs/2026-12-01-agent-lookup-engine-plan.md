@@ -2,7 +2,7 @@
 
 Created: 2026-12-01
 Last updated: 2026-12-02T10:41:51-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 slices 10a to 10e task complete (integration waits on the real index); Chunk 11 next
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 slices 10a to 10f task complete (integration waits on the real index); Chunk 11 next
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -843,6 +843,8 @@ Findings to carry forward:
      of `/graph/full`.
   5. 10e: Ask answers through the query service instead of one Graphify
      process per question.
+  6. 10f (added 2026-12-02 at the owner's request): overlap size drawn on
+     the Map, and a line to work that is not on the map.
 - Slice 10a result (2026-12-02): Task complete.
   - `lookup_query.findings_report`: every stored finding with structured
     locations and a `known` (baseline) flag, the check matrix and freshness
@@ -1082,7 +1084,67 @@ Findings to carry forward:
   - The scratch index says this repository's graph changed after
     indexing. That is true: the index is a copy from earlier today. Ask
     shows that freshness line as the agents would see it.
-- Chunk 10 result: all five slices task complete. Integration complete waits
+- Slice 10f result (2026-12-02): Task complete.
+  - Owner requests (2026-12-02):
+    - When evidence is not on the map, still draw a line to it.
+    - Show how big an overlap is.
+  - Scores already mean "how much":
+    - 1 for exact copies;
+    - the share of the smaller file for clones and near duplicates;
+    - cosine similarity for similar meaning.
+    - Lines use them for thickness and strength, labelled per method
+      ("exact copy", "60% shared", "0.93 similar meaning").
+  - Overview overlap layer, shown in Overlap mode:
+    - `GET /graph/overlap-layer` (`backend/services/overlap_layer.py` plus
+      `_location_grouper` in `backend/main.py`) groups each finding's
+      locations exactly as `/graph/summary` does. A one-repository graph
+      without root metadata takes its name from the generated scope.
+    - One line per pair of groups, as heavy as their summed scores, and a
+      ghost for each repository not on the map.
+    - Overlap inside one group shows as an amber ring.
+    - Known and dismissed findings are left out. Findings with no location
+      on the map are skipped.
+    - Tapping a line lists the findings behind it in the Overlap panel.
+  - One finding (`Show on map`):
+    - Its groups (Overview) or file nodes (Evidence) are outlined, and
+      joined by lines sized by its score.
+    - A file outside the map or outside the loaded view becomes a dashed
+      ghost beside the matched node.
+    - Tapping a ghost in a repository on the map opens that file.
+  - Outside evidence:
+    - Ask and Recommendations pass related handles: an Explain subject, a
+      path's neighbouring steps, or a recommendation's other evidence.
+    - When the clicked item's repository is not on the map, the Map opens
+      the first related item that is, with a dashed line to a ghost for the
+      outside item.
+    - Ask's response gains `subject`, the traced node's handle.
+  - Ghosts and lines are never part of Trace, the Physical toggle or node
+    taps.
+  - Tests: 185 pass. 3 are new in `tests/test_overlap_layer.py`:
+    aggregation, the route against a fixture index with a dismissed
+    finding, and the rootless grouping. One Ask assertion covers `subject`.
+    Typecheck (the two existing errors) and build clean.
+  - Complexity: `overlap_layer` 12 and `_location_grouper` 13, in the
+    review band and tested. Everything else new is 5 or below.
+  - Real run (scratch index and this repository's graph):
+    - The layer showed 48 findings as 20 lines and 6 outside-repository
+      ghosts, and took 0.26 s.
+    - The docs group's heaviest line, to an outside repository, listed its
+      16 findings by method when tapped.
+    - `Show on map` on a 4-repository copy drew dashed lines to 3 ghosts,
+      in Overview and in Evidence.
+    - A Recommendations chip for another repository's copy opened this
+      repository's copy with a dashed line to it, and the notice said why.
+    - No console errors.
+  - Fixes found in the run:
+    - Fit to the canvas after a side panel opens.
+    - Place ghosts beside the nodes they join, not at the edge of a wide
+      Evidence view.
+    - Keep the outside notice when the start node is selected.
+  - Not run in the browser: an Ask Explain whose neighbour is in another
+    repository. The scratch index has no such cross-repository link to
+    click. It uses the same code path as the Recommendations case.
+- Chunk 10 result: all six slices task complete. Integration complete waits
   on building the real index (an open owner item). Until then, Ask and
   Findings answer only from scratch copies, or say the index is missing.
 
@@ -1302,3 +1364,6 @@ Findings to carry forward:
 - 2026-12-02T11:41:37-06:00: Chunk 10 slice 10e (Ask through the lookup
   tools) task complete, with the owner's choice of the lookup index. 182
   tests pass; the real run used scratch copies of the index and graph.
+- 2026-12-02T12:12:17-06:00: Chunk 10 slice 10f (overlap size on the Map and
+  lines to outside work) task complete at the owner's request. 185 tests
+  pass; the real run used scratch copies of the index and graph.

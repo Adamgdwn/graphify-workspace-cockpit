@@ -562,6 +562,7 @@ function RecCard({
                   source: "recommendations",
                   nodeId: e,
                   label: e,
+                  anchors: rec.evidence.filter((other) => other !== e),
                 })}
                 title="Open this evidence on the Map"
               >

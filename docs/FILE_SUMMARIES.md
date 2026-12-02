@@ -37,6 +37,7 @@ target file only when the current task needs its details.
 | `backend/services/lookup_tools.py` | One request contract (`SearchRequest`, `TraceRequest`, `ImpactRequest`, `FindingsRequest`) with strict caps, the tool descriptions, and `run_query`, shared by every lookup surface. |
 | `backend/lookup.py` | `python -m backend.lookup`: the lookup command line (queries, plus `index add/refresh/remove/list/scan/baseline`, the only index writes) and the read-only `graph-lookup` MCP server over stdio (`mcp` subcommand). |
 | `backend/services/evidence_graph.py` | Lookup by ID, adjacency, search ranking and neighbourhood walks over the cockpit's workspace graph, for `/graph/evidence`, `/graph/search` and `/graph/node`. |
+| `backend/services/overlap_layer.py` | Sums overlap findings into lines between Overview groups, overlap inside a group, and ghosts for repositories not on the map, for `GET /graph/overlap-layer`. |
 | `backend/routes/graph_query.py` | `POST /api/graph/query`: the lookup tools over HTTP, behind the API key and rate limit. |
 | `backend/routes/findings.py` | `GET /api/findings`: every stored finding with locations and a `known` flag, the repository-by-check matrix and check descriptions, for the cockpit's Findings tab (read-only). |
 | `backend/routes/ask.py` | Ask endpoint: maps each Ask mode to a lookup request (search or trace), shapes evidence and follow-ups, and writes session transcripts. |
@@ -61,6 +62,7 @@ target file only when the current task needs its details.
 | `frontend/src/tabs/Ask.tsx` | Ask flow: answers from the lookup index, evidence handles that open on the Map, and follow-ups that keep their mode. |
 | `frontend/src/tabs/Map.tsx` | Cytoscape graph map, filtering, and node detail inspection. Evidence loads one scope at a time (whole graph, an Overview group, or a node's neighbourhood) and reads a node's excerpt when it is opened. Overlap mode opens the overlap findings panel and outlines a shown finding's repository groups or file nodes. |
 | `frontend/src/components/MapOverlapPanel.tsx` | The Map's Overlap panel: overlap findings (known ones left out) filtered by method and review status, with `Show on map` and the Command Center hand-off. |
+| `frontend/src/components/mapOverlay.ts` | Lines and ghost nodes drawn over the Map: one finding sized by its score, the Overview overlap layer, and dashed lines to work that is not on the map. |
 | `frontend/src/components/MapSearch.tsx` | The Map's search box: finds a file or symbol and opens its neighbourhood in Evidence. |
 | `frontend/src/domain/evidence.ts` | Evidence scopes, the `/graph/evidence` request path and the `/graph/search` call. |
 | `frontend/src/components/OverlapFindingCard.tsx` | One overlap finding with its review workflow (triage, create task, dismiss or reopen), shared by the Findings tab and the Map. |

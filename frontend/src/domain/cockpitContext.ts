@@ -9,6 +9,9 @@ export type ActiveCockpitContext =
       nodeType?: string;
       clusterId?: string;
       viewMode?: "summary" | "full";
+      // Related handles (repo:path[:line]): when the node is not on the Map, a dashed line is drawn to it
+      // from the first of these that is.
+      anchors?: string[];
     }
   | {
       kind: "cluster";
