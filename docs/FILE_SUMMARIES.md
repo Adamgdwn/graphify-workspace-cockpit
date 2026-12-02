@@ -30,10 +30,11 @@ target file only when the current task needs its details.
 | `backend/state_store.py` | Atomic JSON write helpers for local persisted state. |
 | `backend/storage_status.py` | File/Supabase storage readiness and required-schema-column warnings. |
 | `backend/services/graphify_service.py` | Graphify CLI availability, command execution, timeouts, and structured errors. |
-| `backend/services/lookup_index.py` | Derived SQLite lookup index over per-repo `graph.json` files: stable node uids, links in both directions, unresolved references, FTS5 search, per-repo freshness meta; one-transaction rebuild per repo. Lives at `LOOKUP_INDEX_FILE` under the state directory and refuses synced folders. Not yet served (Chunk 7). |
-| `backend/services/lookup_query.py` | Read-only query core over the lookup index: `search`, `trace` (incl. shortest path), `impact` and `findings`. Answers carry `repo:path:line` handles, relation and confidence, a status (`ok`, `nothing_found`, `not_indexed`, `ambiguous`), freshness per repo, and a token budget with explicit truncation. Never reads source files. |
+| `backend/services/lookup_index.py` | Derived SQLite lookup index over per-repo `graph.json` files: stable node uids, links in both directions, unresolved references, FTS5 search, per-repo freshness meta; one-transaction rebuild per repo. Lives at `LOOKUP_INDEX_FILE` under the state directory and refuses synced folders. Schema 3 adds the findings tables. |
+| `backend/services/findings.py` | Findings scan (`index scan`): reads the indexed repositories' tracked text files (hashes only; secret-like names never opened), finds overlaps in tiers (exact file, exact Markdown section, token-clone classes, near-duplicate documents), runs named gap checks against an optional manifest, and replaces the findings tables in one transaction. Also the baseline file that hides known findings. |
+| `backend/services/lookup_query.py` | Read-only query core over the lookup index: `search`, `trace` (incl. shortest path), `impact` and `findings` (stored scan results, new-only once a baseline exists). Answers carry `repo:path:line` handles, relation and confidence, a status (`ok`, `nothing_found`, `not_indexed`, `ambiguous`), freshness per repo, and a token budget with explicit truncation. Never reads source files. |
 | `backend/services/lookup_tools.py` | One request contract (`SearchRequest`, `TraceRequest`, `ImpactRequest`, `FindingsRequest`) with strict caps, the tool descriptions, and `run_query`, shared by every lookup surface. |
-| `backend/lookup.py` | `python -m backend.lookup`: the lookup command line (queries, plus `index add/refresh/remove/list`, the only index writes) and the read-only `graph-lookup` MCP server over stdio (`mcp` subcommand). |
+| `backend/lookup.py` | `python -m backend.lookup`: the lookup command line (queries, plus `index add/refresh/remove/list/scan/baseline`, the only index writes) and the read-only `graph-lookup` MCP server over stdio (`mcp` subcommand). |
 | `backend/routes/graph_query.py` | `POST /api/graph/query`: the lookup tools over HTTP, behind the API key and rate limit. |
 | `backend/routes/ask.py` | Ask endpoint, Graphify output parsing, evidence filtering, and session transcript writes. |
 | `backend/routes/chat.py` | In-cockpit assistant config and SSE chat streaming route. |
@@ -74,7 +75,8 @@ target file only when the current task needs its details.
 | `tests/test_graph_activation.py` | Graph activation contract and failure handling. |
 | `tests/test_graphify_service.py` | Graphify service readiness and error contracts. |
 | `tests/test_lookup_index.py` | Lookup index build, per-repo rebuild isolation, rollback, stable uids, and the synced-folder guard. |
-| `tests/test_lookup_query.py` | Query core tools, statuses (including not indexed), budget truncation, freshness, and handle resolution. |
+| `tests/test_lookup_query.py` | Query core tools, statuses (including not indexed), budget truncation, freshness, handle resolution, and stored findings with the baseline. |
+| `tests/test_findings.py` | Findings tiers (exact files and sections, clone classes, near duplicates), winnowing, boilerplate and secret-file skipping, manifest and checks, an end-to-end scan over real git repositories, baseline, and rollback. |
 | `tests/test_lookup_surfaces.py` | Same answer on API, MCP and CLI; request validation; API key; MCP over real stdio; CLI index commands. |
 | `tests/lookup_fixtures.py` | Two small repository graphs shared by the lookup tests. |
 | `tests/test_lookup_benchmark.py` | Measurement harness scoring, transcript parsing, run planning, session isolation flags and the pass threshold. |

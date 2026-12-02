@@ -5,8 +5,9 @@ Run from the repository root with the backend environment's Python:
     python -m backend.lookup search "semantic edges" [--repo NAME] [--json]
     python -m backend.lookup trace HANDLE [--direction in] [--depth 2] [--to HANDLE] [--relations calls,imports]
     python -m backend.lookup impact [HANDLE] [--file PATH ...] [--depth 2]
-    python -m backend.lookup findings overlap|gap
+    python -m backend.lookup findings overlap|gap [--all]
     python -m backend.lookup index add ROOT [--name NAME] | refresh [NAME ...] | remove NAME | list
+    python -m backend.lookup index scan | baseline
     python -m backend.lookup mcp
 
 The query commands and the MCP server only read the index. The ``index``
@@ -19,12 +20,14 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import Literal, Sequence
 
 from pydantic import ValidationError
 
 from backend.config import LOOKUP_INDEX_FILE
+from backend.services import findings as findings_store
 from backend.services import lookup_index as index
 from backend.services.lookup_tools import (
     SEARCH_KINDS,
@@ -87,8 +90,8 @@ def create_mcp_server(index_file: Path):
 
     @server.tool(description=TOOL_DESCRIPTIONS["findings"], annotations=read_only, structured_output=False)
     def findings(kind: Literal["overlap", "gap"] | None = None, repo: str | None = None,
-                 budget: int | None = None) -> str:
-        return answer(FindingsRequest, kind=kind, repo=repo, budget=budget)
+                 include_known: bool | None = None, budget: int | None = None) -> str:
+        return answer(FindingsRequest, kind=kind, repo=repo, include_known=include_known, budget=budget)
 
     return server
 
@@ -120,6 +123,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     findings = commands.add_parser("findings", help=TOOL_DESCRIPTIONS["findings"])
     findings.add_argument("kind", nargs="?", choices=("overlap", "gap"))
+    findings.add_argument("--all", dest="include_known", action="store_true", default=None,
+                          help="also show findings already in the baseline")
 
     for query in (search, trace, impact, findings):
         query.add_argument("--repo")
@@ -137,13 +142,16 @@ def build_parser() -> argparse.ArgumentParser:
     remove = actions.add_parser("remove", help="drop one repository from the index")
     remove.add_argument("name")
     actions.add_parser("list", help="list indexed repositories")
+    actions.add_parser("scan", help="compare the indexed repositories' files and run the gap checks")
+    actions.add_parser("baseline", help="record the current findings as known, so later answers show only new ones")
 
     commands.add_parser("mcp", help="run the read-only MCP server on stdio")
     return parser
 
 
 _REQUESTS = {"search": SearchRequest, "trace": TraceRequest, "impact": ImpactRequest, "findings": FindingsRequest}
-_QUERY_FIELDS = ("text", "handle", "kind", "limit", "direction", "relations", "depth", "to", "files", "repo", "budget")
+_QUERY_FIELDS = ("text", "handle", "kind", "limit", "direction", "relations", "depth", "to", "files", "repo",
+                 "include_known", "budget")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -184,6 +192,12 @@ def _manage_index(args: argparse.Namespace) -> int:
             removed = index.remove_repo(conn, args.name)
             print(f"removed {args.name}" if removed else f"{args.name} is not in the index")
             return 0 if removed else 1
+        if args.action == "scan":
+            return _scan(conn, findings_store.manifest_path(args.index))
+        if args.action == "baseline":
+            count = findings_store.record_baseline(conn, findings_store.baseline_path(args.index))
+            print(f"recorded {count} findings as known in {findings_store.baseline_path(args.index).name}")
+            return 0
         return _list(conn)
     finally:
         conn.close()
@@ -211,6 +225,25 @@ def _refresh(conn, names: Sequence[str]) -> int:
             if _build(conn, name, Path(root), Path(graph_path)):
                 failures.append(name)
     return 1 if failures else 0
+
+
+def _scan(conn, manifest_file: Path) -> int:
+    try:
+        manifest = findings_store.load_manifest(manifest_file)
+    except ValueError as error:
+        print(f"{manifest_file.name}: {error}", file=sys.stderr)
+        return 2
+    if conn.execute("SELECT count(*) FROM repos").fetchone()[0] == 0:
+        print("the index holds no repositories; add one with: index add ROOT", file=sys.stderr)
+        return 1
+    result = findings_store.scan(conn, manifest)
+    methods = Counter(finding.method for finding in result.findings if finding.kind == "overlap")
+    failed = sum(1 for status in result.checks.values() if status == "fail")
+    print(f"compared {result.files_read} files ({result.files_skipped} skipped); "
+          f"overlaps: {', '.join(f'{m} {n}' for m, n in sorted(methods.items())) or 'none'}; failed checks: {failed}")
+    for name in result.unlisted:
+        print(f"{name}: git could not list its files; not compared", file=sys.stderr)
+    return 0
 
 
 def _list(conn) -> int:

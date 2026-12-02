@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from backend.services import findings as fs
 from backend.services import lookup_index as index
 from backend.services import lookup_query as lq
 from lookup_fixtures import build_index, link, node, write_repo
@@ -210,25 +211,63 @@ def test_impact_with_no_dependents_is_nothing_found(conn) -> None:
 # ---------------------------------------------------------------- findings
 
 
-def test_findings_overlap_groups_files_with_identical_symbol_names(conn) -> None:
+def _store(db_path: Path, found: list[fs.Finding], checks: dict | None = None) -> None:
+    writer = index.connect(db_path)
+    fs.write_findings(writer, fs.ScanResult(tuple(found), checks or {}, 10, 2, (), "2026-12-02T12:00:00+00:00"))
+    writer.close()
+
+
+def test_findings_need_a_scan_first(conn) -> None:
     answer = lq.findings(conn, "overlap")
-    assert [(item.handle, item.note) for item in answer.items] == [
-        ("alpha:docs/standard.md", "3 identical symbol names; same as beta:docs/standard.md")
-    ]
-
-    assert lq.findings(conn, "overlap", repo="beta").status == "ok"
+    assert answer.status == "not_indexed" and "index scan" in answer.notes[0]
 
 
-def test_findings_gap_reports_stale_repositories(conn, tmp_path: Path) -> None:
+def test_findings_rank_overlaps_and_hide_the_baseline(built: Path) -> None:
+    exact = fs.Finding("overlap", "exact_file", "exact_file:1",
+                       (fs.Location("alpha", "docs/standard.md"), fs.Location("beta", "docs/standard.md")),
+                       1.0, "Keep one source.", "2 identical files")
+    clone = fs.Finding("overlap", "token_clone", "token_clone:2",
+                       (fs.Location("alpha", "app/svc.py", 20, 40), fs.Location("alpha", "app/api.py", 5, 25)),
+                       0.6, "Extract it.", "9 shared code fingerprints, 60% of the smaller file")
+    _store(built, [clone, exact])
+    conn = lq.open_index(built)
+
+    answer = lq.findings(conn, "overlap")
+    assert [(item.handle, item.kind) for item in answer.items] == [
+        ("alpha:docs/standard.md", "exact_file"), ("alpha:app/svc.py:20-40", "token_clone")]
+    assert "with beta:docs/standard.md; Keep one source." in answer.items[0].note
+    assert "no baseline recorded" in answer.text() and "10 files compared, 2 skipped" in answer.text()
+    assert _handles(lq.findings(conn, "overlap", repo="beta")) == ["alpha:docs/standard.md"]
+
+    known = lq.Baseline(frozenset({"exact_file:1"}), "2026-12-02T12:00:00+00:00")
+    hidden = lq.findings(conn, "overlap", baseline=known)
+    assert [item.kind for item in hidden.items] == ["token_clone"]
+    assert "1 known finding hidden (baseline 2026-12-02)" in hidden.text()
+    assert len(lq.findings(conn, "overlap", baseline=known, include_known=True).items) == 2
     assert lq.findings(conn, "gap").status == "nothing_found"
+    conn.close()
+
+
+def test_findings_gap_lists_failed_checks_per_repository(built: Path) -> None:
+    checks = {("alpha", "readme"): "pass", ("alpha", "tests"): "fail", ("beta", "readme"): "pass",
+              ("beta", "tests"): "pass", ("beta", "ci"): "skip"}
+    _store(built, fs.gap_findings(checks), checks)
+    conn = lq.open_index(built)
+    answer = lq.findings(conn, "gap")
+    assert [(item.handle, item.note) for item in answer.items] == [
+        ("alpha", "fails tests; 1 pass"), ("fix tests", fs.CHECKS["tests"].action)]
+    conn.close()
+
+
+def test_repo_problems_report_stale_repositories(conn, tmp_path: Path) -> None:
+    assert lq.repo_problems(conn) == {"alpha": (), "beta": ()}
 
     (tmp_path / "beta" / ".git" / "refs" / "heads" / "main").write_text("c" * 40 + "\n")
     graph = tmp_path / "alpha" / "graphify-out" / "graph.json"
     future = graph.stat().st_mtime + 3600
     os.utime(graph, (future, future))
 
-    answer = lq.findings(conn, "gap")
-    problems = {item.handle: item.note for item in answer.items}
+    problems = {name: "; ".join(found) for name, found in lq.repo_problems(conn).items()}
     assert "HEAD is cccccccc, graph is from bbbbbbbb" in problems["beta"]
     assert "graph changed after indexing" in problems["alpha"]
     assert "rebuild the graph" in lq.search(conn, "call_alpha").freshness[0]

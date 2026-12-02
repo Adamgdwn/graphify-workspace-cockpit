@@ -418,6 +418,51 @@ folders such as OneDrive. It is derived data: delete it and run `index add`
 again at any time. Index only repositories you trust, because their names and
 docstrings reach the agent's context.
 
+### Findings: overlaps and gaps
+
+`findings` answers from the last scan, so run one after building or
+refreshing the index:
+
+```bash
+<python> -m backend.lookup index scan       # about 10 s for 14 repositories once files are cached
+<python> -m backend.lookup findings overlap
+<python> -m backend.lookup findings gap
+<python> -m backend.lookup index baseline   # mark today's findings as known
+<python> -m backend.lookup findings overlap --all   # include known findings
+```
+
+- **What the scan reads.** Each indexed repository's tracked text files
+  (`git ls-files`), for hashing only. It skips binary, generated and files
+  over 1 MB, and it never opens names that look like secrets (`.env*`, keys,
+  certificates, `*secret*`, `*credential*`). Only hashes, locations and
+  scores are stored.
+- **Overlap methods,** strongest first:
+  - `exact_file`: identical files.
+  - `exact_section`: identical Markdown sections.
+  - `token_clone`: one copied code block of about 100 tokens or more, reported
+    once with every file that holds it.
+  - `near_duplicate`: documents that share at least half of the smallest
+    copy.
+  - Each overlap comes with a suggested action.
+- **Gap checks.** On by default: `graph_current`, `readme`,
+  `agent_instructions`, `tests` and `graph_not_committed`. Opt-in:
+  `graph_hook`, `ci` and `license`.
+- **Manifest.** Change which checks apply in `findings-manifest.json` beside
+  the index:
+
+  ```json
+  {"repos": {"my-site": {"skip": ["graph_not_committed"], "add": ["ci"]}}}
+  ```
+
+  An unknown check name stops the scan, so a typo cannot quietly turn a check
+  off.
+- **Baseline.** `findings-baseline.json` beside the index holds the
+  fingerprints recorded by `index baseline`. Answers then show only findings
+  that are not in it.
+  - An overlap's fingerprint comes from its method and the files involved.
+    Editing a copy keeps the fingerprint; a new copy of the same block makes
+    a new finding.
+
 ### MCP server (Claude Code, Codex)
 
 The server runs over stdio from any working directory when `PYTHONPATH` points

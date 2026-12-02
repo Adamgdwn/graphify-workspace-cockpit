@@ -18,7 +18,7 @@ large source files. For the fuller narrative, read `docs/architecture.md`.
 | Atomic state writes | `backend/state_store.py` | Parent-safe JSON replacement helper used by persisted local state. |
 | Storage readiness | `backend/storage_status.py` | File/Supabase readiness and schema-warning checks. |
 | Graphify runtime | `backend/services/graphify_service.py` | CLI wrapper, readiness checks, structured Graphify errors. |
-| Lookup engine | `backend/services/lookup_index.py`, `lookup_query.py`, `lookup_tools.py` | Derived SQLite index, read-only query core, and the one request contract shared by every surface. |
+| Lookup engine | `backend/services/lookup_index.py`, `lookup_query.py`, `lookup_tools.py`, `findings.py` | Derived SQLite index, read-only query core, the one request contract shared by every surface, and the findings scan that fills the overlap and gap tables. |
 | Lookup surfaces | `backend/lookup.py`, `backend/routes/graph_query.py` | Command line (including the only index writes), MCP server over stdio, and `POST /api/graph/query`. |
 | Cloud connectors | `backend/connectors/` | SharePoint/OneNote auth, adapter node contracts, and graph merge helpers. |
 | Frontend shell | `frontend/src/App.tsx` | Seven-tab shell and cross-tab state orchestration. |
@@ -49,7 +49,7 @@ large source files. For the fuller narrative, read `docs/architecture.md`.
 | Runtime readiness | `backend/routes/runtime.py`, `backend/storage_status.py`, `backend/main.py`, `frontend/src/tabs/Dashboard.tsx`, `tests/test_runtime_status.py` |
 | Recommendation to action | `backend/main.py`, `frontend/src/tabs/Recommendations.tsx`, `frontend/src/tabs/WorkQueue.tsx` |
 | Connector ingest | `backend/routes/connectors.py`, `backend/connectors/`, `tests/test_connector_ingest.py` |
-| Agent lookup | `backend/services/lookup_tools.py`, `backend/services/lookup_query.py`, `backend/lookup.py`, `tests/test_lookup_query.py`, `tests/test_lookup_surfaces.py` |
+| Agent lookup | `backend/services/lookup_tools.py`, `backend/services/lookup_query.py`, `backend/lookup.py`, `tests/test_lookup_query.py`, `tests/test_lookup_surfaces.py`, `backend/services/findings.py`, `tests/test_findings.py` |
 | Supabase readiness | `backend/storage_status.py`, `backend/main.py`, `db/migrations/`, `tests/test_supabase_schema_contract.py` |
 
 ## Reading Rules

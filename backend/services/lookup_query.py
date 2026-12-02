@@ -18,10 +18,9 @@ system checks are whether a path exists and the repository's git HEAD.
 
 from __future__ import annotations
 
-import hashlib
 import re
 import sqlite3
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -49,7 +48,6 @@ DEFAULT_EXCLUDED_RELATIONS = (*STRUCTURAL_RELATIONS, "rationale_for")
 _FETCH_CAP = 200  # most search candidates ranked
 _VISIT_CAP = 5000  # most nodes one walk visits
 _BATCH = 500  # most ids in one SQL IN list
-_MIN_OVERLAP_SYMBOLS = 3
 _SYMBOL_WIDTH = 80
 _FRESHNESS_DETAIL = 3  # repositories listed one per line before summarising
 
@@ -276,33 +274,63 @@ def impact(
     return _finish(conn, "impact", query, status, items + name_items, repo_ids, notes, budget)
 
 
+@dataclass(frozen=True)
+class Baseline:
+    """Finding fingerprints recorded as known, and when they were recorded."""
+
+    fingerprints: frozenset[str]
+    recorded_at: str
+
+
 def findings(
     conn: sqlite3.Connection | None,
     kind: FindingKind = "overlap",
     *,
     repo: str | None = None,
     budget: int = DEFAULT_BUDGET,
+    baseline: Baseline | None = None,
+    include_known: bool = False,
 ) -> Answer:
-    """Overlaps and gaps the index can show today.
+    """Overlaps or gaps stored by the last findings scan (``backend.services.findings``).
 
-    ``overlap``: files whose symbol names are identical (at least three), in
-    one repository or across several. File contents are not compared.
-    ``gap``: repositories whose index is not current or whose graph is missing.
+    ``overlap``: identical files, identical document sections, code clones and
+    near-duplicate documents, strongest method first.
+    ``gap``: one line per repository with failed checks.
+    Findings in the baseline are left out unless ``include_known`` is set.
     """
     if kind not in ("overlap", "gap"):
         raise ValueError(f"kind must be overlap or gap, not {kind!r}")
-    query = _describe(kind, repo=repo)
+    query = _describe(kind, repo=repo, include_known=include_known or None)
     scope = _scope(conn, "findings", query, repo, budget)
     if isinstance(scope, Answer):
         return scope
     assert conn is not None
-    if kind == "overlap":
-        items, notes = _overlap_items(conn, scope)
-    else:
-        items, notes = _gap_items(conn, scope)
-    repo_ids = _scope_repo_ids(conn, scope)
+    scan = dict(conn.execute("SELECT key, value FROM findings_scan").fetchall())
+    if not scan:
+        return _not_indexed("findings", query, "no findings scan has run; run: python -m backend.lookup index scan",
+                            budget)
+    stored = _stored_findings(conn, kind, repo)
+    shown = stored
+    if baseline is not None and not include_known:
+        shown = [f for f in stored if f.fingerprint not in baseline.fingerprints]
+    items = _overlap_items(shown) if kind == "overlap" else _gap_items(conn, shown, repo)
+    notes = _findings_notes(scan, baseline, len(stored) - len(shown))
     status: Status = "ok" if items else "nothing_found"
-    return _finish(conn, "findings", query, status, items, repo_ids, notes, budget)
+    return _finish(conn, "findings", query, status, items, _scope_repo_ids(conn, scope), notes, budget)
+
+
+def location_handle(repo: str, path: str, start: int | None = None, end: int | None = None) -> str:
+    """``repo:path:start-end``, shortened when parts are missing or equal."""
+    base = f"{repo}:{path}" if path else repo
+    if start is None:
+        return base
+    return f"{base}:{start}" if end in (None, start) else f"{base}:{start}-{end}"
+
+
+def repo_problems(conn: sqlite3.Connection) -> dict[str, tuple[str, ...]]:
+    """Each indexed repository's freshness problems (empty when current)."""
+    ids = [row[0] for row in conn.execute("SELECT repo_id FROM repos")]
+    return {state.name: state.problems for state in _repo_states(conn, ids)}
 
 
 # --------------------------------------------------------------- assembling
@@ -888,45 +916,81 @@ def _reference_names(node: _Node) -> list[str]:
 # ----------------------------------------------------------------- findings
 
 
-def _overlap_items(conn: sqlite3.Connection, repo_id: int | None) -> tuple[list[Item], list[str]]:
-    """One item per group: the first file's handle, with the matching files in the note."""
-    groups = [group for group in _overlap_groups(conn) if repo_id is None or any(m[0] == repo_id for m in group)]
-    items: list[Item] = []
-    for group in groups:
-        (_, first_repo, first_path, count), others = group[0], group[1:]
-        same_as = ", ".join(f"{repo}:{path}" for _, repo, path, _ in others)
-        items.append(Item(handle=f"{first_repo}:{first_path}", kind="same-structure",
-                          note=f"{count} identical symbol names; same as {same_as}"))
-    notes = [
-        f"files whose symbol names are identical (at least {_MIN_OVERLAP_SYMBOLS}); file contents are not compared"
+_METHOD_ORDER = {"exact_file": 0, "exact_section": 1, "token_clone": 2, "near_duplicate": 3}
+_OTHERS_SHOWN = 3  # other locations named in one overlap line
+
+
+@dataclass(frozen=True)
+class _StoredFinding:
+    fingerprint: str
+    method: str
+    score: float
+    action: str
+    detail: str
+    handles: tuple[str, ...]
+    repos: frozenset[str]
+
+
+def _stored_findings(conn: sqlite3.Connection, kind: FindingKind, repo: str | None) -> list[_StoredFinding]:
+    locations: dict[int, list[tuple[str, str, int | None, int | None]]] = defaultdict(list)
+    for finding_id, *location in conn.execute(
+        "SELECT l.finding_id, l.repo, l.path, l.start_line, l.end_line FROM finding_locations l "
+        "JOIN findings f ON f.finding_id = l.finding_id WHERE f.kind = ? ORDER BY l.finding_id, l.position", (kind,)
+    ):
+        locations[finding_id].append(tuple(location))
+    stored = [
+        _StoredFinding(fingerprint, method, score, action, detail,
+                       tuple(location_handle(*loc) for loc in locations[finding_id]),
+                       frozenset(loc[0] for loc in locations[finding_id]))
+        for finding_id, fingerprint, method, score, action, detail in conn.execute(
+            "SELECT finding_id, fingerprint, method, score, action, detail FROM findings WHERE kind = ?", (kind,)
+        )
     ]
-    return items, notes
+    return [finding for finding in stored if repo is None or repo in finding.repos]
 
 
-def _overlap_groups(conn: sqlite3.Connection) -> list[list[tuple[int, str, str, int]]]:
-    """Files grouped by the sorted set of their symbol names, largest groups first."""
-    symbols: dict[tuple[int, str, str], list[str]] = defaultdict(list)
-    rows = conn.execute(
-        "SELECT n.repo_id, r.name, n.path, n.symbol FROM nodes n JOIN repos r ON r.repo_id = n.repo_id "
-        f"WHERE {_NOT_RATIONALE}"
-    )
-    for repo_id, repo, path, symbol in rows:
-        if symbol != PurePosixPath(path).name:
-            symbols[(repo_id, repo, path)].append(symbol)
-    groups: dict[str, list[tuple[int, str, str, int]]] = defaultdict(list)
-    for (repo_id, repo, path), names in symbols.items():
-        if len(names) >= _MIN_OVERLAP_SYMBOLS:
-            digest = hashlib.sha256("\x1f".join(sorted(names)).encode()).hexdigest()
-            groups[digest].append((repo_id, repo, path, len(names)))
-    found = [sorted(group, key=lambda m: (m[1], m[2])) for group in groups.values() if len(group) > 1]
-    return sorted(found, key=lambda group: (-group[0][3], -len(group), group[0][1], group[0][2]))
+def _overlap_items(stored: Sequence[_StoredFinding]) -> list[Item]:
+    """One item per overlap: its first location, the others and the suggested action in the note."""
+    ranked = sorted(stored, key=lambda f: (_METHOD_ORDER.get(f.method, 9), -len(f.repos), -f.score, f.handles))
+    items: list[Item] = []
+    for finding in ranked:
+        others = list(finding.handles[1:1 + _OTHERS_SHOWN])
+        if len(finding.handles) > 1 + _OTHERS_SHOWN:
+            others.append(f"{len(finding.handles) - 1 - _OTHERS_SHOWN} more")
+        items.append(Item(handle=finding.handles[0], kind=finding.method,
+                          note=f"{finding.detail}; with {', '.join(others)}; {finding.action}"))
+    return items
 
 
-def _gap_items(conn: sqlite3.Connection, repo_id: int | None) -> tuple[list[Item], list[str]]:
-    states = _repo_states(conn, _scope_repo_ids(conn, repo_id))
-    items = [Item(handle=s.name, kind="freshness", note="; ".join(s.problems)) for s in states if s.problems]
-    notes = ["coverage and freshness gaps only; named checks per repository are not built yet"]
-    return items, notes
+def _gap_items(conn: sqlite3.Connection, stored: Sequence[_StoredFinding], repo: str | None) -> list[Item]:
+    """One item per repository with failed checks, plus its pass and skip counts."""
+    failed: dict[str, list[str]] = defaultdict(list)
+    for finding in stored:
+        failed[finding.handles[0]].append(finding.method.removeprefix("check:"))
+    counts: dict[str, Counter[str]] = defaultdict(Counter)
+    for name, status in conn.execute("SELECT repo, status FROM finding_checks"):
+        counts[name][status] += 1
+    actions = {f.method.removeprefix("check:"): f.action for f in stored}
+    items = []
+    for name in sorted(failed):
+        tally = counts[name]
+        extra = ", ".join(f"{tally[s]} {s}" for s in ("pass", "skip", "unknown") if tally[s])
+        items.append(Item(handle=name, kind="checks", note=f"fails {', '.join(sorted(failed[name]))}; {extra}"))
+    items += [Item(handle=f"fix {check}", note=action) for check, action in sorted(actions.items())]
+    return items
+
+
+def _findings_notes(scan: dict[str, str], baseline: Baseline | None, hidden: int) -> list[str]:
+    notes = [f"scanned {scan.get('scanned_at', 'at an unknown time')[:16]}Z: {scan.get('files_read', '?')} files "
+             f"compared, {scan.get('files_skipped', '?')} skipped (binary, generated, large or secret-like)"]
+    if scan.get("unlisted"):
+        notes.append(f"git could not list {scan['unlisted']}; those repositories were not compared")
+    if baseline is None:
+        notes.append("no baseline recorded, so every finding shows; index baseline marks the current ones as known")
+    elif hidden:
+        notes.append(f"{hidden} known finding{'s' if hidden != 1 else ''} hidden (baseline "
+                     f"{baseline.recorded_at[:10]}); include_known shows them")
+    return notes
 
 
 # ---------------------------------------------------------------- freshness
@@ -964,14 +1028,16 @@ def _freshness(conn: sqlite3.Connection, repo_ids: Iterable[int]) -> tuple[str, 
 def _repo_states(conn: sqlite3.Connection, repo_ids: Iterable[int]) -> list[_RepoState]:
     wanted = set(repo_ids)
     rows = conn.execute(
-        "SELECT r.repo_id, r.name, r.root, r.graph_path, m.commit_sha, m.graphify_version, m.built_at "
+        "SELECT r.repo_id, r.name, r.root, r.graph_path, m.commit_sha, m.graphify_version, m.built_at, "
+        "m.graph_mtime_ns "
         "FROM repos r JOIN repo_meta m ON m.repo_id = r.repo_id ORDER BY r.name"
     ).fetchall()
     return [_repo_state(*row[1:]) for row in rows if row[0] in wanted]
 
 
 def _repo_state(
-    name: str, root: str, graph_path: str, commit: str | None, version: str | None, built_at: str
+    name: str, root: str, graph_path: str, commit: str | None, version: str | None, built_at: str,
+    graph_mtime_ns: int,
 ) -> _RepoState:
     built = _parse_time(built_at)
     graph = Path(graph_path)
@@ -980,7 +1046,7 @@ def _repo_state(
         problems.append("repository folder missing")
     elif not graph.is_file():
         problems.append("graph file missing")
-    elif built and datetime.fromtimestamp(graph.stat().st_mtime, tz=timezone.utc) > built:
+    elif graph.stat().st_mtime_ns != graph_mtime_ns:  # exact: clocks and file times differ in precision
         problems.append("graph changed after indexing; rebuild the index")
     head = head_commit(Path(root))
     if commit and head and head != commit:

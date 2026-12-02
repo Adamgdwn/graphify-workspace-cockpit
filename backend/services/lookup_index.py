@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
-SCHEMA_VERSION = 2  # 2: FTS uses the Porter stemmer
+SCHEMA_VERSION = 3  # 2: FTS uses the Porter stemmer; 3: findings tables and the graph's mtime
 
 # Relations that place one node inside another; used to qualify repeated names.
 _CONTAINER_RELATIONS = ("contains", "method")
@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS repo_meta (
     commit_sha TEXT,
     graphify_version TEXT,
     graph_sha256 TEXT NOT NULL,
+    graph_mtime_ns INTEGER NOT NULL,
     built_at TEXT NOT NULL,
     node_count INTEGER NOT NULL,
     link_count INTEGER NOT NULL,
@@ -102,9 +103,41 @@ CREATE INDEX IF NOT EXISTS unresolved_by_name ON unresolved(name);
 CREATE INDEX IF NOT EXISTS unresolved_by_node ON unresolved(node_id);
 CREATE INDEX IF NOT EXISTS unresolved_by_repo ON unresolved(repo_id);
 CREATE VIRTUAL TABLE IF NOT EXISTS node_fts USING fts5(label, path, words, tokenize = 'porter unicode61');
+CREATE TABLE IF NOT EXISTS findings (
+    finding_id INTEGER PRIMARY KEY,
+    fingerprint TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL CHECK (kind IN ('overlap', 'gap')),
+    method TEXT NOT NULL,
+    score REAL NOT NULL,
+    action TEXT NOT NULL,
+    detail TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS finding_locations (
+    finding_id INTEGER NOT NULL REFERENCES findings(finding_id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    repo TEXT NOT NULL,
+    path TEXT NOT NULL,
+    start_line INTEGER,
+    end_line INTEGER,
+    PRIMARY KEY (finding_id, position)
+);
+CREATE INDEX IF NOT EXISTS finding_locations_by_repo ON finding_locations(repo);
+CREATE TABLE IF NOT EXISTS finding_checks (
+    repo TEXT NOT NULL,
+    check_name TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pass', 'fail', 'skip', 'unknown')),
+    PRIMARY KEY (repo, check_name)
+);
+CREATE TABLE IF NOT EXISTS findings_scan (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
-_TABLES = ("node_fts", "unresolved", "links", "nodes", "repo_meta", "repos", "schema_info")
+_TABLES = (
+    "finding_locations", "findings", "finding_checks", "findings_scan",
+    "node_fts", "unresolved", "links", "nodes", "repo_meta", "repos", "schema_info",
+)
 
 
 class GraphFormatError(ValueError):
@@ -153,6 +186,7 @@ class _Prepared:
     commit_sha: str | None
     graphify_version: str | None
     graph_sha256: str
+    graph_mtime_ns: int
 
 
 # ---------------------------------------------------------------- public API
@@ -258,6 +292,7 @@ def synced_root(path: Path) -> str | None:
 
 
 def _prepare(graph_path: Path, repo_root: Path) -> _Prepared:
+    mtime_ns = graph_path.stat().st_mtime_ns  # before reading, so a write during the read shows as a change
     raw = graph_path.read_bytes()
     graph = _parse_graph(raw, graph_path)
     nodes_raw = graph["nodes"]
@@ -286,6 +321,7 @@ def _prepare(graph_path: Path, repo_root: Path) -> _Prepared:
         commit_sha=_optional_str(graph.get("built_at_commit")),
         graphify_version=_optional_str(meta.get("graphify_version")),
         graph_sha256=hashlib.sha256(raw).hexdigest(),
+        graph_mtime_ns=mtime_ns,
     )
 
 
@@ -522,10 +558,11 @@ def _insert_unresolved(
 
 def _write_meta(conn: sqlite3.Connection, repo_id: int, prepared: _Prepared, built_at: str) -> None:
     conn.execute(
-        "INSERT INTO repo_meta(repo_id, commit_sha, graphify_version, graph_sha256, built_at, node_count, "
-        "link_count, unresolved_count, skipped_link_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO repo_meta(repo_id, commit_sha, graphify_version, graph_sha256, graph_mtime_ns, built_at, "
+        "node_count, link_count, unresolved_count, skipped_link_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
-            repo_id, prepared.commit_sha, prepared.graphify_version, prepared.graph_sha256, built_at,
+            repo_id, prepared.commit_sha, prepared.graphify_version, prepared.graph_sha256, prepared.graph_mtime_ns,
+            built_at,
             len(prepared.nodes), len(prepared.links), len(prepared.unresolved), prepared.skipped_link_count,
         ),
     )

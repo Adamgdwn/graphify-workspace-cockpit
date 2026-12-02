@@ -14,6 +14,7 @@ from typing import Annotated, Literal, Union, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
+from . import findings as findings_store
 from . import lookup_query as lq
 
 _TEXT = 500  # longest text, handle or name accepted
@@ -35,8 +36,10 @@ TOOL_DESCRIPTIONS = {
         "from other repositories that match a defined name (confidence NAME_MATCH)."
     ),
     "findings": (
-        "Overlaps (files with identical symbol names, often copied documents) or gaps (repositories "
-        "whose graph or index is out of date)."
+        "Overlaps (identical files or document sections, copied code, near-duplicate documents) or gaps "
+        "(repositories failing a named check, such as missing tests or a stale graph), from the last "
+        "findings scan. Each comes with a suggested action. Findings already in the baseline are hidden "
+        "unless include_known is set."
     ),
 }
 
@@ -101,6 +104,7 @@ class FindingsRequest(_Request):
     tool: Literal["findings"] = "findings"
     kind: Literal["overlap", "gap"] = "overlap"
     repo: str | None = _REPO
+    include_known: bool = Field(False, description="Also show findings already recorded in the baseline.")
     budget: int = _BUDGET
 
 
@@ -124,7 +128,9 @@ def run_query(request: QueryRequest, index_file: Path) -> lq.Answer:
         if isinstance(request, ImpactRequest):
             return lq.impact(conn, request.handle, files=request.files, repo=request.repo, depth=request.depth,
                              budget=request.budget)
-        return lq.findings(conn, request.kind, repo=request.repo, budget=request.budget)
+        return lq.findings(conn, request.kind, repo=request.repo, budget=request.budget,
+                           baseline=findings_store.load_baseline(findings_store.baseline_path(index_file)),
+                           include_known=request.include_known)
     finally:
         if conn is not None:
             conn.close()

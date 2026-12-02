@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-01T15:32:50-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6 task complete and Chunk 7 integration complete (one repository rebuild deferred); Chunk 8 is next
+Last updated: 2026-12-02T08:26:08-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 is next
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -721,12 +721,109 @@ Findings to carry forward:
 - Each finding: stable fingerprint, both locations, method, score, suggested
   action, and a baseline so only new findings surface.
 - Target label: Task complete.
+- Result (2026-12-02): Task complete. The embedding tier moved to Chunk 10
+  (reason below).
+  - Module: `backend/services/findings.py`. Public API:
+    - `scan(conn, manifest)`.
+    - `find_overlaps`, `clone_classes` and `winnow`.
+    - `run_checks`, `load_manifest` and `CHECKS`.
+    - `write_findings`, `record_baseline` and `load_baseline`.
+  - Commands, local only: `python -m backend.lookup index scan` and
+    `index baseline`. `findings` now answers from the stored scan, with
+    `--all` (`include_known`) to show known findings.
+  - What the scan reads:
+    - Each indexed repository's tracked files (`git ls-files`), limited to
+      known code, document and config types.
+    - It skips generated folders, lock files, minified files, binary files
+      and files over 1 MB.
+    - Names that look like secrets are never opened.
+    - Only hashes, locations and scores are stored. The permission matrix
+      has a new row for the scan.
+  - Overlap tiers, each skipping what an earlier tier explains:
+    1. `exact_file`: identical files after normalising line endings and
+       trailing spaces, at least 200 characters.
+    2. `exact_section`: identical Markdown sections of at least 400
+       characters, unless the files are already exact or near copies.
+    3. `token_clone`: winnowed fingerprints of 40-token windows, with
+       strings and numbers normalised.
+    4. `near_duplicate`: 12-word windows, at least 50% of the smallest
+       document.
+    - In tiers 3 and 4, fingerprints are grouped by the exact set of files
+      that hold them (clone classes). A block pasted into eight files is one
+      finding, not 28 pairs.
+    - A code block needs at least 15 fingerprints, roughly 100 tokens, which
+      is the usual copy-paste detector default.
+    - A fingerprint in more than 50 files counts as boilerplate.
+  - Findings:
+    - Every finding has a fingerprint (method plus the files involved, or
+      `gap:<repo>:<check>`), its locations with line spans, the method, a
+      score, a suggested action and a detail line.
+    - They are stored in new index tables (`findings`, `finding_locations`,
+      `finding_checks`, `findings_scan`; schema 3), replaced in one
+      transaction.
+  - Gap checks, as a repository-by-check matrix (`finding_checks`: pass,
+    fail, skip or unknown):
+    - On by default: `graph_current`, `readme`, `agent_instructions`,
+      `tests` and `graph_not_committed`.
+    - Opt-in: `graph_hook` (hooks are optional by repository policy, and only
+      5 of 14 repositories use them), `ci` and `license`.
+    - The optional manifest `findings-manifest.json` beside the index skips
+      or adds checks per repository. Unknown names are rejected.
+  - Baseline: `findings-baseline.json` beside the index. It lives outside
+    the index because the index is derived data that a schema change drops.
+  - Embedding tier moved to Chunk 10:
+    - The existing semantic links are keyed by the cockpit's own graph IDs
+      and need a running Ollama.
+    - Joining them to index locations belongs with moving the overlap rules
+      server-side.
+  - Freshness fix found while testing:
+    - "Graph changed after indexing" compared the graph file's modification
+      time with the index's clock, which ticks more coarsely on Windows.
+      About 1 in 3 fresh builds was wrongly flagged.
+    - The index now records the graph's exact modification time and
+      compares that. 0 of 100 rebuilds are flagged now.
+  - Real scan (scratch index rebuilt from 14 repositories; 2.9 s to build):
+    - 3,954 files compared and 1,316 skipped.
+    - 10 s once files are cached. The first, cold run took about 70 s.
+    - Overlaps:
+
+      | Method | Findings | Across repositories |
+      |---|---:|---:|
+      | exact_file | 47 | 27 |
+      | exact_section | 28 | 17 |
+      | near_duplicate | 33 | 19 |
+      | token_clone | 205 | 1 |
+
+    - Tuning on this data, from the first design (pairs, cut-off of 10 files,
+      5 fingerprints):
+      - Token clones went from 1,229 pairs to 205 classes. The small matches
+        were boilerplate: page headers, report lines and imports.
+      - Near duplicates went from 164 pairs to 33 groups.
+      - The 10-file cut-off would have hidden governance documents copied
+        into every repository.
+    - Gaps: 11 failed checks in 7 repositories.
+      - 5 have no agent instructions, and 4 have no tests.
+      - The website repository with the deferred rebuild (Chunk 2) fails
+        `graph_current`. It also fails `graph_not_committed`, because it
+        commits its graph on purpose: a manifest skip for the owner to
+        decide.
+    - Most cross-repository exact copies are governance templates and a
+      vendored Graphify skill: intended copies, which the baseline is for.
+  - Complexity: `clone_classes` 13, `winnow` 12 and `lookup_query.findings`
+    12 are in the review band, and all are unit tested. Everything else is
+    10 or below.
+  - Not done here: the cockpit does not show findings yet (Chunk 10), and no
+    baseline or manifest has been written for the real index, which is not
+    built.
 
 ### Chunk 10: Cockpit as a client
 
 - Objective: the Map and Ask use the query service. Replace load-everything
   Evidence with search plus scoped neighbourhood requests; move overlap rules
   server-side; give overlap pairs one stable ID.
+- Also from Chunk 9: the embedding tier. Run embeddings only on candidates
+  the hash and clone tiers left unexplained, and store them as findings, so
+  overlap review uses the findings fingerprint as its one stable ID.
 - Target label: Integration complete.
 
 ### Chunk 11: Business documents and other machines
@@ -810,5 +907,15 @@ Findings to carry forward:
     before.
   - Instruction text changed as recorded above; no other agent
     configuration was changed.
+- 2026-12-02T08:26:08-06:00: Chunk 9.
+  - 198 tests passed with `STATE_DIR` in a scratch folder (14 new for the
+    findings scan, 3 replaced in the query tests). Three consecutive runs
+    passed after the freshness fix.
+  - The real scan ran against a scratch index of 14 repositories. Only
+    totals are recorded here; nothing was written under the real state
+    directory.
+  - The plain-search instruction from Chunk 8 was applied to the Graphify
+    rules of three more repositories (five checkouts), outside this
+    repository and uncommitted there.
   - 182 tests pass (9 for the harness).
   - Only aggregates are recorded here.
