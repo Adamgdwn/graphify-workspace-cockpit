@@ -40,7 +40,7 @@ def _write(root: Path, files: dict[str, str]) -> Path:
 
 def _repo(root: Path, files: dict[str, str], remote: str) -> Path:
     _write(root, files)
-    _git("init", "-q", str(root))
+    _git("init", "-q", "-b", "main", str(root))  # named, so the tests do not depend on git's default branch
     _git("-C", str(root), "remote", "add", "origin", remote)
     _git("-C", str(root), "add", "-A")
     _git("-C", str(root), "commit", "-q", "-m", "first")
