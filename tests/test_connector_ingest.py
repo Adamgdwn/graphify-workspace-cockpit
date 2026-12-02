@@ -192,7 +192,7 @@ def test_connector_merge_counts_links_and_map_grouping(
     monkeypatch.setattr(main, "DEFAULT_GRAPH", str(merged_path))
     monkeypatch.setattr(main, "SETTINGS_FILE", tmp_path / "missing-settings.json")
     monkeypatch.setattr(main, "_graph_cache", None)
-    full = main.graph_full()
+    full = main.graph_evidence()
     sharepoint_node = next(
         node for node in full["nodes"] if node["id"] == "sharepoint:doc-1"
     )

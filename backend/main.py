@@ -11,7 +11,7 @@ from collections import Counter, defaultdict
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Literal, Optional
+from typing import Callable, Iterable, Literal, Optional
 
 import dataclasses
 import hashlib
@@ -39,6 +39,7 @@ try:
     from backend.routes import decisions as _decision_routes
     from backend.routes import findings as _findings_routes
     from backend.routes import graph_query as _graph_query_routes
+    from backend.services import evidence_graph as _evidence
     from backend.services import lookup_query as _lookup_query
     from backend.services import lookup_tools as _lookup_tools
     from backend.routes import runtime as _runtime_routes
@@ -83,6 +84,7 @@ except ModuleNotFoundError:
     from routes import decisions as _decision_routes
     from routes import findings as _findings_routes
     from routes import graph_query as _graph_query_routes
+    from services import evidence_graph as _evidence
     from services import lookup_query as _lookup_query
     from services import lookup_tools as _lookup_tools
     from routes import runtime as _runtime_routes
@@ -1165,289 +1167,336 @@ def graph_summary(project: str | None = None, min_weight: int = 2) -> dict:
     return result
 
 
-@app.get("/graph/full")
-def graph_full(
-    include_low_signal: bool = False,
-    knowledge_only: bool = False,
-    max_nodes: int = 15000,
-    force: bool = False,
-) -> dict:
-    """Return all raw nodes and links for full-graph rendering in the Map."""
+# ---------------------------------------------------------------------------
+# Evidence view: scoped reads of the workspace graph
+# ---------------------------------------------------------------------------
+# The Map's Evidence view asks for one scope at a time (the whole graph when
+# it is small, one Overview group, or one node's neighbourhood) and fetches a
+# node's excerpt, purpose and decisions only when the node is opened.
+
+EVIDENCE_MAX_NODES = 15000
+NEIGHBOURHOOD_MAX_NODES = 300
+_evidence_cache: tuple[dict, dict, _evidence.EvidenceGraph] | None = None
+
+
+def _evidence_graph() -> tuple[dict, _evidence.EvidenceGraph]:
+    """The signal-tiered graph and its lookup structure, rebuilt when the loaded graph changes."""
+    global _evidence_cache
     try:
-        g = apply_signal_tiers_to_graph(_load_graph())
+        raw = _load_graph()
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=503, detail=f"Graph not loaded: {exc}")
+        raise HTTPException(status_code=503, detail=f"Graph not loaded: {exc}") from exc
     except GraphValidationError as exc:
         raise HTTPException(status_code=422, detail=f"Invalid graph: {exc}") from exc
+    if _evidence_cache is None or _evidence_cache[0] is not raw:
+        tiered = apply_signal_tiers_to_graph(raw)
+        _evidence_cache = (raw, tiered, _evidence.EvidenceGraph(tiered["nodes"], tiered["links"]))
+    return _evidence_cache[1], _evidence_cache[2]
 
-    def _container(node: dict) -> str:
-        workspace_key = _node_workspace_key(node)
-        _, module_label = _node_module_group(node, workspace_key)
-        return module_label if module_label != "(root)" else "root"
 
-    def _safe_relative_path(path: Path, root: Path) -> str:
+def _evidence_visibility(include_low_signal: bool, knowledge_only: bool) -> Callable[[dict], bool]:
+    knowledge = knowledge_only and not include_low_signal
+
+    def visible(node: dict) -> bool:
+        return is_visible_signal_node(node, include_low_signal=include_low_signal) and (
+            not knowledge or is_visible_knowledge_node(node)
+        )
+
+    return visible
+
+
+def _evidence_container(node: dict) -> str:
+    _, module_label = _node_module_group(node, _node_workspace_key(node))
+    return module_label if module_label != "(root)" else "root"
+
+
+def _path_is_secret_like(source_file: str) -> bool:
+    path = source_file.replace("\\", "/").lower()
+    parts = [p for p in path.split("/") if p]
+    return any(marker in parts or marker in path for marker in _SECRET_PATH_MARKERS)
+
+
+def _resolve_node_source(source_file: str, source_root: str = "") -> tuple[Path | None, Path | None, str]:
+    """The node's file on disk, the root it was found under, and its path relative to that root."""
+    if not source_file:
+        return None, None, ""
+    raw_path = Path(source_file).expanduser()
+    roots: list[Path] = []
+    if source_root.strip():
         try:
-            return str(path.relative_to(root)).replace("\\", "/")
-        except ValueError:
-            return ""
-
-    def _source_roots() -> list[Path]:
-        return _configured_source_roots()
-
-    def _path_is_secret_like(source_file: str) -> bool:
-        path = source_file.replace("\\", "/").lower()
-        parts = [p for p in path.split("/") if p]
-        return any(marker in parts or marker in path for marker in _SECRET_PATH_MARKERS)
-
-    source_cache: dict[tuple[str, str], tuple[Path | None, Path | None, str]] = {}
-    excerpt_cache: dict[tuple[str, str, str], dict] = {}
-
-    def _resolve_source(source_file: str, source_root: str = "") -> tuple[Path | None, Path | None, str]:
-        source_root_key = str(source_root or "").strip()
-        cache_key = (source_root_key, source_file)
-        if cache_key in source_cache:
-            return source_cache[cache_key]
-        if not source_file:
-            result = (None, None, "")
-            source_cache[cache_key] = result
-            return result
-
-        raw_path = Path(source_file).expanduser()
-        roots: list[Path] = []
-        if source_root_key:
-            try:
-                roots.append(Path(source_root_key).expanduser().resolve())
-            except Exception:
-                pass
-        for root in _source_roots():
-            if root not in roots:
-                roots.append(root)
-        for root in roots:
-            try:
-                root_resolved = root.resolve()
-                candidate = raw_path.resolve() if raw_path.is_absolute() else (root_resolved / raw_path).resolve()
-            except Exception:
-                continue
-
-            relative = _safe_relative_path(candidate, root_resolved)
-            if not relative and candidate != root_resolved:
-                continue
-            if candidate.exists() and candidate.is_file():
-                result = (candidate, root_resolved, relative)
-                source_cache[cache_key] = result
-                return result
-
-        result = (None, None, "")
-        source_cache[cache_key] = result
-        return result
-
-    def _line_from_location(source_location: str) -> int | None:
-        match = re.search(r"L(\d+)", source_location or "")
-        if not match:
-            return None
+            roots.append(Path(source_root.strip()).expanduser().resolve())
+        except Exception:
+            pass
+    roots.extend(root for root in _configured_source_roots() if root not in roots)
+    for root in roots:
         try:
-            return int(match.group(1))
-        except ValueError:
-            return None
+            root_resolved = root.resolve()
+            candidate = raw_path.resolve() if raw_path.is_absolute() else (root_resolved / raw_path).resolve()
+            relative = str(candidate.relative_to(root_resolved)).replace("\\", "/")
+        except Exception:
+            continue
+        if candidate.is_file():
+            return candidate, root_resolved, relative
+    return None, None, ""
 
-    def _read_node_excerpt(source_file: str, source_location: str, source_root: str = "", radius: int = 4) -> dict:
-        cache_key = (str(source_root or "").strip(), source_file, source_location)
-        if cache_key in excerpt_cache:
-            return excerpt_cache[cache_key]
 
-        result: dict
-        if not source_file:
-            result = {"start_line": None, "lines": [], "unavailable_reason": "No source file recorded."}
-        elif _path_is_secret_like(source_file):
-            result = {"start_line": None, "lines": [], "unavailable_reason": "Source excerpt hidden for secret-like path."}
-        else:
-            source_path, _, _ = _resolve_source(source_file, source_root)
-            if source_path is None:
-                result = {"start_line": None, "lines": [], "unavailable_reason": "Source file is outside the active roots or unavailable."}
-            else:
-                try:
-                    lines = source_path.read_text(errors="replace").splitlines()
-                except Exception:
-                    result = {"start_line": None, "lines": [], "unavailable_reason": "Source file could not be read."}
-                else:
-                    if not lines:
-                        result = {"start_line": None, "lines": [], "unavailable_reason": "Source file is empty."}
-                    else:
-                        line_number = _line_from_location(source_location) or 1
-                        index = max(0, min(len(lines) - 1, line_number - 1))
-                        start = max(0, index - radius)
-                        end = min(len(lines), index + radius + 1)
-                        excerpt_lines = [line[:220] for line in lines[start:end]]
-                        result = {
-                            "start_line": start + 1,
-                            "lines": excerpt_lines,
-                            "unavailable_reason": "",
-                        }
-        excerpt_cache[cache_key] = result
-        return result
+def _line_from_location(source_location: str) -> int | None:
+    match = re.search(r"L(\d+)", source_location or "")
+    return int(match.group(1)) if match else None
 
-    def _first_meaningful_excerpt_line(excerpt: dict) -> str:
-        for raw in excerpt.get("lines", []):
-            line = str(raw).strip()
-            if not line or line in {"{", "}", ")", "];"}:
-                continue
+
+def _read_node_excerpt(source_file: str, source_location: str, source_root: str = "", radius: int = 4) -> dict:
+    if not source_file:
+        return {"start_line": None, "lines": [], "unavailable_reason": "No source file recorded."}
+    if _path_is_secret_like(source_file):
+        return {"start_line": None, "lines": [], "unavailable_reason": "Source excerpt hidden for secret-like path."}
+    source_path, _, _ = _resolve_node_source(source_file, source_root)
+    if source_path is None:
+        return {"start_line": None, "lines": [], "unavailable_reason": "Source file is outside the active roots or unavailable."}
+    try:
+        lines = source_path.read_text(errors="replace").splitlines()
+    except Exception:
+        return {"start_line": None, "lines": [], "unavailable_reason": "Source file could not be read."}
+    if not lines:
+        return {"start_line": None, "lines": [], "unavailable_reason": "Source file is empty."}
+    index = max(0, min(len(lines) - 1, (_line_from_location(source_location) or 1) - 1))
+    start, end = max(0, index - radius), min(len(lines), index + radius + 1)
+    return {"start_line": start + 1, "lines": [line[:220] for line in lines[start:end]], "unavailable_reason": ""}
+
+
+def _first_meaningful_excerpt_line(excerpt: dict) -> str:
+    for raw in excerpt.get("lines", []):
+        line = str(raw).strip()
+        if line and line not in {"{", "}", ")", "];"}:
             return line[:160]
-        return ""
+    return ""
 
-    def _node_purpose(node: dict, excerpt: dict) -> str:
-        label = node.get("label") or node.get("id", "This node")
-        node_type = node.get("file_type", "code")
-        source_file = node.get("source_file", "")
+
+_PURPOSE_OPENING = {
+    "document": "{label} is a document node",
+    "rationale": "{label} is a rationale or decision-context node",
+}
+_PURPOSE_CLUE = {
+    "document": "the nearby text starts with",
+    "rationale": "the nearby evidence starts with",
+}
+
+
+def _node_purpose(node: dict, excerpt: dict) -> str:
+    label = node.get("label") or node.get("id", "This node")
+    node_type = node.get("file_type", "code")
+    source_file = node.get("source_file", "")
+    clue = _first_meaningful_excerpt_line(excerpt)
+    if node_type in _PURPOSE_OPENING:
+        base = _PURPOSE_OPENING[node_type].format(label=label)
+        where = "from"
+        clue_text = _PURPOSE_CLUE[node_type]
+    else:
         metadata = node.get("metadata") or {}
-        kind = str(metadata.get("kind", "")).replace("_", " ").strip()
+        descriptor = str(metadata.get("kind", "")).replace("_", " ").strip() or "code symbol"
         language = str(metadata.get("language", "")).strip()
-        clue = _first_meaningful_excerpt_line(excerpt)
+        base = f"{label} appears to be a {language + ' ' if language else ''}{descriptor}"
+        where = "in"
+        clue_text = "the source nearby starts with"
+    if source_file:
+        base += f" {where} {source_file}"
+    if clue:
+        base += f"; {clue_text}: {clue}"
+    return base + "."
 
-        if node_type == "document":
-            base = f"{label} is a document node"
-            if source_file:
-                base += f" from {source_file}"
-            if clue:
-                base += f"; the nearby text starts with: {clue}"
-            return base + "."
 
-        if node_type == "rationale":
-            base = f"{label} is a rationale or decision-context node"
-            if source_file:
-                base += f" from {source_file}"
-            if clue:
-                base += f"; the nearby evidence starts with: {clue}"
-            return base + "."
+def _evidence_node(node: dict, overlay_context: dict) -> dict:
+    """What the Evidence canvas needs to draw, filter and match a node. No file reads."""
+    source_root = str(node.get("source_root") or "").strip()
+    source_root_name = str(node.get("source_root_name") or "").strip() or (Path(source_root).name if source_root else "")
+    payload = {
+        "id": node["id"],
+        "label": node.get("label", node["id"]),
+        "type": node.get("file_type", "code"),
+        "cluster": _node_cluster_id(node),
+        "source_file": node.get("source_file", ""),
+        "source_location": node.get("source_location", ""),
+        "source_root": source_root,
+        "source_root_name": source_root_name,
+        "repo": _node_workspace_label(node),
+        "container": _evidence_container(node),
+        "relative_path": "/".join(_node_relative_source_parts(node)) or node.get("source_file", ""),
+        "origin": node.get("_origin", ""),
+        "signal_tier": node.get("signal_tier", "evidence"),
+        "importance_tier": node.get("importance_tier", "evidence"),
+        "signal_reason": node.get("signal_reason", "supporting evidence"),
+        "importance_reason": node.get("importance_reason", node.get("signal_reason", "supporting evidence")),
+    }
+    overlay = _evidence_overlay(node, payload, overlay_context)
+    payload.update({
+        "decision_classification": overlay.get("decision_classification", ""),
+        "decision_count": overlay.get("decision_count", 0),
+        "recommendation_count": overlay.get("recommendation_count", 0),
+        "queued_action_count": overlay.get("queued_action_count", 0),
+    })
+    return payload
 
-        descriptor = kind or "code symbol"
-        if language:
-            descriptor = f"{language} {descriptor}"
-        base = f"{label} appears to be a {descriptor}"
-        if source_file:
-            base += f" in {source_file}"
-        if clue:
-            base += f"; the source nearby starts with: {clue}"
-        return base + "."
 
-    all_nodes = [n for n in g.get("nodes", []) if isinstance(n, dict)]
+def _evidence_overlay(node: dict, payload: dict, overlay_context: dict) -> dict:
+    terms = overlay_terms_for_node({**node, **payload}, workspace_label=payload["repo"], cluster_id=payload["cluster"])
+    return decision_overlay_for_terms(terms, overlay_context)
+
+
+def _evidence_node_detail(node: dict, overlay_context: dict) -> dict:
+    """A node with its source excerpt, purpose and provenance, for the inspector."""
+    payload = _evidence_node(node, overlay_context)
+    source_file, source_location = payload["source_file"], payload["source_location"]
+    _, resolved_root, relative_path = _resolve_node_source(source_file, payload["source_root"])
+    excerpt = _read_node_excerpt(source_file, source_location, payload["source_root"])
+    if resolved_root:
+        payload["source_root"] = str(resolved_root)
+        payload["relative_path"] = relative_path
+    payload.update({
+        "metadata": node.get("metadata") or {},
+        "symbol": node.get("label", node["id"]),
+        "purpose": _node_purpose(node, excerpt),
+        "source_excerpt": excerpt,
+        "decision_overlay": _evidence_overlay(node, payload, overlay_context),
+    })
+    return payload
+
+
+def _evidence_group_test(nodes: Iterable[dict], project: str | None, group: str) -> tuple[Callable[[dict], bool], str]:
+    """Membership of one Overview group at the given level, grouped exactly as /graph/summary does."""
+    selection = _load_cluster_selection()
+    sel_sources = selection.get("sources", ["local", "sharepoint", "onenote"])
+    basis = [
+        n for n in nodes
+        if _is_node_selected(n, sel_sources, selection.get("clusters")) and is_visible_signal_node(n)
+    ]
+    get_cluster, labels, _ = _summary_cluster_getter(basis, project)
+    for n in basis:
+        get_cluster(n)  # fills the labels
+    return (lambda node: get_cluster(node) == group), labels.get(group, group)
+
+
+def _evidence_scope(
+    index: _evidence.EvidenceGraph,
+    visible: Callable[[dict], bool],
+    *,
+    node_id: str | None,
+    depth: int,
+    project: str | None,
+    group: str | None,
+) -> tuple[list[str], dict, bool]:
+    """The node IDs of the requested scope, a description of it, and whether it was cut short."""
+    if node_id:
+        depth = max(1, min(2, depth))
+        try:
+            ids, truncated = index.neighbourhood(node_id, depth=depth, allowed=visible, limit=NEIGHBOURHOOD_MAX_NODES)
+        except KeyError:
+            raise HTTPException(status_code=404, detail=f"Node not in the active graph: {node_id}") from None
+        label = str(index.nodes[node_id].get("label") or node_id)
+        return ids, {"kind": "neighbourhood", "node_id": node_id, "label": label, "depth": depth}, truncated
+    if group:
+        in_group, label = _evidence_group_test(index.nodes.values(), project, group)
+        ids = [i for i, n in index.nodes.items() if visible(n) and in_group(n)]
+        return ids, {"kind": "group", "project": project, "group": group, "label": label}, False
+    return [i for i, n in index.nodes.items() if visible(n)], {"kind": "all"}, False
+
+
+@app.get("/graph/evidence")
+def graph_evidence(
+    group: str | None = None,
+    project: str | None = None,
+    node_id: str | None = None,
+    depth: int = 1,
+    include_low_signal: bool = False,
+    knowledge_only: bool = False,
+    max_nodes: int = EVIDENCE_MAX_NODES,
+) -> dict:
+    """Nodes and links for one Evidence scope: a node's neighbourhood, an Overview group, or everything."""
+    graph, index = _evidence_graph()
+    all_nodes = list(index.nodes.values())
     counts_by_signal = signal_counts(all_nodes)
-    counts_by_importance = importance_counts(all_nodes)
-    excluded_node_count = _workspace_scope_removed_node_count(g)
-    effective_knowledge_only = bool(knowledge_only) and not include_low_signal
-    baseline_visible_node_ids = {
-        n["id"]
-        for n in all_nodes
-        if is_visible_signal_node(n, include_low_signal=include_low_signal)
-    }
-    visible_node_ids = {
-        n["id"]
-        for n in all_nodes
-        if is_visible_signal_node(n, include_low_signal=include_low_signal)
-        and (not effective_knowledge_only or is_visible_knowledge_node(n))
-    }
-    knowledge_hidden_node_count = len(baseline_visible_node_ids - visible_node_ids)
-    effective_max_nodes = max(100, min(50000, int(max_nodes)))
-    if len(visible_node_ids) > effective_max_nodes and not force:
-        raise HTTPException(
-            status_code=413,
-            detail={
-                "code": "GRAPH_FULL_TOO_LARGE",
-                "message": (
-                    "Full evidence graph is too large for default browser rendering. "
-                    "Use the overview/drilldown map or narrow the workspace scope."
-                ),
-                "visible_node_count": len(visible_node_ids),
-                "max_nodes": effective_max_nodes,
-                "total_node_count": len(all_nodes),
-                "hidden_node_count": counts_by_signal.get("evidence", 0) + counts_by_signal.get("hidden", 0),
-                "knowledge_hidden_node_count": knowledge_hidden_node_count,
-            },
-        )
-
-    overlay_context = _map_decision_overlay_context()
-    nodes = []
-    for n in all_nodes:
-        if n.get("id") not in visible_node_ids:
-            continue
-        source_file = n.get("source_file", "")
-        source_location = n.get("source_location", "")
-        node_source_root = str(n.get("source_root") or "").strip()
-        _, source_root, relative_path = _resolve_source(source_file, node_source_root)
-        excerpt = _read_node_excerpt(source_file, source_location, node_source_root)
-        source_root_text = str(source_root) if source_root else node_source_root
-        source_root_name = str(n.get("source_root_name") or "").strip()
-        if not source_root_name and source_root_text:
-            source_root_name = Path(source_root_text).name
-        relative_source_path = relative_path or "/".join(_node_relative_source_parts(n)) or source_file
-        node_payload = {
-            "id": n["id"],
-            "label": n.get("label", n["id"]),
-            "type": n.get("file_type", "code"),
-            "cluster": _node_cluster_id(n),
-            "source_file": source_file,
-            "source_location": source_location,
-            "source_root": source_root_text,
-            "source_root_name": source_root_name,
-            "repo": _node_workspace_label(n),
-            "container": _container(n),
-            "relative_path": relative_source_path,
-            "origin": n.get("_origin", ""),
-            "metadata": n.get("metadata") or {},
-            "symbol": n.get("label", n["id"]),
-            "purpose": _node_purpose(n, excerpt),
-            "source_excerpt": excerpt,
-            "signal_tier": n.get("signal_tier", "evidence"),
-            "signal_reason": n.get("signal_reason", "supporting evidence"),
-            "importance_tier": n.get("importance_tier", "evidence"),
-            "importance_reason": n.get("importance_reason", n.get("signal_reason", "supporting evidence")),
-        }
-        overlay_terms = overlay_terms_for_node(
-            {**n, **node_payload},
-            workspace_label=_node_workspace_label(n),
-            cluster_id=_node_cluster_id(n),
-        )
-        node_overlay = decision_overlay_for_terms(overlay_terms, overlay_context)
-        node_payload["decision_overlay"] = node_overlay
-        node_payload["decision_classification"] = node_overlay.get("decision_classification", "")
-        node_payload["decision_count"] = node_overlay.get("decision_count", 0)
-        node_payload["recommendation_count"] = node_overlay.get("recommendation_count", 0)
-        node_payload["queued_action_count"] = node_overlay.get("queued_action_count", 0)
-        nodes.append(node_payload)
-
-    seen: set[str] = set()
-    edges = []
-    for lnk in g.get("links", []):
-        source = str(lnk.get("source", ""))
-        target = str(lnk.get("target", ""))
-        if source not in visible_node_ids or target not in visible_node_ids:
-            continue
-        key = f"{source}::{target}"
-        if key in seen:
-            continue
-        seen.add(key)
-        edges.append({
-            "source": source,
-            "target": target,
-            "relation": lnk.get("relation", ""),
-            "weight": float(lnk.get("weight", 1.0)),
+    visible = _evidence_visibility(include_low_signal, knowledge_only)
+    ids, scope, truncated = _evidence_scope(index, visible, node_id=node_id, depth=depth, project=project, group=group)
+    effective_knowledge_only = knowledge_only and not include_low_signal
+    knowledge_hidden = 0
+    if effective_knowledge_only:
+        baseline = _evidence_visibility(include_low_signal, False)
+        knowledge_hidden = sum(1 for n in all_nodes if baseline(n)) - sum(1 for n in all_nodes if visible(n))
+    hidden_low_signal = counts_by_signal.get("evidence", 0) + counts_by_signal.get("hidden", 0)
+    limit = max(100, min(50000, int(max_nodes)))
+    if len(ids) > limit:
+        raise HTTPException(status_code=413, detail={
+            "code": "EVIDENCE_TOO_LARGE",
+            "message": (
+                "This Evidence scope is too large to draw. Open one Overview group in Evidence, "
+                "search for a file or symbol, or narrow the workspace scope."
+            ),
+            "scope": scope,
+            "visible_node_count": len(ids),
+            "max_nodes": limit,
+            "total_node_count": len(all_nodes),
         })
-
-    low_signal_hidden = counts_by_signal.get("evidence", 0) + counts_by_signal.get("hidden", 0)
+    overlay_context = _map_decision_overlay_context()
+    edges = index.edges_among(set(ids))
     return {
-        "node_count": len(nodes),
+        "scope": scope,
+        "truncated": truncated,
+        "node_count": len(ids),
         "edge_count": len(edges),
         "total_node_count": len(all_nodes),
-        "visible_node_count": len(nodes),
-        "hidden_node_count": 0 if include_low_signal else low_signal_hidden,
-        "excluded_node_count": excluded_node_count,
+        "visible_node_count": len(ids),
+        "hidden_node_count": 0 if include_low_signal else hidden_low_signal,
+        "excluded_node_count": _workspace_scope_removed_node_count(graph),
         "signal_counts": counts_by_signal,
-        "importance_counts": counts_by_importance,
+        "importance_counts": importance_counts(all_nodes),
         "include_low_signal": include_low_signal,
         "knowledge_only": effective_knowledge_only,
-        "knowledge_hidden_node_count": knowledge_hidden_node_count,
-        "nodes": nodes,
-        "edges": edges,
+        "knowledge_hidden_node_count": knowledge_hidden,
+        "nodes": [_evidence_node(index.nodes[i], overlay_context) for i in ids],
+        "edges": [
+            {"source": e.source, "target": e.target, "relation": e.relation, "weight": e.weight}
+            for e in edges
+        ],
     }
+
+
+@app.get("/graph/search")
+def graph_search(q: str = Query(..., min_length=1, max_length=200), limit: int = 20) -> dict:
+    """Nodes in the selected sources and repositories whose label, ID or path match `q`."""
+    _, index = _evidence_graph()
+    selection = _load_cluster_selection()
+    sel_sources = selection.get("sources", ["local", "sharepoint", "onenote"])
+    sel_clusters = selection.get("clusters")
+
+    def allowed(node: dict) -> bool:
+        return is_visible_signal_node(node, include_low_signal=True) and _is_node_selected(node, sel_sources, sel_clusters)
+
+    matches = index.search(q, allowed=allowed, preferred=is_visible_signal_node, limit=max(1, min(50, limit)))
+    return {
+        "query": q,
+        "results": [
+            {
+                "id": m.node["id"],
+                "label": m.node.get("label", m.node["id"]),
+                "type": m.node.get("file_type", "code"),
+                "repo": _node_workspace_label(m.node),
+                "relative_path": "/".join(_node_relative_source_parts(m.node)) or m.node.get("source_file", ""),
+                "source_location": m.node.get("source_location", ""),
+                "signal_tier": m.node.get("signal_tier", "evidence"),
+                "exact": m.exact,
+            }
+            for m in matches
+        ],
+    }
+
+
+@app.get("/graph/node")
+def graph_node(node_id: str) -> dict:
+    """One node with its source excerpt, purpose and decision context."""
+    _, index = _evidence_graph()
+    node = index.nodes.get(node_id)
+    if node is None or str(node.get("signal_tier") or "") == "excluded":
+        raise HTTPException(status_code=404, detail=f"Node not in the active graph: {node_id}")
+    return _evidence_node_detail(dict(node), _map_decision_overlay_context())
 
 
 # ---------------------------------------------------------------------------
@@ -1623,24 +1672,23 @@ def _packet_evidence_nodes(rec: dict) -> list[dict]:
     if not terms:
         return []
     try:
-        graph = graph_full()
-    except Exception:
+        _, index = _evidence_graph()
+    except HTTPException:
         return []
 
-    nodes = graph.get("nodes", [])
-    by_id = {str(n.get("id", "")): n for n in nodes}
-    by_label = {str(n.get("label", "")): n for n in nodes}
+    visible = {node_id: node for node_id, node in index.nodes.items() if is_visible_signal_node(node)}
+    by_label: dict[str, dict] = {}
+    for node in visible.values():
+        by_label.setdefault(str(node.get("label", "")), node)
+    overlay_context = _map_decision_overlay_context()
     picked: list[dict] = []
     seen: set[str] = set()
     for term in terms:
-        node = by_id.get(term) or by_label.get(term)
-        if not node:
+        node = visible.get(term) or by_label.get(term)
+        if not node or node["id"] in seen:
             continue
-        node_id = str(node.get("id", ""))
-        if node_id in seen:
-            continue
-        picked.append(_compact_packet_node(node))
-        seen.add(node_id)
+        picked.append(_compact_packet_node(_evidence_node_detail(dict(node), overlay_context)))
+        seen.add(node["id"])
         if len(picked) >= 8:
             break
     return picked

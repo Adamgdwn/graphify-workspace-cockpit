@@ -81,7 +81,7 @@ manual checklist protects the click path.
    - `Untriaged Overlaps`
 3. Click `Ask`, submit `What projects are in this workspace?`, and confirm an answer plus `Evidence nodes`.
 4. Click one evidence node and confirm the app moves to `Map` with a focus notice for Ask evidence.
-5. In `Map`, confirm the mode switch shows `Explore`, `Trace`, `Overlap`, and `Review`.
+5. In `Map`, confirm the mode switch shows `Explore`, `Trace`, `Overlap`, and `Review`. Type a file or symbol name in `Find a file or symbol`, pick a result, and confirm Evidence opens around that node with its source excerpt in the inspector. Select an Overview group and confirm `Open in Evidence` shows only that group.
 6. Open `Overlap` and confirm the panel lists overlap findings from the last findings scan (needs `python -m backend.lookup index scan`), filtered by method and review status, each with `Show on map`, `Triage` (local Ollama), `Create task` and `Dismiss as intended`.
 7. Click `Show on map` on one finding and confirm its repository groups (Overview) or file nodes (Evidence) are outlined in amber with a focus notice.
 8. Click `Decisions`, create or edit one low-risk demo decision, and confirm it appears in the active decision list.

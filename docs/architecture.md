@@ -33,7 +33,7 @@ Graphify Workspace Cockpit is a local web application that turns a Graphify `gra
 
 1. User loads cockpit → Command Center fetches current recommendations, actions, overlap status, and graph health signals
 2. User asks a question (Ask tab) → backend selects graphify tool path, runs CLI with cluster-filtered context, optionally synthesizes with Ollama, returns answer + evidence nodes
-3. User inspects map → frontend renders Cytoscape.js at project/cluster level; click expands to file level on demand; source chip shows active source count
+3. User inspects map → frontend renders Cytoscape.js at project/cluster level from `/graph/summary`; Evidence (file level) loads one scope at a time from `/graph/evidence` (the whole graph when it is small, one group, or a node's neighbourhood), search comes from `/graph/search`, and an opened node's excerpt and purpose from `/graph/node`; source chip shows active source count
 4. Model generates recommendation → backend runs Ollama prompt against cluster-filtered graph context, writes structured card to `workspace/state/recommendations/`
 5. User reviews decision packet → backend assembles recommendation, evidence-node provenance, overlap dossier, related decisions, queued action state, next approval gate, and Markdown export text without mutating state
 6. User accepts recommendation → backend writes action record to `workspace/state/action-queue/`; no execution without explicit approval

@@ -13,6 +13,14 @@ import type { ActiveCockpitContextHandler } from "../domain/cockpitContext";
 import type { WorkspaceScopeProfile } from "../components/WorkspaceScopePicker";
 import { WorkingStatus } from "../components/WorkingStatus";
 import { MapOverlapPanel } from "../components/MapOverlapPanel";
+import { MapSearch } from "../components/MapSearch";
+import {
+  ALL_EVIDENCE,
+  evidencePath,
+  evidenceScopeText,
+  searchGraph,
+  type EvidenceScope,
+} from "../domain/evidence";
 
 // ── Extension registration (once per page lifetime) ───────────────────────
 
@@ -156,7 +164,8 @@ interface RebuildStatus {
   } | null;
 }
 
-// Full graph (all raw nodes/edges)
+// Evidence: one scope of the workspace graph (/graph/evidence). Excerpt, purpose,
+// metadata and the decision overlay arrive only from /graph/node, for the opened node.
 interface FullNode {
   id: string;
   label: string;
@@ -197,6 +206,9 @@ interface FullEdge {
 }
 
 interface FullGraph {
+  scope?: { kind: string; label?: string };
+  truncated?: boolean;
+  requestKey?: string;  // the request that loaded it, set client-side
   node_count: number;
   edge_count: number;
   total_node_count?: number;
@@ -1184,6 +1196,19 @@ function nodeMatchesLocation(node: FullNode, location: FindingLocation): boolean
   return file.includes(`/${location.repo}/`) || !/^([a-zA-Z]:)?\//.test(file);
 }
 
+// A finding location handle from the lookup index: "repo:path", optionally with ":start-end".
+// A drive-letter path ("C:/...") is not one: repository names are longer than one character.
+function parseLocationHandle(text: string): { repo: string; path: string } | null {
+  const match = /^([^:/\\]{2,}):([^:]+?)(?::\d+(?:-\d+)?)?$/.exec(text.trim());
+  return match ? { repo: match[1], path: normalizedPath(match[2]) } : null;
+}
+
+// The repositories on this map, by folder name, from the generated workspace scope.
+function scopeRepoNames(summary: GraphSummary | null): Set<string> {
+  return new Set((summary?.workspace_scope?.included_paths ?? [])
+    .map((path) => normalizedPath(path).split("/").filter(Boolean).pop() ?? ""));
+}
+
 const FULL_CY_STYLE: object[] = [
   {
     selector: "node",
@@ -1432,6 +1457,10 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<SummaryNode | null>(null);
   const [selectedFull, setSelectedFull] = useState<FullNode | null>(null);
+  const [nodeDetail, setNodeDetail] = useState<FullNode | null>(null);
+  const [evidenceScope, setEvidenceScope] = useState<EvidenceScope>(ALL_EVIDENCE);
+  const [pendingFocusId, setPendingFocusId] = useState<string | null>(null);
+  const evidenceRequestRef = useRef(0);
   const [focusFingerprint, setFocusFingerprint] = useState<string | null>(null);
   const [breadcrumb, setBreadcrumb] = useState<string[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
@@ -1612,23 +1641,6 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
     return true;
   }
 
-  function focusVisibleCluster(clusterId: string, notice: string) {
-    const cy = cyRef.current;
-    if (!cy) return false;
-    const wanted = normalizeLookup(clusterId);
-    const nodes = cy.nodes().filter((node: any) => normalizeLookup(String(node.data("cluster") ?? "")) === wanted);
-    if (!nodes || nodes.empty()) return false;
-    cy.batch(() => {
-      cy.nodes().removeClass("selected");
-      cy.edges().removeClass("highlighted");
-      nodes.addClass("selected");
-      nodes.connectedEdges().addClass("highlighted");
-    });
-    cy.fit(nodes, 80);
-    setFocusNotice({ tone: "info", text: notice });
-    return true;
-  }
-
   // Fetch decisions (non-critical — silently ignored if backend down)
   useEffect(() => {
     apiFetch(`/decisions`)
@@ -1665,9 +1677,8 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
     if (!cy || mapRendering) return;  // wait for the canvas the current view builds
     cy.nodes().removeClass("finding-match");
     if (!shownFinding) return;
-    // Repositories on this map, by folder name. A location in another repository has no node here.
-    const scopeRepos = new Set((summary?.workspace_scope?.included_paths ?? [])
-      .map((path) => normalizedPath(path).split("/").filter(Boolean).pop() ?? ""));
+    // A location in a repository that is not on this map has no node here.
+    const scopeRepos = scopeRepoNames(summary);
     const locations = shownFinding.locations.filter((location) => !scopeRepos.size || scopeRepos.has(location.repo));
     // Summary groups are repositories on a multi-repository map, or a repository's top folders and root files.
     const groups = new Set(locations.flatMap((location) => [location.repo, location.path.split("/")[0]]));
@@ -1733,6 +1744,8 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
     setSelected(null);
     setSelectedFull(null);
     setFullGraph(null);
+    setEvidenceScope(ALL_EVIDENCE);
+    setPendingFocusId(null);
     setFilter("all");
     setPathMode(false);
     setPathSource(null);
@@ -1772,7 +1785,7 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
       if (!project && data.total_nodes > FULL_GRAPH_NODE_LIMIT) {
         setFocusNotice({
           tone: "warn",
-          text: `Overview is ready. Evidence view is capped at ${FULL_GRAPH_NODE_LIMIT.toLocaleString()} visible nodes, and this scope has ${data.total_nodes.toLocaleString()}. Select a narrower scope or drill into a smaller project before opening Evidence.`,
+          text: `Overview is ready. This scope has ${data.total_nodes.toLocaleString()} visible nodes, more than Evidence draws at once (${FULL_GRAPH_NODE_LIMIT.toLocaleString()}). Select a group and choose Open in Evidence, or find a file or symbol.`,
         });
       }
       setScopeGate("ready");
@@ -1920,32 +1933,73 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
     };
   }, [pollRebuildStatus, stopRebuildPolling]);
 
+  const evidenceRequest = evidencePath(
+    evidenceScope,
+    { includeLowSignal: showLowSignal, knowledgeOnly },
+    FULL_GRAPH_NODE_LIMIT,
+  );
+
   const fetchFullGraph = useCallback(async () => {
-    const effectiveKnowledgeOnly = knowledgeOnly && !showLowSignal;
-    if (
-      fullGraph
-      && Boolean(fullGraph.include_low_signal) === showLowSignal
-      && Boolean(fullGraph.knowledge_only) === effectiveKnowledgeOnly
-    ) return; // already loaded
+    if (fullGraph?.requestKey === evidenceRequest) return; // already loaded
+    const request = ++evidenceRequestRef.current;
     setFullLoading(true);
     try {
-      const params = new URLSearchParams();
-      if (showLowSignal) params.set("include_low_signal", "true");
-      if (effectiveKnowledgeOnly) params.set("knowledge_only", "true");
-      params.set("max_nodes", String(FULL_GRAPH_NODE_LIMIT));
-      const qs = params.toString() ? `?${params.toString()}` : "";
-      const res = await apiFetch(`/graph/full${qs}`);
+      const res = await apiFetch(evidenceRequest);
+      if (request !== evidenceRequestRef.current) return; // a newer scope was asked for
+      if (res.status === 413) {
+        setViewMode("summary");
+        setFocusNotice({ tone: "warn", text: await apiErrorMessage(res) });
+        return;
+      }
       if (!res.ok) throw new Error(await apiErrorMessage(res));
       const data: FullGraph = await res.json();
+      if (request !== evidenceRequestRef.current) return;
       setMapRendering(true);
-      setFullGraph(data);
+      setFullGraph({ ...data, requestKey: evidenceRequest });
     } catch (e) {
+      if (request !== evidenceRequestRef.current) return;
       setError(e instanceof Error ? e.message : String(e));
       setMapRendering(false);
     } finally {
-      setFullLoading(false);
+      if (request === evidenceRequestRef.current) setFullLoading(false);
     }
-  }, [fullGraph, knowledgeOnly, showLowSignal]);
+  }, [evidenceRequest, fullGraph]);
+
+  function openEvidence(scope: EvidenceScope, focusId: string | null = null) {
+    setEvidenceScope(scope);
+    setPendingFocusId(focusId);
+    if (focusId) setFilter("all");
+    setSelected(null);
+    setSelectedFull(null);
+    setPathMode(false);
+    setPathNoRoute(false);
+    setViewMode("full");
+  }
+
+  // After a scope that was opened for one node has drawn, select that node.
+  useEffect(() => {
+    if (!pendingFocusId || viewMode !== "full" || mapRendering || fullLoading) return;
+    if (fullGraph?.requestKey !== evidenceRequest) return;
+    setPendingFocusId(null);
+    const node = fullNodeMap[pendingFocusId];
+    if (node && focusVisibleNode(node.id, `Showing ${node.label} and its links.`)) {
+      setSelectedFull(node);
+      return;
+    }
+    setFocusNotice({ tone: "warn", text: "That node is hidden by the current filters." });
+  }, [pendingFocusId, viewMode, mapRendering, fullLoading, fullGraph, evidenceRequest, fullNodeMap]);
+
+  // The inspector's excerpt, purpose and decisions, for the opened node only.
+  useEffect(() => {
+    setNodeDetail(null);
+    if (!selectedFull) return;
+    let cancelled = false;
+    apiFetch(`/graph/node?node_id=${encodeURIComponent(selectedFull.id)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((detail: FullNode | null) => { if (!cancelled) setNodeDetail(detail); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [selectedFull]);
 
   // When switching to full mode, load the full graph once
   useEffect(() => {
@@ -2197,77 +2251,60 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
       return;
     }
 
-    if (viewMode !== "full") {
-      setKnowledgeOnly(false);
-      setViewMode("full");
-      return;
-    }
-
-    if (knowledgeOnly) {
-      setKnowledgeOnly(false);
-      setFullGraph(null);
-      return;
-    }
-
-    if (!fullGraph) {
-      fetchFullGraph();
-      return;
-    }
-
-    const candidates = evidenceCandidates(activeContext);
-    const normalized = new Set(candidates.map(normalizeLookup));
-    const match = fullGraph.nodes.find((n) =>
-      normalized.has(normalizeLookup(n.id)) || normalized.has(normalizeLookup(n.label))
-    );
+    // Wait for the Overview: loading it resets the notice and the Evidence scope.
+    if (!summary) return;
+    appliedContextKeyRef.current = key;
     const requested = contextLabel(activeContext);
     const sourceLabel = contextSourceLabel(activeContext);
-
-    if (!match) {
-      const clusterMatch = [...new Set(fullGraph.nodes.map((n) => n.cluster).filter(Boolean))]
-        .find((cluster) => normalized.has(normalizeLookup(cluster)));
-      if (clusterMatch) {
-        if (filter !== "all") {
-          setFilter("all");
-          return;
+    const candidates = evidenceCandidates(activeContext);
+    const scopeRepos = scopeRepoNames(summary);
+    // No cleanup cancel: StrictMode re-runs this effect, and the key check drops a lookup a newer context replaced.
+    void (async () => {
+      let elsewhere = "";
+      for (const candidate of candidates) {
+        // A finding handle names a file: find that file's node, in a repository on this map.
+        const handle = parseLocationHandle(candidate);
+        if (handle && scopeRepos.size && !scopeRepos.has(handle.repo)) {
+          elsewhere ||= handle.repo;
+          continue;
         }
-
-        if (selectedClusters && !selectedClusters.has(clusterMatch)) {
-          setSelectedClusters(null);
-          return;
-        }
-
-        if (!focusVisibleCluster(clusterMatch, `${sourceLabel}: ${requested}`)) return;
-        setSelectedFull(null);
-        setSelected(null);
+        const results = await searchGraph(handle ? handle.path : candidate).catch(() => []);
+        if (appliedContextKeyRef.current !== key) return;
+        const inFile = handle
+          ? results.filter((r) => {
+            const path = normalizedPath(r.relative_path);
+            return path === handle.path || path.endsWith(`/${handle.path}`);
+          })
+          : [];
+        const found = handle
+          ? inFile.find((r) => r.label === handle.path.split("/").pop()) ?? inFile[0]
+          : results.find((result) => result.exact);
+        if (!found) continue;
+        setKnowledgeOnly(false);
         setShowOverlap(false);
         setShownFinding(null);
-        appliedContextKeyRef.current = key;
+        openEvidence({ kind: "neighbourhood", nodeId: found.id, label: found.label }, found.id);
+        setFocusNotice({ tone: "info", text: `${sourceLabel}: ${requested}` });
         return;
       }
-
-      setSelectedFull(null);
-      setFocusNotice({ tone: "warn", text: `${sourceLabel} not found in the active graph: ${requested}` });
-      appliedContextKeyRef.current = key;
-      return;
-    }
-
-    if (filter !== "all") {
-      setFilter("all");
-      return;
-    }
-
-    if (selectedClusters && !selectedClusters.has(match.cluster)) {
-      setSelectedClusters(null);
-      return;
-    }
-
-    if (!focusVisibleNode(match.id, `${sourceLabel}: ${requested}`)) return;
-    setSelectedFull(match);
-    setSelected(null);
-    setShowOverlap(false);
-    setShownFinding(null);
-    appliedContextKeyRef.current = key;
-  }, [activeContext, fetchFullGraph, filter, fullGraph, knowledgeOnly, selectedClusters, viewMode]);
+      // Not a node: perhaps an Overview group (a repository or folder).
+      const wanted = new Set(candidates.map(normalizeLookup));
+      const group = summaryRef.current?.nodes.find((n) => wanted.has(normalizeLookup(n.id)) || wanted.has(normalizeLookup(n.label)));
+      if (group) {
+        setShowOverlap(false);
+        setShownFinding(null);
+        openEvidence({ kind: "group", project: summaryRef.current?.project ?? null, group: group.id, label: group.label });
+        setFocusNotice({ tone: "info", text: `${sourceLabel}: ${requested}` });
+        return;
+      }
+      setFocusNotice({
+        tone: "warn",
+        text: elsewhere
+          ? `${sourceLabel}: ${requested} is in ${elsewhere}, which is not on this map.`
+          : `${sourceLabel} not found in the active graph: ${requested}`,
+      });
+    })();
+  }, [activeContext, summary]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Apply type filter via class toggling (no re-layout) — summary mode only.
   // Full mode re-runs its init effect to rebuild elements via buildFullElements.
@@ -2319,7 +2356,7 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
         setViewMode("summary");
         setFocusNotice({
           tone: "info",
-          text: `Using summary trace because Evidence view is capped at ${FULL_GRAPH_NODE_LIMIT.toLocaleString()} visible nodes for this scope. Narrow the scope to trace file-level paths.`,
+          text: "Tracing on the Overview: open a group in Evidence, or find a file or symbol, to trace file-level paths.",
         });
       } else {
         setViewMode("full");
@@ -2451,6 +2488,7 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
   const selectedConnections = selected?.connections ?? [];
 
   const activeMapMode = MAP_MODES.find((mode) => mode.id === mapMode) ?? MAP_MODES[0];
+  const inspected = selectedFull && nodeDetail?.id === selectedFull.id ? nodeDetail : selectedFull;
   const hiddenLowSignalCount = lowSignalCount(fullGraph, summary);
   const excludedFromScopeCount = excludedNodeCount(fullGraph, summary);
   const importanceCounts = fullGraph?.importance_counts ?? summary?.importance_counts ?? {};
@@ -2458,14 +2496,15 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
   const knowledgeHiddenCount = fullGraph?.knowledge_hidden_node_count ?? 0;
   const summaryVisibleNodeCount = summary?.total_nodes ?? 0;
   const summaryExceedsEvidenceCap = summaryVisibleNodeCount > FULL_GRAPH_NODE_LIMIT;
-  const broadEvidenceDisabled = !fullGraph && summaryExceedsEvidenceCap;
+  // Evidence for the whole scope is off when it is too big; a group, search or neighbourhood still opens.
+  const broadEvidenceDisabled = evidenceScope.kind === "all" && summaryExceedsEvidenceCap;
   const usingFastFullLayout = useMemo(
     () => Boolean(fullGraph && viewMode === "full" && shouldUseFastFullLayout(fullGraph, filter, selectedClusters)),
     [fullGraph, filter, selectedClusters, viewMode],
   );
   const mapWorkPending = loading || (fullLoading && viewMode === "full") || mapRendering;
   const mapWorkLabel = fullLoading && viewMode === "full"
-    ? (knowledgeOnly ? "Loading workspace knowledge" : "Loading full graph")
+    ? (knowledgeOnly ? "Loading workspace knowledge" : `Loading evidence: ${evidenceScopeText(evidenceScope)}`)
     : mapRendering
       ? "Rendering map"
       : "Building graph summary";
@@ -2593,7 +2632,7 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
             if (m === "full" && broadEvidenceDisabled) {
               setFocusNotice({
                 tone: "warn",
-                text: `Evidence view is capped at ${FULL_GRAPH_NODE_LIMIT.toLocaleString()} visible nodes. Narrow the scope or drill into a smaller project first.`,
+                text: `This scope is more than Evidence draws at once (${FULL_GRAPH_NODE_LIMIT.toLocaleString()} nodes). Select a group and choose Open in Evidence, or find a file or symbol.`,
               });
               return;
             }
@@ -2608,7 +2647,7 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
           disabled={m === "full" && broadEvidenceDisabled}
           title={
             m === "full" && broadEvidenceDisabled
-              ? "Narrow the workspace scope or drill into a smaller project before opening Evidence view."
+              ? "Too many nodes for one Evidence view: open a group from its panel, or find a file or symbol."
               : undefined
           }
           type="button"
@@ -2626,7 +2665,7 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
         if (broadEvidenceDisabled) {
           setFocusNotice({
             tone: "warn",
-            text: `Low Signal view would load more than ${FULL_GRAPH_NODE_LIMIT.toLocaleString()} visible nodes. Narrow the scope first.`,
+            text: `Low Signal view would load more than ${FULL_GRAPH_NODE_LIMIT.toLocaleString()} visible nodes. Open a group in Evidence first.`,
           });
           return;
         }
@@ -2664,11 +2703,11 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
           setViewMode("full");
           setPathMode(false);
           setPathNoRoute(false);
-        } else if (summaryExceedsEvidenceCap) {
+        } else if (broadEvidenceDisabled) {
           setViewMode("summary");
           setFocusNotice({
             tone: "warn",
-            text: `Evidence view is capped at ${FULL_GRAPH_NODE_LIMIT.toLocaleString()} visible nodes. Returned to Overview.`,
+            text: "This scope is too big for one Evidence view. Returned to Overview; open a group in Evidence instead.",
           });
         } else {
           setFocusNotice({ tone: "info", text: "Returning to Evidence view." });
@@ -2789,6 +2828,17 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
                 {excludedFromScopeCount ? <>&thinsp;·&thinsp;{excludedFromScopeCount.toLocaleString()}&thinsp;excluded</> : null}
               </span>
             )}
+            {viewMode === "full" && fullGraph && (
+              <span className="map-meta-pill map-evidence-scope">
+                Evidence: {evidenceScopeText(evidenceScope)}&thinsp;·&thinsp;{fullGraph.node_count.toLocaleString()}&thinsp;nodes
+                {fullGraph.truncated ? <>&thinsp;(nearest first; more links not shown)</> : null}
+                {evidenceScope.kind !== "all" && !summaryExceedsEvidenceCap && (
+                  <button type="button" className="map-evidence-scope-btn" onClick={() => openEvidence(ALL_EVIDENCE)}>
+                    Whole scope
+                  </button>
+                )}
+              </span>
+            )}
           </div>
 
           <div className="map-mode-switch" aria-label="Map mode">
@@ -2816,6 +2866,9 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
           </div>
 
           <div className="map-toolbar-right map-toolbar-all" aria-label="Map controls">
+            <MapSearch
+              onPick={(result) => openEvidence({ kind: "neighbourhood", nodeId: result.id, label: result.label }, result.id)}
+            />
             {viewModeControls}
             {typeFilterControls}
             {sourceSelector}
@@ -2851,7 +2904,7 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
 
           {!focusNotice && summaryExceedsEvidenceCap && viewMode !== "full" && (
             <div className="map-focus-notice map-focus-notice-warn">
-              This generated selection has {summaryVisibleNodeCount.toLocaleString()} visible nodes. Evidence opens up to {FULL_GRAPH_NODE_LIMIT.toLocaleString()}; narrow Workspace Scope or drill into a smaller group first.
+              This generated selection has {summaryVisibleNodeCount.toLocaleString()} visible nodes, more than Evidence draws at once ({FULL_GRAPH_NODE_LIMIT.toLocaleString()}). Select a group and choose Open in Evidence, or find a file or symbol.
             </div>
           )}
 
@@ -2917,100 +2970,100 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
         )}
 
         {/* Full-graph inspect panel */}
-        {selectedFull && viewMode === "full" && !showOverlap && (
+        {inspected && viewMode === "full" && !showOverlap && (
           <aside className="map-panel">
             <div className="map-panel-head">
-              <span className="map-panel-name">{selectedFull.label}</span>
+              <span className="map-panel-name">{inspected.label}</span>
               <button className="map-panel-close" onClick={() => { setSelectedFull(null); onActiveContextChange?.(null); }} aria-label="Close">✕</button>
             </div>
             <div className="map-panel-section">
-              <span className={`map-type-badge map-type-${selectedFull.type}`}>{selectedFull.type}</span>
+              <span className={`map-type-badge map-type-${inspected.type}`}>{inspected.type}</span>
               <span
                 className="map-type-badge"
-                style={{ color: clusterColor(selectedFull.cluster), borderColor: clusterColor(selectedFull.cluster) }}
+                style={{ color: clusterColor(inspected.cluster), borderColor: clusterColor(inspected.cluster) }}
               >
-                {selectedFull.cluster}
+                {inspected.cluster}
               </span>
               <span
-                className={`map-type-badge map-signal-badge map-signal-${selectedFull.signal_tier ?? "evidence"}`}
-                title={selectedFull.signal_reason || "Signal tier"}
+                className={`map-type-badge map-signal-badge map-signal-${inspected.signal_tier ?? "evidence"}`}
+                title={inspected.signal_reason || "Signal tier"}
               >
-                {signalTierLabel(selectedFull.signal_tier)}
+                {signalTierLabel(inspected.signal_tier)}
               </span>
               <span
-                className={`map-type-badge map-importance-badge map-importance-${selectedFull.importance_tier ?? "evidence"}`}
-                title={selectedFull.importance_reason || "File importance"}
+                className={`map-type-badge map-importance-badge map-importance-${inspected.importance_tier ?? "evidence"}`}
+                title={inspected.importance_reason || "File importance"}
               >
-                {importanceTierLabel(selectedFull.importance_tier)}
+                {importanceTierLabel(inspected.importance_tier)}
               </span>
-              <DecisionBadge classification={selectedFull.decision_overlay?.decision_classification || selectedFull.decision_classification} />
+              <DecisionBadge classification={inspected.decision_overlay?.decision_classification || inspected.decision_classification} />
             </div>
 
             <div className="map-inspector-block">
               <div className="map-inspector-title">What this appears to do</div>
               <p className="map-inspector-purpose">
-                {selectedFull.purpose || `${selectedFull.label} is a ${selectedFull.type} node. Source detail is limited for this item.`}
+                {inspected.purpose || (nodeDetail ? `${inspected.label} is a ${inspected.type} node. Source detail is limited for this item.` : "Loading source detail…")}
               </p>
             </div>
 
-            <DecisionContextBlock overlay={selectedFull.decision_overlay} />
+            <DecisionContextBlock overlay={inspected.decision_overlay} />
 
             <div className="map-provenance-grid">
               <div className="map-provenance-row">
                 <span>Repo</span>
-                <strong>{presentValue(selectedFull.repo || selectedFull.source_root_name)}</strong>
+                <strong>{presentValue(inspected.repo || inspected.source_root_name)}</strong>
               </div>
               <div className="map-provenance-row">
                 <span>Container</span>
-                <strong>{presentValue(selectedFull.container || selectedFull.cluster)}</strong>
+                <strong>{presentValue(inspected.container || inspected.cluster)}</strong>
               </div>
               <div className="map-provenance-row map-provenance-wide">
                 <span>Path</span>
-                <strong>{presentValue(selectedFull.relative_path || selectedFull.source_file)}</strong>
+                <strong>{presentValue(inspected.relative_path || inspected.source_file)}</strong>
               </div>
               <div className="map-provenance-row">
                 <span>Location</span>
-                <strong>{presentValue(selectedFull.source_location)}</strong>
+                <strong>{presentValue(inspected.source_location)}</strong>
               </div>
               <div className="map-provenance-row">
                 <span>Symbol</span>
-                <strong>{presentValue(selectedFull.symbol || selectedFull.label)}</strong>
+                <strong>{presentValue(inspected.symbol || inspected.label)}</strong>
               </div>
               <div className="map-provenance-row">
                 <span>Kind</span>
-                <strong>{presentValue(selectedFull.metadata?.kind || selectedFull.type)}</strong>
+                <strong>{presentValue(inspected.metadata?.kind || inspected.type)}</strong>
               </div>
               <div className="map-provenance-row">
                 <span>Language</span>
-                <strong>{presentValue(selectedFull.metadata?.language)}</strong>
+                <strong>{presentValue(inspected.metadata?.language)}</strong>
               </div>
               <div className="map-provenance-row">
                 <span>Origin</span>
-                <strong>{presentValue(selectedFull.origin)}</strong>
+                <strong>{presentValue(inspected.origin)}</strong>
               </div>
               <div className="map-provenance-row">
                 <span>Signal</span>
-                <strong>{presentValue(selectedFull.signal_reason)}</strong>
+                <strong>{presentValue(inspected.signal_reason)}</strong>
               </div>
               <div className="map-provenance-row">
                 <span>Importance</span>
-                <strong>{presentValue(selectedFull.importance_reason)}</strong>
+                <strong>{presentValue(inspected.importance_reason)}</strong>
               </div>
               <div className="map-provenance-row map-provenance-wide">
                 <span>Source root</span>
-                <strong>{presentValue(selectedFull.source_root)}</strong>
+                <strong>{presentValue(inspected.source_root)}</strong>
               </div>
               <div className="map-provenance-row map-provenance-wide">
                 <span>Node id</span>
-                <strong>{selectedFull.id}</strong>
+                <strong>{inspected.id}</strong>
               </div>
             </div>
 
-            {metadataEntries(selectedFull).length > 0 && (
+            {metadataEntries(inspected).length > 0 && (
               <div className="map-inspector-block">
                 <div className="map-inspector-title">Extra metadata</div>
                 <div className="map-metadata-list">
-                  {metadataEntries(selectedFull).map(([key, value]) => (
+                  {metadataEntries(inspected).map(([key, value]) => (
                     <div className="map-metadata-row" key={key}>
                       <span>{prettyMetadataKey(key)}</span>
                       <strong>{prettyMetadataValue(value)}</strong>
@@ -3022,32 +3075,49 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
 
             <div className="map-inspector-block">
               <div className="map-inspector-title">Source excerpt</div>
-              {selectedFull.source_excerpt?.lines?.length ? (
+              {inspected.source_excerpt?.lines?.length ? (
                 <pre className="map-source-excerpt">
-                  {selectedFull.source_excerpt.lines.map((line, idx) => {
-                    const lineNumber = (selectedFull.source_excerpt?.start_line ?? 1) + idx;
+                  {inspected.source_excerpt.lines.map((line, idx) => {
+                    const lineNumber = (inspected.source_excerpt?.start_line ?? 1) + idx;
                     return `${String(lineNumber).padStart(4, " ")}  ${line}`;
                   }).join("\n")}
                 </pre>
               ) : (
                 <div className="map-provenance-empty">
-                  {selectedFull.source_excerpt?.unavailable_reason || "No source excerpt available for this node."}
+                  {inspected.source_excerpt?.unavailable_reason || (nodeDetail ? "No source excerpt available for this node." : "Loading…")}
                 </div>
               )}
             </div>
 
             <div className="map-panel-actions">
+              {evidenceScope.kind === "neighbourhood" && evidenceScope.nodeId === inspected.id ? (
+                (evidenceScope.depth ?? 1) === 1 && (
+                  <button
+                    className="map-action-btn"
+                    onClick={() => openEvidence({ ...evidenceScope, depth: 2 }, inspected.id)}
+                  >
+                    Expand to two steps
+                  </button>
+                )
+              ) : (
+                <button
+                  className="map-action-btn"
+                  onClick={() => openEvidence({ kind: "neighbourhood", nodeId: inspected.id, label: inspected.label }, inspected.id)}
+                >
+                  Show neighbourhood
+                </button>
+              )}
               <button
                 className="map-action-btn"
-                onClick={() => startPathFrom(selectedFull.id)}
+                onClick={() => startPathFrom(inspected.id)}
               >
                 Trace path from here
               </button>
             </div>
 
-            {selectedFull.source_file && (
+            {inspected.source_file && (
               <div className="map-inspector-footnote">
-                Graph source: {selectedFull.source_file}
+                Graph source: {inspected.source_file}
               </div>
             )}
           </aside>
@@ -3164,8 +3234,8 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
                       className="map-action-btn"
                       onClick={() => {
                         setShowLowSignal(true);
-                        setViewMode("full");
-                        setFocusNotice({ tone: "info", text: "Opening Evidence with low-signal nodes included." });
+                        openEvidence({ kind: "group", project: summary?.project ?? null, group: selected.id, label: selected.label });
+                        setFocusNotice({ tone: "info", text: `Opening ${selected.label} in Evidence with low-signal nodes included.` });
                       }}
                     >
                       Show Low Signal
@@ -3232,6 +3302,14 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
                   Explore {selected.label}&thinsp;→
                 </button>
               )}
+              <button
+                className="map-action-btn"
+                disabled={selected.node_count > FULL_GRAPH_NODE_LIMIT}
+                title={selected.node_count > FULL_GRAPH_NODE_LIMIT ? "Too many nodes for one Evidence view: explore the group first." : undefined}
+                onClick={() => openEvidence({ kind: "group", project: summary?.project ?? null, group: selected.id, label: selected.label })}
+              >
+                Open in Evidence
+              </button>
               <button
                 className="map-action-btn"
                 onClick={() => startPathFrom(selected.id)}

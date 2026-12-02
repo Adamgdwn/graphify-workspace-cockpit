@@ -6,6 +6,34 @@ changed, or fixed in that chunk.
 
 ---
 
+## Evidence By Scope (2026-12-02)
+
+### Added
+- Map search: find a file or symbol in the workspace graph and open its
+  neighbourhood in Evidence (`GET /graph/search`).
+- `Open in Evidence` on an Overview group, `Show neighbourhood` and
+  `Expand to two steps` on an Evidence node, and `Whole scope` to go back.
+- `GET /graph/evidence`: one scope at a time (the whole graph, one Overview
+  group, or a node's neighbourhood of up to 300 nodes).
+- `GET /graph/node`: one node's source excerpt, purpose and decision context,
+  read when the node is opened.
+
+### Changed
+- A workspace past the 15,000-node Evidence cap can still open Evidence for
+  one group, a search result or a neighbourhood.
+- Evidence nodes no longer carry excerpts, purposes or the full decision
+  overlay. On this repository's graph the whole-scope payload fell from
+  4.0 MB to 1.7 MB.
+- Ask and Recommendations evidence opens the named node's neighbourhood. A
+  finding handle (`repo:path`) opens that file, and a file in a repository
+  not on the map says so.
+- Decision packets read detail only for the evidence nodes they name.
+
+### Removed
+- `GET /graph/full`.
+
+---
+
 ## Overlap Review On Findings (2026-12-02)
 
 ### Added

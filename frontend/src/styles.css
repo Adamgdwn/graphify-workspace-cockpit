@@ -5006,6 +5006,97 @@ body {
   background: #1a1200;
 }
 
+/* Map search: find a file or symbol and open its neighbourhood in Evidence */
+.map-search {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.map-search-input {
+  width: 190px;
+  padding: 3px 9px;
+  border: 1px solid #253050;
+  border-radius: 4px;
+  background: #0a0c14;
+  color: #a0b4d8;
+  font-size: 0.75rem;
+}
+
+.map-search-input:focus {
+  outline: none;
+  border-color: #6b8cff;
+}
+
+.map-search-results {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 210;
+  width: 340px;
+  max-height: 360px;
+  overflow-y: auto;
+  background: #0f1320;
+  border: 1px solid #253050;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  padding: 4px 0;
+}
+
+.map-search-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-search-row:hover,
+.map-search-row:focus-visible {
+  background: #131828;
+  outline: none;
+}
+
+.map-search-label {
+  font-size: 12px;
+  color: #c8d4ee;
+}
+
+.map-search-path,
+.map-search-empty {
+  font-size: 11px;
+  color: #5a6a8a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-search-empty {
+  padding: 6px 12px;
+}
+
+.map-evidence-scope {
+  color: #8aa0c8;
+}
+
+.map-evidence-scope-btn {
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 1px solid #253050;
+  border-radius: 8px;
+  background: transparent;
+  color: #6b8cff;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.map-evidence-scope-btn:hover {
+  border-color: #6b8cff;
+}
+
 /* Repository selector dropdown panel */
 .map-source-panel {
   position: absolute;

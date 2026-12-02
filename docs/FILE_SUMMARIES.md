@@ -36,6 +36,7 @@ target file only when the current task needs its details.
 | `backend/services/lookup_query.py` | Read-only query core over the lookup index: `search`, `trace` (incl. shortest path), `impact` and `findings` (stored scan results, new-only once a baseline exists), plus `findings_report` (every stored finding and the check matrix, unbudgeted, for the cockpit). Answers carry `repo:path:line` handles, relation and confidence, a status (`ok`, `nothing_found`, `not_indexed`, `ambiguous`), freshness per repo, and a token budget with explicit truncation. Never reads source files. |
 | `backend/services/lookup_tools.py` | One request contract (`SearchRequest`, `TraceRequest`, `ImpactRequest`, `FindingsRequest`) with strict caps, the tool descriptions, and `run_query`, shared by every lookup surface. |
 | `backend/lookup.py` | `python -m backend.lookup`: the lookup command line (queries, plus `index add/refresh/remove/list/scan/baseline`, the only index writes) and the read-only `graph-lookup` MCP server over stdio (`mcp` subcommand). |
+| `backend/services/evidence_graph.py` | Lookup by ID, adjacency, search ranking and neighbourhood walks over the cockpit's workspace graph, for `/graph/evidence`, `/graph/search` and `/graph/node`. |
 | `backend/routes/graph_query.py` | `POST /api/graph/query`: the lookup tools over HTTP, behind the API key and rate limit. |
 | `backend/routes/findings.py` | `GET /api/findings`: every stored finding with locations and a `known` flag, the repository-by-check matrix and check descriptions, for the cockpit's Findings tab (read-only). |
 | `backend/routes/ask.py` | Ask endpoint, Graphify output parsing, evidence filtering, and session transcript writes. |
@@ -58,8 +59,10 @@ target file only when the current task needs its details.
 | `frontend/src/api/client.ts` | Shared API client for base URL, API key, multipart handling, and auth error copy. |
 | `frontend/src/tabs/Dashboard.tsx` | Command Center, workspace readiness, graph health, and attention cards. |
 | `frontend/src/tabs/Ask.tsx` | Ask flow, Graphify-backed answers, and evidence display. |
-| `frontend/src/tabs/Map.tsx` | Cytoscape graph map, filtering, and node detail inspection. Overlap mode opens the overlap findings panel and outlines a shown finding's repository groups or file nodes. |
+| `frontend/src/tabs/Map.tsx` | Cytoscape graph map, filtering, and node detail inspection. Evidence loads one scope at a time (whole graph, an Overview group, or a node's neighbourhood) and reads a node's excerpt when it is opened. Overlap mode opens the overlap findings panel and outlines a shown finding's repository groups or file nodes. |
 | `frontend/src/components/MapOverlapPanel.tsx` | The Map's Overlap panel: overlap findings (known ones left out) filtered by method and review status, with `Show on map` and the Command Center hand-off. |
+| `frontend/src/components/MapSearch.tsx` | The Map's search box: finds a file or symbol and opens its neighbourhood in Evidence. |
+| `frontend/src/domain/evidence.ts` | Evidence scopes, the `/graph/evidence` request path and the `/graph/search` call. |
 | `frontend/src/components/OverlapFindingCard.tsx` | One overlap finding with its review workflow (triage, create task, dismiss or reopen), shared by the Findings tab and the Map. |
 | `frontend/src/domain/findings.ts` | Finding and review types, method labels and the findings API calls (`/api/findings`, `/overlap/status`, `/overlap/triage`, `/recommendations/from-overlap`). |
 | `frontend/src/tabs/Findings.tsx` | Findings tab: gap check matrix, overlap list filtered by method and repository, known and dismissed toggles, and dismiss/reopen saved by fingerprint. |

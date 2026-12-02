@@ -2,7 +2,7 @@
 
 Created: 2026-12-01
 Last updated: 2026-12-02T10:41:51-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 in progress (slices 10a to 10c task complete; 10d next)
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 in progress (slices 10a to 10d task complete; 10e next)
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -70,7 +70,9 @@ Each chunk has one objective and ends with its validation recorded here.
   templates; agent build playbook). They were applied after that approval
   and committed with the record.
   Instruction-file size limits and portable Graphify text moved to Chunk 3.
-  Risk tier to be reassessed at Chunk 7, data classification before Chunk 11.
+  Risk tier to be reassessed at Chunk 7, data classification before Chunk 11
+  (renumbered 2026-12-02: the business-documents chunk is now Chunk 12, and
+  the classification also applies to Chunk 11's read-only folder scan).
 
 ### Chunk 1: Graphify version trial and pin
 
@@ -963,8 +965,152 @@ Findings to carry forward:
     - The highlight now waits for the canvas render to finish.
   - Not changed: `overlap-status.json` keeps any records keyed by the old
     cluster pairs. They are no longer shown and can be deleted by hand.
+- Slice 10d result (2026-12-02): Task complete.
+  - Owner decision (2026-12-02): Evidence keeps reading the cockpit's
+    workspace graph (the one Overview shows), not the lookup index, so node
+    IDs, signal tiers, the Knowledge lens and decision badges stay
+    consistent. The lookup index stays the agents' engine and the Findings
+    source.
+  - Backend (`backend/services/evidence_graph.py` plus routes in
+    `backend/main.py`), built once per loaded graph:
+    - `GET /graph/evidence`: one scope per request. Scopes:
+      - the whole graph, still capped at 15,000 nodes;
+      - one Overview group, grouped exactly as `/graph/summary` groups;
+      - a node's neighbourhood, one or two steps, nearest first, at most
+        300 nodes.
+    - `GET /graph/search`: labels, IDs and paths, ranked exact, then label
+      prefix, then label, then path. Searches stay within the selected
+      sources and repositories, and never return excluded nodes.
+    - `GET /graph/node`: excerpt, purpose and the full decision overlay for
+      one node.
+    - `GET /graph/full` is removed. Evidence nodes no longer carry
+      excerpts, purposes or the overlay object.
+  - Map:
+    - A search box opens a result's neighbourhood with the node selected.
+    - `Open in Evidence` on an Overview group.
+    - `Show neighbourhood` and `Expand to two steps` in the node inspector.
+    - A scope pill with `Whole scope`.
+    - Evidence for the whole scope is the only scope the cap blocks. This
+      closes the audit's `evidence-scope-dead-end` and `map-ux-surface`
+      (node search) findings and the eager part of `full-payload-eager`.
+  - Cross-tab evidence: the old code matched labels against the full
+    payload. Now:
+    - the server resolves the name;
+    - a finding handle (`repo:path`) opens that file;
+    - a file in a repository that is not on the map gets a notice saying
+      so. This closes `evidence-deeplink`.
+  - Decision packets read detail only for the up to 8 nodes they name,
+    instead of building the whole payload.
+  - Measured on this repository's graph (1,971 visible nodes, in-process):
+    - The old `/graph/full` returned 4.04 MB in 5.6 s (cold).
+    - Whole-scope Evidence: 1.67 MB in 0.34 s (cold).
+    - One group: 0.5 to 0.6 MB in 0.11 s.
+    - A neighbourhood of 272 nodes: 0.23 MB in 0.05 s.
+    - Search: about 1 KB in 0.01 s. Node detail: about 1 KB.
+  - Tests: 182 pass. 6 are new in `tests/test_evidence_graph.py`, and the 8
+    tests that used `/graph/full` now use the new routes. Typecheck (only the
+    two existing unused-name errors) and production build are clean.
+  - Complexity: `graph_evidence` scores 11, `_packet_evidence_nodes` 11 and
+    `EvidenceGraph.__init__` 12, all in the review band and all tested.
+    Everything else new is 10 or below.
+  - Real run against the scratch graph and state:
+    - Opening the docs group in Evidence drew 682 nodes.
+    - Searching `graph_summary` opened its neighbourhood (30 nodes) with
+      the node selected and its excerpt loaded on demand.
+    - `Expand to two steps` reached the 300-node limit, and the scope pill
+      said so.
+    - `Whole scope` drew all 1,971 nodes.
+    - Recommendation evidence:
+      - this repository's file handle opened that file's node;
+      - another repository's handle showed the "not on this map" notice.
+    - No console errors beyond the hot-reload artifact. The existing
+      invalid Cytoscape shadow styles still warn.
+  - Two fixes found in the run:
+    - The cross-tab lookup now waits for Overview, which used to reset the
+      notice and scope after the lookup finished.
+    - Finding handles are resolved by path.
+  - Not changed: Trace still runs in the browser over the loaded scope, so a
+    file-level path is found only within that scope.
 
-### Chunk 11: Business documents and other machines
+### Chunk 11: Working copies across folders
+
+- Objective: find every copy of a project across the owner's folders, even
+  when the names differ. For each copy, show which is current, how the
+  copies differ, and who made the changes (an agent or the owner). Nudge
+  the owner with recommendations.
+- Why: the findings scan compares only manifest repositories that have a
+  graph. A stray copy (for example, one in a OneDrive folder) is invisible
+  to it today.
+- Owner decisions (2026-12-02):
+  - Build this after slice 10e, before business documents.
+  - OneDrive and business folders are read without opening any file, so
+    nothing is downloaded and nothing in them is touched.
+  - Scope: which copy is current, and how the copies differ. A history of
+    folder snapshots over time is out of scope; git and OneDrive version
+    history already keep that.
+  - Show which agent or person made the changes, and recommend next steps.
+- Owner approval needed: the exact list of roots to scan, before the first
+  real scan.
+- Read-only rules (each is tested):
+  - Roots are marked `full` (local code folders) or `metadata` (OneDrive and
+    business folders).
+  - A `metadata` root is listed only: names, sizes, modified times and file
+    attributes. No file in it is opened, hashed or executed. No git
+    command runs there, because `git status` can rewrite the index.
+  - In any root, a file Windows marks as cloud-only or recall-on-access is
+    never opened. Opening it would download it.
+  - Nothing is written under any scanned root: no cache, no graph output,
+    no lock files. Results go only to local state, never to the
+    repository, which is public.
+  - Environment and secret files are matched by name only. Their contents
+    are never read.
+  - Git commands in `full` roots run read-only, with optional locks off.
+- Validation must show:
+  - A metadata snapshot (names, sizes, modified times, attributes) of each
+    `metadata` root is identical before and after a scan.
+  - The count of cloud-only files does not change.
+- Slices:
+  1. 11a: copy inventory.
+     - Find project folders under the listed roots.
+     - Group copies by git identity (shared first commit or remote) when it
+       can be read.
+     - Otherwise group by file-set overlap: relative path plus size, with
+       content hashes only in `full` roots. Name similarity only breaks
+       ties, so a rename does not hide a copy.
+     - Each group becomes a `folder_copy` overlap finding, with its own
+       fingerprint, in the findings store.
+  2. 11b: which copy is current, and how copies differ.
+     - Git copies: ahead, behind or diverged by N commits, and any
+       uncommitted changes.
+     - Other copies: the newest change, files only in one copy, and files
+       newer in each copy.
+     - Diverged copies (each has work the other lacks) are flagged first.
+  3. 11c: who made the changes.
+     - Commits: the author and any co-author trailers.
+     - Uncommitted or non-git changes: matched to agent session logs on this
+       machine (Claude Code and others found) by file path and time. Only
+       paths and times are read from those logs; their text is never
+       stored.
+     - Each change is labelled `commit record`, `agent session log` or
+       `no record`. A change with no record is never assumed to be the
+       owner's.
+  4. 11d: cockpit and nudges.
+     - A "Working copies" section in the Findings tab, and a Command Center
+       card for diverged or stale copies.
+     - The owner marks a copy as current or dismisses a stale one, using
+       review status by fingerprint.
+     - `Create task` makes a recommendation (for example, "fold the 3 newer
+       files from the OneDrive copy into the C: copy, then archive it").
+     - The cockpit only reports. Moving, merging or deleting copies stays
+       the owner's.
+- Done when: a planted test pair is detected and ranked correctly with the
+  right attribution. A planted pair means a scratch copy of a repository,
+  plus a non-git copy with a renamed folder, each with diverging changes.
+  A real scan of the approved roots records only aggregates here, and the
+  `metadata` root snapshots are unchanged.
+- Target label: Integration complete.
+
+### Chunk 12: Business documents and other machines
 
 - Objective: index business documents alongside code, and install on Linux
   and Mac.
@@ -1073,3 +1219,12 @@ Findings to carry forward:
 - 2026-12-02T10:41:51-06:00: Chunk 10 slice 10c (overlap review on
   findings; old semantic pass retired, by owner decision) task complete. 176
   tests pass; the real run used scratch copies only.
+- 2026-12-02T11:09:57-06:00: Chunk 10 slice 10d (Evidence by scope, search
+  and on-demand node detail; `/graph/full` removed) task complete, with the
+  owner's choice of the workspace graph as its source. 182 tests pass; the
+  real run used scratch copies only, and the old payload was measured from a
+  temporary worktree of the previous commit.
+- 2026-12-02T11:18:26-06:00: Chunk 11 (working copies across folders) added
+  after slice 10e at the owner's request, with the owner's read-only and
+  scope decisions. The business-documents chunk is now Chunk 12. Plan only;
+  no code.

@@ -514,7 +514,7 @@ def test_merge_graph_outputs_repairs_cross_root_duplicate_ids(tmp_path: Path) ->
     ]
 
 
-def test_graph_full_hides_low_signal_nodes_by_default(monkeypatch, tmp_path: Path) -> None:
+def test_graph_evidence_hides_low_signal_nodes_by_default(monkeypatch, tmp_path: Path) -> None:
     graph = tmp_path / "graph.json"
     graph.write_text(json.dumps({
         "_meta": {"workspace_scope": {"removed_node_count": 4}},
@@ -540,7 +540,7 @@ def test_graph_full_hides_low_signal_nodes_by_default(monkeypatch, tmp_path: Pat
     monkeypatch.setattr(main, "API_KEY", "")
     client = TestClient(main.app)
 
-    default_response = client.get("/graph/full")
+    default_response = client.get("/graph/evidence")
 
     assert default_response.status_code == 200
     default_body = default_response.json()
@@ -552,7 +552,7 @@ def test_graph_full_hides_low_signal_nodes_by_default(monkeypatch, tmp_path: Pat
     assert default_body["excluded_node_count"] == 4
     assert default_body["edges"] == []
 
-    expanded_response = client.get("/graph/full?include_low_signal=true")
+    expanded_response = client.get("/graph/evidence?include_low_signal=true")
 
     assert expanded_response.status_code == 200
     expanded_body = expanded_response.json()
@@ -605,7 +605,7 @@ def test_graph_endpoints_preserve_scoped_signal_metadata(monkeypatch, tmp_path: 
     client = TestClient(main.app)
 
     summary = client.get("/graph/summary").json()
-    full = client.get("/graph/full").json()
+    full = client.get("/graph/evidence").json()
 
     assert summary["total_nodes"] == 1
     assert [node["label"] for node in summary["nodes"]] == ["app"]
@@ -614,7 +614,7 @@ def test_graph_endpoints_preserve_scoped_signal_metadata(monkeypatch, tmp_path: 
     assert full["signal_counts"]["important"] == 1
 
 
-def test_graph_full_resolves_duplicate_relative_source_files_per_node_root(monkeypatch, tmp_path: Path) -> None:
+def test_graph_node_resolves_duplicate_relative_source_files_per_node_root(monkeypatch, tmp_path: Path) -> None:
     app_a = tmp_path / "code" / "app-a"
     app_b = tmp_path / "code" / "app-b"
     app_a.mkdir(parents=True)
@@ -661,10 +661,8 @@ def test_graph_full_resolves_duplicate_relative_source_files_per_node_root(monke
     monkeypatch.setattr(main, "API_KEY", "")
     client = TestClient(main.app)
 
-    response = client.get("/graph/full")
+    nodes = {node_id: client.get("/graph/node", params={"node_id": node_id}).json() for node_id in ("a-shared", "b-shared")}
 
-    assert response.status_code == 200
-    nodes = {node["id"]: node for node in response.json()["nodes"]}
     assert nodes["a-shared"]["source_root"] == str(app_a)
     assert nodes["b-shared"]["source_root"] == str(app_b)
     assert nodes["a-shared"]["relative_path"] == "shared.py"
@@ -673,7 +671,7 @@ def test_graph_full_resolves_duplicate_relative_source_files_per_node_root(monke
     assert nodes["b-shared"]["source_excerpt"]["lines"] == ["APP_B = True"]
 
 
-def test_graph_full_workspace_knowledge_lens_prioritizes_decision_files(monkeypatch, tmp_path: Path) -> None:
+def test_graph_evidence_workspace_knowledge_lens_prioritizes_decision_files(monkeypatch, tmp_path: Path) -> None:
     graph = tmp_path / "knowledge-graph.json"
     graph.write_text(json.dumps({
         "nodes": [
@@ -701,7 +699,7 @@ def test_graph_full_workspace_knowledge_lens_prioritizes_decision_files(monkeypa
     monkeypatch.setattr(main, "API_KEY", "")
     client = TestClient(main.app)
 
-    response = client.get("/graph/full?knowledge_only=true")
+    response = client.get("/graph/evidence?knowledge_only=true")
 
     assert response.status_code == 200
     body = response.json()
@@ -830,17 +828,20 @@ def test_graph_map_decision_overlay_marks_summary_and_full_nodes(monkeypatch, tm
     assert by_label["app-a"]["decision_overlay"]["queued_actions"][0]["id"] == "action-app-a"
     assert by_label["app-b"]["decision_overlay"]["decision_count"] == 0
 
-    full = client.get("/graph/full").json()
+    full = client.get("/graph/evidence").json()
     full_by_id = {node["id"]: node for node in full["nodes"]}
 
     assert full_by_id["a-route"]["decision_classification"] == "invest"
-    assert full_by_id["a-route"]["decision_overlay"]["decision_count"] == 1
-    assert full_by_id["a-route"]["decision_overlay"]["recommendation_count"] == 1
-    assert full_by_id["a-route"]["decision_overlay"]["queued_action_count"] == 1
-    assert full_by_id["b-readme"]["decision_overlay"]["decision_count"] == 0
+    assert full_by_id["a-route"]["decision_count"] == 1
+    assert full_by_id["a-route"]["recommendation_count"] == 1
+    assert full_by_id["a-route"]["queued_action_count"] == 1
+    assert "decision_overlay" not in full_by_id["a-route"]  # the inspector reads it from /graph/node
+    assert full_by_id["b-readme"]["decision_count"] == 0
+    detail = client.get("/graph/node", params={"node_id": "a-route"}).json()
+    assert detail["decision_overlay"]["recommendations"][0]["id"] == "rec-app-a"
 
 
-def test_graph_full_rejects_oversized_default_payload(monkeypatch, tmp_path: Path) -> None:
+def test_graph_evidence_rejects_oversized_scope(monkeypatch, tmp_path: Path) -> None:
     graph = tmp_path / "graph.json"
     graph.write_text(json.dumps({
         "nodes": [
@@ -866,11 +867,12 @@ def test_graph_full_rejects_oversized_default_payload(monkeypatch, tmp_path: Pat
     monkeypatch.setattr(main, "API_KEY", "")
     client = TestClient(main.app)
 
-    response = client.get("/graph/full?max_nodes=100")
+    response = client.get("/graph/evidence?max_nodes=100")
 
     assert response.status_code == 413
     detail = response.json()["detail"]
-    assert detail["code"] == "GRAPH_FULL_TOO_LARGE"
+    assert detail["code"] == "EVIDENCE_TOO_LARGE"
+    assert detail["scope"] == {"kind": "all"}
     assert detail["visible_node_count"] == 101
     assert detail["max_nodes"] == 100
 
@@ -1129,7 +1131,7 @@ def test_graph_summary_classifies_gap_triage(monkeypatch, tmp_path: Path) -> Non
     assert by_label["lone-doc"]["gap_actions"] == ["drill_in", "ask", "monitor", "archive"]
 
 
-def test_graph_full_clusters_nodes_by_workspace_project(monkeypatch, tmp_path: Path) -> None:
+def test_graph_evidence_clusters_nodes_by_workspace_project(monkeypatch, tmp_path: Path) -> None:
     app_a = tmp_path / "code" / "app-a"
     app_b = tmp_path / "code" / "app-b"
     graph = tmp_path / "workspace-graph.json"
@@ -1168,7 +1170,7 @@ def test_graph_full_clusters_nodes_by_workspace_project(monkeypatch, tmp_path: P
     monkeypatch.setattr(main, "API_KEY", "")
     client = TestClient(main.app)
 
-    body = client.get("/graph/full").json()
+    body = client.get("/graph/evidence").json()
 
     assert {node["cluster"] for node in body["nodes"]} == {"app-a", "app-b"}
     assert {node["repo"] for node in body["nodes"]} == {"app-a", "app-b"}
