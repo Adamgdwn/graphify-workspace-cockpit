@@ -6,6 +6,25 @@ changed, or fixed in that chunk.
 
 ---
 
+## Working Copies: Who Made The Changes (2026-12-02)
+
+### Added
+- `copies scan` now attributes the work each copy holds
+  (`backend/services/working_copy_authors.py`).
+  - Commits: the author and `Co-authored-by` names (no e-mail addresses).
+  - Uncommitted changes and files only one copy has: matched to file edits in
+    the Claude Code and Codex session logs on this machine, by path and time
+    (from 30 minutes before to 1 minute after the file's time).
+  - Each change is labelled `commit record`, `agent session log` or
+    `no record`; no record is never read as the owner's.
+- From the session logs only paths, times, the agent, the session id and the
+  model are stored; the edits found are cached per log, so a log is read
+  again only when it changes.
+- Optional `agent_logs` in `working-copy-roots.json` chooses the logs; an
+  empty list reads none. The attribution is stored in `copy_authors`.
+
+---
+
 ## Working Copies: Which Copy Is Current (2026-12-02)
 
 ### Added

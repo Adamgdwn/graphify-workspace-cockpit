@@ -34,6 +34,7 @@ from backend.services import findings as findings_store
 from backend.services import lookup_index as index
 from backend.services import semantic_findings
 from backend.services import working_copies as copies
+from backend.services import working_copy_authors as copy_authors
 from backend.services import working_copy_status as copy_status
 from backend.services.lookup_tools import (
     SEARCH_KINDS,
@@ -159,8 +160,8 @@ def build_parser() -> argparse.ArgumentParser:
     copy = commands.add_parser("copies", help="find copies of a project across the folders in working-copy-roots.json")
     copy_actions = copy.add_subparsers(dest="action", required=True)
     copy_scan = copy_actions.add_parser("scan", help="the full scan (tune-up): list every root, group the copies, "
-                                                     "say which copy is current and how the others differ, and "
-                                                     "replace the folder_copy findings")
+                                                     "say which copy is current, how the others differ and who "
+                                                     "made the changes, and replace the folder_copy findings")
     copy_scan.add_argument("--verify", action="store_true",
                            help="also snapshot each metadata root before and after, and report any change")
     copy_actions.add_parser("roots", help="show the configured roots and their modes")
@@ -275,40 +276,58 @@ def _scan(conn, manifest_file: Path, semantic: findings_store.SemanticTier | Non
 
 
 def _copies(args: argparse.Namespace) -> int:
+    roots_file = copies.roots_path(args.index)
     try:
-        roots = copies.load_roots(copies.roots_path(args.index))
+        roots = copies.load_roots(roots_file)
+        sources = copy_authors.load_sources(roots_file)
     except (OSError, ValueError) as error:
-        print(f"{copies.roots_path(args.index).name}: {error}", file=sys.stderr)
+        print(f"{roots_file.name}: {error}", file=sys.stderr)
         return 2
     if args.action == "roots":
         for root in roots:
             print(f"{root.label}: {root.mode}, {len(root.exclude)} excluded folders  {root.path}")
+        for source in sources:
+            print(f"agent session logs: {source.agent} ({source.format})  {source.path}")
         return 0
     metadata = [root for root in roots if root.mode == "metadata"]
     before = {root.label: copies.metadata_snapshot(root.path) for root in metadata} if args.verify else {}
     result = copies.scan(roots)
-    started = time.perf_counter()
-    statuses = copy_status.assess(result)
-    compare_seconds = time.perf_counter() - started
-    inventory = copies.connect_inventory(copies.inventory_path(args.index))
-    try:
-        copies.write_inventory(inventory, result)
-        copy_status.write_statuses(inventory, result, statuses)
-    finally:
-        inventory.close()
+    _print_copy_scan(result)
+    statuses, authors = _compare_copies(args.index, result, sources)
     conn = index.connect(args.index)
     try:
         copies.write_copy_findings(conn, [copy_status.with_summary(finding, status, result.folders)
                                           for finding, status in zip(result.findings(), statuses, strict=True)])
     finally:
         conn.close()
-    _print_copy_scan(result)
-    verdicts = Counter(status.status for status in statuses)
-    print(f"compared the copies in {compare_seconds:.1f} s: "
-          f"{', '.join(f'{verdicts[name]} {name}' for name in ('diverged', 'stale copies', 'in step'))}")
     for position in copy_status.attention_order(statuses):
-        print("\n".join(copy_status.describe(result.folders, statuses[position])))
+        print("\n".join(copy_status.describe(result.folders, statuses[position])
+                        + copy_authors.who_lines(result.folders, authors[position])))
     return _verify_metadata(metadata, before) if args.verify else 0
+
+
+def _compare_copies(index_file: Path, result: copies.CopyScan, sources: Sequence[copy_authors.LogSource],
+                    ) -> tuple[list[copy_status.GroupStatus], list[dict[int, copy_authors.CopyAuthors]]]:
+    """Which copy is current (11b) and who made the changes (11c); both stored in the copy inventory."""
+    started = time.perf_counter()
+    statuses = copy_status.assess(result)
+    compared = time.perf_counter()
+    inventory = copies.connect_inventory(copies.inventory_path(index_file))
+    try:
+        copies.write_inventory(inventory, result)
+        copy_status.write_statuses(inventory, result, statuses)
+        logs = copy_authors.refresh_edits(inventory, sources)
+        edits = copy_authors.EditIndex.load(inventory, copy_authors.wanted_paths(result.folders, statuses))
+        authors = copy_authors.attribute(result, statuses, edits)
+        copy_authors.write_authors(inventory, result, authors)
+    finally:
+        inventory.close()
+    verdicts = Counter(status.status for status in statuses)
+    print(f"compared the copies in {compared - started:.1f} s: "
+          f"{', '.join(f'{verdicts[name]} {name}' for name in ('diverged', 'stale copies', 'in step'))}")
+    print(f"agent session logs: {logs.logs} ({logs.read} read this time, {logs.unreadable} unreadable; "
+          f"{logs.edits} file edits known); attributed in {time.perf_counter() - compared:.1f} s")
+    return statuses, authors
 
 
 def _print_copy_scan(result: copies.CopyScan) -> None:

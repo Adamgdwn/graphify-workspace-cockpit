@@ -558,12 +558,33 @@ List the roots in `working-copy-roots.json` beside the index:
   - Linked worktrees (marked `~`) are listed with their branch and
     uncommitted changes. The repository's main checkout stands for them in
     the verdict.
+- **Who made the changes.** A `who` line follows each copy with work:
+  - Commits carry a `commit record`: the author and the `Co-authored-by`
+    names.
+  - Uncommitted changes, and files only a plain-folder copy has, are matched
+    to file edits in the agent session logs by path and time:
+    `agent session log` with the agent and model, or `no record`. No record
+    is not assumed to be yours; shell commands, other tools and hand edits
+    all look alike.
+  - The logs read are the Claude Code (`~/.claude/projects`) and Codex
+    (`~/.codex/sessions`) folders, unless the roots file lists its own:
+
+    ```json
+    {"roots": [...], "agent_logs": [
+      {"agent": "Claude Code", "format": "claude", "path": "C:/Users/me/.claude/projects"}
+    ]}
+    ```
+
+    An empty `agent_logs` list reads none. Only paths, times, the agent, the
+    session id and the model are kept, cached per log, so later scans read
+    only logs that changed.
 - **Timing.** On one profile folder with 66 projects and 50,000 files:
   22 s the first time and 8 s warm for the listing, plus about 5 s to
-  compare 8 groups.
+  compare 8 groups. Reading 3.3 GB of session logs took 7 s once, then under
+  1 s.
 - **Output.**
-  - The listing goes to `working-copies.sqlite3`, and each group's comparison
-    to its `copy_status` table. The groups are in `GET /api/findings` as
+  - The listing goes to `working-copies.sqlite3`, each group's comparison
+    to its `copy_status` table, and the attribution to `copy_authors`. The groups are in `GET /api/findings` as
     `working_copies`, with the verdict at the start of each detail, and in
     the `findings` tool for agents.
   - The cockpit's Working copies view comes in a later slice. Until then,

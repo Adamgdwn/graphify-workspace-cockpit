@@ -230,13 +230,15 @@ def test_roots_file_is_validated(tmp_path: Path) -> None:
 
 def test_the_cli_scan_writes_findings_the_file_scan_keeps(planted: dict, tmp_path: Path, capsys) -> None:
     db_path = build_index(tmp_path)
-    wc.roots_path(db_path).write_text(json.dumps({"roots": [
+    wc.roots_path(db_path).write_text(json.dumps({"agent_logs": [], "roots": [
         {"label": root.label, "path": str(root.path), "mode": root.mode} for root in planted["roots"]]}))
     assert lookup.main(["--index", str(db_path), "copies", "scan", "--verify"]) == 0
     printed = capsys.readouterr().out
     assert "projects: 6 git, 2 other" in printed and "copy groups: 1 (4 folders)" in printed
     assert "org: " in printed and " 0 changed" in printed
     assert "[diverged] Diverged: " in printed and "notes/extra.md" in printed
+    assert "    who, profile:Old stuff/Ledger backup 2026: 2 changed files (no record 2)" in printed
+    assert "agent session logs: 0 (0 read this time" in printed  # "agent_logs": [] reads none
 
     conn = index.connect(db_path)
     fs.write_findings(conn, fs.ScanResult((), {}, 0, 0, (), "2026-12-02T12:00:00+00:00"))  # a file scan

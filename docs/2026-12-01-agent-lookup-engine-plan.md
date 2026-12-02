@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-02T15:59:57-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 slices 10a to 10f task complete (integration waits on the real index); Chunk 11 slices 11a (copy inventory) and 11b (which copy is current) task complete, 11c next
+Last updated: 2026-12-02T16:14:54-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 slices 10a to 10f task complete (integration waits on the real index); Chunk 11 slices 11a (copy inventory), 11b (which copy is current) and 11c (who made the changes) task complete, 11d next
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -1366,6 +1366,68 @@ Findings to carry forward:
       were unchanged after the scan.
     - Metadata root: 5,719 entries and 913 cloud-only files, identical
       before and after, 0 changed.
+- Slice 11c result (2026-12-02): Task complete.
+  - `backend/services/working_copy_authors.py`, run by `copies scan` after
+    the comparison. It attributes the work each copy in the verdict holds.
+  - Commits a copy has that another git copy lacks: the author and the names
+    in `Co-authored-by` trailers, from `git log --no-walk --stdin` in the
+    full-root copy. E-mail addresses and messages are not kept, and a
+    co-author equal to the author is dropped. Up to 500 per copy, newest
+    first; the rest are counted.
+  - Uncommitted changes of a git copy, and the files a copy compared by
+    listing has that another lacks, are matched to file edits in the agent
+    session logs on this machine:
+    - Claude Code (`~/.claude/projects`): Edit, Write, MultiEdit and
+      NotebookEdit calls, with their file path, session and model.
+    - Codex (`~/.codex/sessions`): successfully applied patches, with their
+      paths (relative ones joined to the session's folder) and model.
+    - A change matches an edit of the same path made from 30 minutes before
+      (a permission wait) to 1 minute after the file's modified time. The
+      latest such edit wins.
+  - Each change is labelled `commit record`, `agent session log` or
+    `no record`. A change with no record is never assumed to be the
+    owner's.
+  - Only paths, times, the agent, the session id and the model are stored.
+    Session text, file contents and tool output are parsed in memory to find
+    those fields and never kept; a test checks the stored rows.
+  - The logs are large, so the edits found are cached per log in
+    `agent_edits` and `agent_logs` in `working-copies.sqlite3`. A log is read
+    again only when its size or modified time changes, and a log that is gone
+    is forgotten. Only lines that can hold an edit are parsed.
+  - `working-copy-roots.json` may list `agent_logs` (agent, format, folder).
+    Without the key, the Claude Code and Codex folders are used; an empty
+    list reads none. `copies roots` prints them.
+  - The command prints a `who` line per copy with work. The attribution is
+    stored in `copy_authors`, keyed by finding fingerprint and copy, for 11d.
+  - `git log --no-walk` with `--max-count` walks history again (git
+    behaviour found by the first test), so the newest 500 are kept in memory
+    instead.
+  - Tests: 200 pass. `tests/test_working_copy_authors.py` is new, with 3
+    tests:
+    - Diverged clones and a non-git backup, with a Claude Code log and a
+      Codex log holding text that must never be stored. The changes are
+      labelled by Claude Code, by Codex, and `no record` (a failed patch,
+      and an edit two hours too early). A co-authored commit gives the
+      co-author's name without the e-mail. Nothing but paths, times, agents,
+      sessions, models and names is stored.
+    - Logs are read again only when they change, and forgotten when gone.
+    - `agent_logs` validation and defaults.
+  - Complexity: `codex_edits` 14 and `load_sources` 12, in the review band
+    and tested.
+  - Real run of the owner's roots (scratch index; aggregates only):
+    - 196 session logs (3.3 GB) gave 3,599 file edits. The first read took
+      7.3 s; later scans read only changed logs (under 1 s).
+    - 11 copies hold work: 647 commits attributed, 220 of them with a
+      co-author trailer, 11 by bots.
+    - 257 changed files: 1 matched an agent session log, 256 have no record.
+      Of those, 102 are deletions (no time to match). 153 paths never appear
+      in any logged edit, and 6 of the 8 copies with changes have no logged
+      edit anywhere in their folder: those changes came through shell
+      commands, other tools, by hand, or before the logs kept. Matching by
+      time was not the limit (1 change had a logged edit outside the
+      window).
+    - Grouped git folders' git directories and the metadata root were
+      unchanged.
 - Done when: a planted test pair is detected and ranked correctly with the
   right attribution. A planted pair means a scratch copy of a repository,
   plus a non-git copy with a renamed folder, each with diverging changes.
@@ -1504,3 +1566,7 @@ Findings to carry forward:
   how copies differ) task complete. 197 tests pass. The real run used a
   scratch index, changed nothing in the grouped git folders' git directories
   or the metadata root, and is recorded as aggregates only.
+- 2026-12-02T16:14:54-06:00: Chunk 11 slice 11c (who made the changes) task complete. 200
+  tests pass. The real run read the agent session logs into a scratch
+  inventory, stored only paths, times, agents, sessions and models, and is
+  recorded as aggregates only.
