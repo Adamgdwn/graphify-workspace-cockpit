@@ -6,6 +6,19 @@ changed, or fixed in that chunk.
 
 ---
 
+## Merge Of The CNS Line (2026-12-02)
+
+### Changed
+- GitHub `main` (CNS API and store, decision proof receipts, and the
+  2026-06-29 to 2026-07-08 planning docs) was merged with the agent lookup
+  engine work. `AGENTS.md`, `AGENT_QUICKSTART.md` and `START_HERE.md` route to
+  both lines; the CNS role history in `docs/2026-12-01-cns-role.md` now
+  includes the Phase 2 update and the 2026-07-08 convergence.
+- Links to the docs `main` renamed with date prefixes (for example
+  `docs/2026-06-24 - tool-permission-matrix.md`) now use the new names.
+
+---
+
 ## Working Copies In The Cockpit (2026-12-02)
 
 ### Added
@@ -211,7 +224,7 @@ changed, or fixed in that chunk.
   `index add/refresh/remove/list` to build the index (the only way to write
   it).
 - `python -m backend.lookup mcp`: a read-only MCP server (`graph-lookup`) over
-  stdio for Claude Code and Codex. Setup is in `docs/integration-guide.md`.
+  stdio for Claude Code and Codex. Setup is in `docs/2026-06-16 - integration-guide.md`.
 - Every surface uses one request contract, so the same question gets the same
   answer text everywhere. Answers carry `repo:path:line` handles, relation
   and confidence, a status that separates "not indexed" from "nothing
@@ -235,6 +248,21 @@ changed, or fixed in that chunk.
   been same-file pairs; links between different files rose from 122 to 496.
 - Semantic edge policy version is now 3. Semantic links saved by an earlier
   version are withheld as stale until **Semantic Analysis** is run again.
+
+---
+
+## Graphify Function Boundary And Speed Plan (2026-06-29)
+
+### Added
+- Active Graphify CNS speed/function plan:
+  `docs/2026-06-29 - Graphify Quantum Speed Execution Plan.md`.
+- Boundary doctrine:
+  `docs/specs/2026-06-29 - Graphify Function Boundary And Speed Doctrine.md`.
+
+### Changed
+- Startup routing now sends CNS/API/store/speed work to the 2026-06-29 plan.
+- Older Phase 2/Phase 3 docs are marked as historical when they conflict with
+  implemented write lanes, GraphFact importer status, or the authority boundary.
 
 ---
 
@@ -391,11 +419,11 @@ changed, or fixed in that chunk.
 
 ### Added
 - `scripts/demo-path-smoke.mjs` — dependency-free live smoke check for backend health, graph summary, Ask evidence, decision/recommendation/action queues, overlap report, and rendered Command shell labels
-- `docs/demo-path-checklist.md` — manual demo path for Command → Ask → Evidence → Map → Decision → Recommendation → Work Queue
-- Demo readiness instructions in `docs/runbook.md`
+- `docs/2026-06-24 - demo-path-checklist.md` — manual demo path for Command → Ask → Evidence → Map → Decision → Recommendation → Work Queue
+- Demo readiness instructions in `docs/2026-06-26 - runbook.md`
 
 ### Changed
-- Updated `docs/video-script-prompt.md` for the seven-tab workflow, Command-first demo path, overlap review workflow, current graph facts, and smoke evidence command
+- Updated `docs/2026-06-19 - video-script-prompt.md` for the seven-tab workflow, Command-first demo path, overlap review workflow, current graph facts, and smoke evidence command
 
 ## Chunk Twenty-Four — Decision Command Center (2026-06-15)
 

@@ -31,20 +31,20 @@ This project has two kinds of AI participant:
    Claude Code and Codex, running in their own harness on the owner's machine.
    This project provides their tools; it does not run their loop.
 2. **The cockpit's own model features** (Ask, recommendations, steady work,
-   chat, graph build routing; see `docs/agent-inventory.md`). Each makes
+   chat, graph build routing; see `docs/2026-06-24 - agent-inventory.md`). Each makes
    single calls to a local Ollama model and does not coordinate with the
    others.
 
 ## Profile: Single LLM
 
 One language model handles the complete task. Governance requirements: one
-model entry in `docs/model-registry.md`, all prompts in
-`docs/prompt-register.md`, tool permissions in `docs/tool-permission-matrix.md`,
+model entry in `docs/2026-06-24 - model-registry.md`, all prompts in
+`docs/2026-06-14 - prompt-register.md`, tool permissions in `docs/2026-06-24 - tool-permission-matrix.md`,
 and a human review gate before any external action the model can trigger.
 
 Local note: the profile describes the cockpit's own features. The lookup engine
 adds no model, so it adds no model or prompt entries; it adds tools, recorded
-in `docs/tool-permission-matrix.md`. Revisit the profile if the cockpit
+in `docs/2026-06-24 - tool-permission-matrix.md`. Revisit the profile if the cockpit
 features start coordinating or a second model is added.
 
 ## Harness Decisions
@@ -52,8 +52,8 @@ features start coordinating or a second model is added.
 | Decision | Choice | Why |
 | --- | --- | --- |
 | Build or adopt the harness (agent SDK, hosted agent runtime, or workflow tool) | Adopt. Coding agents run in their own harness (Claude Code, Codex); this project serves them tools over MCP, HTTP and a command line. The MCP server uses the `mcp` Python SDK, pinned to 2.3.0 in `backend/requirements.txt`. | The agents' harnesses already handle the loop, context and permissions. Building another would duplicate them. |
-| Models and their effort settings (detail in `docs/model-registry.md`) | Lookup engine: none. Cockpit features: local Ollama, as already registered. | The plan's non-goals rule out a model in the query path. |
-| Tools and their permissions (detail in `docs/tool-permission-matrix.md`) | Four read-only tools: `search`, `trace`, `impact`, `findings`. Index writes happen only through the local `index` command. | Least privilege: answering a question never needs a write. |
+| Models and their effort settings (detail in `docs/2026-06-24 - model-registry.md`) | Lookup engine: none. Cockpit features: local Ollama, as already registered. | The plan's non-goals rule out a model in the query path. |
+| Tools and their permissions (detail in `docs/2026-06-24 - tool-permission-matrix.md`) | Four read-only tools: `search`, `trace`, `impact`, `findings`. Index writes happen only through the local `index` command. | Least privilege: answering a question never needs a write. |
 | Where state lives between sessions (files, database, memory store) | The lookup index (`<state>/lookup-index.sqlite3`), derived from each repository's `graphify-out/graph.json` and safe to delete. It refuses synced folders. | Derived data can be rebuilt. Nothing in it is the only copy of anything. |
 | Human gates before external actions | None needed: the tools take no external actions and cannot write. The cockpit's action executor keeps its existing dry-run and approval gate. | No tool changes anything outside the process. |
 | Evaluation set location and pass rule | Chunk 8 of the active plan: about 25 real questions, run three times each, with the pass threshold written down before running. | The plan makes the default an evidence decision. |
@@ -71,11 +71,11 @@ A coding agent starting work in this project should:
    matches the intent above. Update it if the builder has since revised scope.
 3. Apply `docs/standards/engineering-governance-by-use-case.md`, including its
    Harness Engineering Controls, to any AI-participant design decision.
-4. Record new AI participants in `docs/agent-inventory.md` before integrating
+4. Record new AI participants in `docs/2026-06-24 - agent-inventory.md` before integrating
    them.
-5. Record model choices in `docs/model-registry.md` before calling them.
-6. Record prompt templates in `docs/prompt-register.md`.
-7. Record tool or API permissions in `docs/tool-permission-matrix.md`.
+5. Record model choices in `docs/2026-06-24 - model-registry.md` before calling them.
+6. Record prompt templates in `docs/2026-06-14 - prompt-register.md`.
+7. Record tool or API permissions in `docs/2026-06-24 - tool-permission-matrix.md`.
 
 ## Open Governance Questions
 
@@ -108,7 +108,7 @@ Answered 2026-12-01 at the start of Chunk 7.
   own powers; its own harness holds that gate.
 - **What is the human review point before any external action?** Not
   applicable to the lookup tools. Exposing the HTTP API beyond localhost
-  requires `API_KEY` to be set (see `docs/deployment-guide.md`).
+  requires `API_KEY` to be set (see `docs/2026-06-24 - deployment-guide.md`).
 - **How are model outputs validated before they affect state?** Model
   output never reaches the index. Requests are validated against strict
   schemas (`backend/services/lookup_tools.py`). The index is opened

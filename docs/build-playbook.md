@@ -70,8 +70,8 @@ project's topology and open questions.
   model at low effort before a weaker model at high effort, and measure cost
   per task, not per token.
 - Record every model, its exact ID, and its effort setting in
-  `docs/model-registry.md`, every prompt in `docs/prompt-register.md`, and
-  every tool and permission in `docs/tool-permission-matrix.md`.
+  `docs/2026-06-24 - model-registry.md`, every prompt in `docs/2026-06-14 - prompt-register.md`, and
+  every tool and permission in `docs/2026-06-24 - tool-permission-matrix.md`.
 
 ## Verify
 

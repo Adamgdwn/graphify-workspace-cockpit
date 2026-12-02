@@ -1,7 +1,7 @@
 # Start Here
 
-Last Updated: 2026-12-02T16:29:19-06:00
-Status: agent lookup engine plan active; Chunks 0 to 6 task complete, Chunk 7 integration complete (one repository rebuild deferred); Chunk 8 (measurement gate) task complete: no arm met the pre-recorded pass bar (the lookup service used 95% of native tokens, needing 75%; the Graphify CLI arm used 121%), so plain search stays the default, Graphify-first instructions are now optional, and the lookup service stays an optional tool (its `kind` defect fixed); Chunk 9 (findings pipeline for overlaps and gaps) task complete; Chunk 10 (cockpit as a client) in progress: slices 10a (Findings tab), 10b (embedding tier) and 10c (overlap review on findings; old semantic pass retired), 10d (Evidence as scoped requests and search), 10e (Ask through the lookup tools) and 10f (overlap size and lines to outside work on the Map) task complete; Chunk 11 (working copies across folders) in progress: task complete (slices 11a copy inventory, 11b which copy is current, 11c who made the changes, 11d the Working copies view and Command Center card)
+Last Updated: 2026-12-02T16:50:00-06:00
+Status: agent lookup engine plan active; Chunks 0 to 6 task complete, Chunk 7 integration complete (one repository rebuild deferred); Chunk 8 (measurement gate) task complete: no arm met the pre-recorded pass bar (the lookup service used 95% of native tokens, needing 75%; the Graphify CLI arm used 121%), so plain search stays the default, Graphify-first instructions are now optional, and the lookup service stays an optional tool (its `kind` defect fixed); Chunk 9 (findings pipeline for overlaps and gaps) task complete; Chunk 10 (cockpit as a client) in progress: slices 10a (Findings tab), 10b (embedding tier) and 10c (overlap review on findings; old semantic pass retired), 10d (Evidence as scoped requests and search), 10e (Ask through the lookup tools) and 10f (overlap size and lines to outside work on the Map) task complete; Chunk 11 (working copies across folders) task complete (slices 11a copy inventory, 11b which copy is current, 11c who made the changes, 11d the Working copies view and Command Center card); the CNS line from GitHub `main` (CNS API and store, Phase 2 complete 2026-06-28; architectural convergence 2026-07-08, Verandi build pending) merged in on 2026-12-02
 Owner: Adam Goodwin
 
 ## Fast Startup
@@ -15,12 +15,19 @@ historical build log by default.
 3. Read `docs/2026-12-01-session-handoff.md` for the latest shutdown note.
 4. Read `docs/2026-12-01-agent-lookup-engine-plan.md` (the active plan). Its
    evidence is in `docs/2026-12-01-purpose-audit.md`.
-5. Chunk 11 of the active plan is task complete. Next: the owner's open items (build the real lookup index, then run `copies scan` in the real state) and landing the `agent-lookup-engine` branch on `main`, unless Adam redirects. The owner's roots are in local state (`working-copy-roots.json`).
+5. Chunk 11 of the active plan is task complete. Next: the owner's open items (build the real lookup index, then run `copies scan` in the real state) unless Adam redirects. The owner's roots are in local state (`working-copy-roots.json`).
    `docs/relationship-map-plan.md` is paused; open it only for relationship-map
    history. `docs/session-handoff-2026-06-23.md` is the previous shutdown note.
-6. Open `docs/workspace-scope-and-signal-plan.md` only for completed scope/signal evidence.
-7. Open `docs/stabilization-plan.md` only for completed stabilization evidence.
-8. Open `docs/current-build-pathway.md` only when investigating old chunk
+6. For CNS API, store or speed work (`cns_api/`, `cns_store/`), read
+   `docs/2026-06-29 - Graphify Quantum Speed Execution Plan.md`, and
+   `docs/specs/2026-06-29 - Graphify Function Boundary And Speed Doctrine.md`
+   before changing CNS boundaries, write lanes, context packets or latency
+   guarantees. Phase 3 CNS substrate work is planned in
+   `docs/2026-07-07 - Phase 3 Epistemic Infrastructure Plan.md`; GAIL OS
+   status and Verandi are in `docs/2026-07-08 - Architectural Convergence Handover.md`.
+7. Open `docs/workspace-scope-and-signal-plan.md` only for completed scope/signal evidence.
+8. Open `docs/stabilization-plan.md` only for completed stabilization evidence.
+9. Open `docs/current-build-pathway.md` only when investigating old chunk
    history, validation evidence, or regressions from the original 0-to-1 build.
 
 ## State at Pause
@@ -32,16 +39,89 @@ workspace-level graph is too large to load. The owner approved a tune-up plus
 an agent lookup engine (SQLite index, one query service, agent tools). No code
 changed in that session. Details: `docs/2026-12-01-session-handoff.md`.
 
-Handoff 2026-06-23T09:57:48-06:00: automatic graph escalation is implemented
+Merge 2026-12-02: GitHub `main` had 30 commits of CNS work (June and July
+2026, built on another machine) that this branch lacked. They were merged
+into the lookup-engine work; the two lines share the repository but not
+code paths. Their pause notes follow, newest first.
+
+### CNS line: 2026-07-08 convergence
+
+Architectural convergence session complete. No code was modified. Two firm
+decisions were made by Adam; a new system was named. See
+`docs/2026-07-08 - Architectural Convergence Handover.md` for full detail.
+
+**Decision 1 — GAIL OS is eliminated (final):**
+GAIL OS was a function (M365 integration, API gateway) masquerading as a system.
+No governance logic was ever built into it. Its functions redistribute: M365
+connectors and tool routing into Freedom; constitutional validation into CNS
+policy entities applied by Freedom. The 20E spec is superseded — do not
+implement. The 20D contract (CNS write lanes) is unaffected.
+
+**Decision 2 — Verandi is the new tactile OS layer:**
+Verandi is the name for the operating system / tactile portion now being designed
+by a parallel agent in the Freedom workspace. It handles tool access, API
+surface, connectors, and execution bridging. Hold this repo's architectural
+decisions until Verandi's shape is ready.
+
+**Architecture (converged):**
+```
+Graphify / CNS  ⟺  Freedom (near-borderless coupling — being designed)
+                         ↓
+                      Verandi (tactile OS — being built)
+                         ↓
+                    AG Operations (field execution)
+```
+
+**What can build now in parallel:**
+- Phase 3 Cluster 1: Chunk B+C (Invariant Monitoring, no gate) — safest entry
+- Phase 3 Cluster 1: Chunk D (Temporal Entity Memory) — time-sensitive, before M365 ingestion
+- Phase 3 Cluster 1: Chunk A (Hebbian Weighting) — requires ADR-010 first
+
+**Core principle to carry forward:** Functions are not systems. Before creating
+any new named layer, verify it has an independent vantage point, authority, and
+lifecycle. If not, it is a capability that belongs inside an existing system.
+
+## State at Pause (2026-06-29)
+
+2026-06-29 Graphify function reset:
+- Graphify is the CNS relationship-transfer function: facts in, bounded
+  relationship memory, context packets out.
+- Graphify may write its own relationship memory through approved lanes, but it
+  may not approve, authorize, or execute actions.
+- Hot-path Graphify work must serve bounded packets, not full graphs,
+  extraction jobs, or LLM calls.
+- Active plan: `docs/2026-06-29 - Graphify Quantum Speed Execution Plan.md`.
+- Boundary doctrine: `docs/specs/2026-06-29 - Graphify Function Boundary And Speed Doctrine.md`.
+
+Next priority for this repo (as of 2026-06-29; see 2026-07-08 pause state above for current):
+- GQ-0: land the planning reset and stale-doc routing cleanup.
+- GQ-1: align implemented endpoint/write-lane docs with current code.
+- GQ-2: design and implement the bounded hot context packet API for Freedom.
+
+Pre-existing governance note: `bash scripts/governance-preflight.sh` currently
+fails because required canonical docs are present with date-prefixed filenames
+while the validator expects undated aliases.
+
+## State at Pause (2026-06-28)
+
+Phase 2 CNS substrate is complete:
+- `cns_store/` — SQLite store: entities, relationships, EvidencePackets, OKPs, CharterProfiles, StaleClaimCandidates, GAIL OS GraphFacts
+- `cns_api/` — FastAPI HTTP API on port 8001: 6 read endpoints + 5 write lanes
+- GraphFact extraction pipeline: `cns_store/gail_os_fact_importer.py` (20E spec)
+- 331 tests passing. All p95 SLAs < 0.3ms (SLA: <100ms). CP-5 closed.
+- 20D contract: five approved write lanes documented. Extraction-write / API-read boundary enforced.
+
+CP-1 confirmed done (Freedom → GAIL OS POST /api/v1/actions). Next priority per wishlist:
+- P1: AG Operations base-stable (2 chunks remaining; blocked on M365 sign-in/auth)
+- P2: EvidencePacket and GraphFact feedback loop (now partially implemented;
+  use the 2026-06-29 plan before adding or widening write lanes)
+- P3: M365 entity ingestion into Graphify (after P1 stable)
+- P4: CNS repo migration (tracked debt, not blocking)
+
+Handoff 2026-06-23T09:57:48-06:00 (pre-Phase 2): automatic graph escalation is implemented
 behind explicit environment configuration. Map generation now routes through a
-local Ollama decision (`local` vs `elevated`) with heuristic fallback, then runs
-either `graphify update --no-cluster` or configured `graphify extract --backend
-... --no-cluster`. Default behavior remains local-only. Docs/control records
-were updated, including ADR-009, model registry, tool matrix, architecture,
-runbook, README/env examples, and Windows work tracking. Validation passed:
-focused graph service tests, full backend tests, backend compile, frontend
-typecheck, frontend build, and `git diff --check`. Live elevated provider
-execution remains unverified until credentials are configured.
+local Ollama decision (`local` vs `elevated`) with heuristic fallback. The
+cockpit Map/UI and relationship-map plan work from June 2026 is preserved below.
 
 Night closeout 2026-06-20: Adam shot the video and likes the project direction.
 The day focused on relationship-map polish, not a rebuild. Pushed commits on
@@ -333,12 +413,12 @@ summary inspection, `git diff --check`, and `graphify update . --no-cluster`.
 
 Documentation routing cleanup is task complete as of
 2026-06-17T17:12:02-06:00: `AGENTS.md`, `README.md`,
-`docs/current-build-pathway.md`, `docs/handover.md`, `docs/FILE_SUMMARIES.md`,
-`docs/KNOWN_ISSUES.md`, `docs/vision.md`, and
+`docs/current-build-pathway.md`, `docs/2026-06-24 - handover.md`, `docs/FILE_SUMMARIES.md`,
+`docs/KNOWN_ISSUES.md`, `docs/2026-06-26 - vision.md`, and
 `docs/standards/context-hygiene-standard.md` now point active continuation to
 `docs/workspace-scope-and-signal-plan.md`. `docs/stabilization-plan.md` remains
 completed stabilization evidence, and `docs/current-build-pathway.md` plus
-`docs/handover.md` remain historical 0-to-1 build evidence unless Adam
+`docs/2026-06-24 - handover.md` remain historical 0-to-1 build evidence unless Adam
 explicitly reopens them.
 
 Relationship-map plan split is task complete as of
@@ -367,24 +447,31 @@ Open owner-review flags before future implementation:
 
 | What | Where |
 |------|-------|
-| Active relationship map plan | `docs/relationship-map-plan.md` |
+| Architectural convergence decisions (2026-07-08) | `docs/2026-07-08 - Architectural Convergence Handover.md` |
+| Active Graphify CNS speed/function plan | `docs/2026-06-29 - Graphify Quantum Speed Execution Plan.md` |
+| Graphify CNS function boundary doctrine | `docs/specs/2026-06-29 - Graphify Function Boundary And Speed Doctrine.md` |
+| Historical Phase 3 briefing | `docs/2026-06-27 - next-phase-builder-wishlist.md` |
+| CNS API contract and approved write lanes | `docs/specs/2026-06-28 - Graphify CNS Connectome Contract.md` (20D) |
+| GAIL OS GraphFact extraction boundary (SUPERSEDED — GAIL OS eliminated) | `docs/specs/2026-06-28 - GAIL Graph Fact Import Boundary.md` (20E) — do not implement |
+| CNS endpoint family map | `docs/specs/2026-06-28 - Graphify Endpoint Family Map.md` |
+| Active relationship map plan (Map/UI) | `docs/relationship-map-plan.md` |
 | Completed workspace scope + signal history | `docs/workspace-scope-and-signal-plan.md` |
 | Completed stabilization plan | `docs/stabilization-plan.md` |
 | Archived build history | `docs/current-build-pathway.md` — superseded for startup |
-| Architecture + ADRs | `docs/architecture.md` |
-| Roadmap and non-goals | `docs/roadmap.md` |
-| Full 0→1 build record | `docs/handover.md` |
-| Operator manual | `docs/manual.md` |
-| Operational runbook | `docs/runbook.md` |
+| Architecture + ADRs | `docs/2026-06-24 - architecture.md` |
+| Roadmap and non-goals | `docs/2026-06-15 - roadmap.md` |
+| Full 0→1 build record | `docs/2026-06-24 - handover.md` |
+| Operator manual | `docs/2026-06-24 - manual.md` |
+| Operational runbook | `docs/2026-06-26 - runbook.md` |
 | Context routing map | `docs/context-map.md` |
 
 ## To Resume
 
 1. `git status --short` — preserve unrelated work.
-2. Confirm this file still names the active plan.
-3. Read `docs/relationship-map-plan.md`.
-4. Start with Slice 5 decision overlay unless Adam redirects.
-5. Load only the files named in that chunk.
+2. Read `AGENTS.md` for current integration contracts.
+3. For Graphify CNS/API/store/speed work: read `docs/2026-06-29 - Graphify Quantum Speed Execution Plan.md`.
+4. For CNS boundary work: read `docs/specs/2026-06-29 - Graphify Function Boundary And Speed Doctrine.md`, then load the relevant 20D or 20E spec from `docs/specs/`.
+5. For Map/UI work: read `docs/relationship-map-plan.md`.
 6. Use `docs/context-map.md` if routing is still unclear.
 
 ## Work Patterns

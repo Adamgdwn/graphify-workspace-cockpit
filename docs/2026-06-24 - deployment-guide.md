@@ -341,7 +341,7 @@ runtime `PATH` contains `graphify`. Graph rebuild returns
 **Ask says the lookup index is missing:** Ask answers from the lookup index
 (`LOOKUP_INDEX_MISSING` until it exists). Build it with
 `python -m backend.lookup index add <repository folder>` for each repository;
-see `docs/integration-guide.md`.
+see `docs/2026-06-16 - integration-guide.md`.
 
 **Ollama not connecting:** Verify Ollama is running on the host with
 `curl http://localhost:11434/api/tags`. In Docker, use

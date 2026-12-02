@@ -1215,5 +1215,3 @@ def test_graph_context_describes_scope_exclusions_and_token_savings(monkeypatch,
     assert main._recommendation_scope(current_rec, current_map=packet["map"])["kind"] == "current_map"
     assert main._recommendation_scope(old_rec, current_map=packet["map"])["kind"] == "other_map"
     assert main._recommendation_scope(system_rec, current_map=packet["map"])["kind"] == "system"
-
-

@@ -34,7 +34,7 @@ Mode = Literal["query", "path", "explain"]
 ASK_BUDGET = 3000  # a person reads more than an agent; items past it are still cut and counted
 INDEX_HINT = (
     "Add repositories to the lookup index with `python -m backend.lookup index add <repository folder>` "
-    "(see docs/integration-guide.md)."
+    "(see docs/2026-06-16 - integration-guide.md)."
 )
 _HANDLE = re.compile(r"^(?P<repo>[^:]+):(?P<path>[^:]*)(?::(?P<line>\d+)(?:-\d+)?)?$")
 

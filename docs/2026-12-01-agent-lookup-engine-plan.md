@@ -273,7 +273,7 @@ Findings to carry forward:
   - Not done, for an owner decision: the source's 4 KB `AGENTS.md` limit and
     reducing `CLAUDE.md` to an `@AGENTS.md` import. Machine paths remain in
     historical docs (session handoffs, archived plans, `START_HERE.md`
-    evidence notes, `INITIAL_SCOPE.md`, `docs/handover.md`). They are records
+    evidence notes, `INITIAL_SCOPE.md`, `docs/2026-06-24 - handover.md`). They are records
     rather than instructions, and git history keeps them regardless.
 
 ### Chunk 4: Overlap hygiene

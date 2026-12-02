@@ -64,7 +64,7 @@ The cockpit is a UI layer on top of that graph. All credit for the core extracti
 | **Work Queue** | Approval-gated action queue with dry-run previews, rollback notes, and execution reports |
 | **Settings** | Graph upload, Ollama status, source + cluster toggles, AI assistant configuration, and graph rebuild |
 | **AI Assistant** | Floating draggable/resizable chat panel — available in every tab. Streams responses from Ollama using your active cluster context. Collapse to a button when not needed. |
-| **Agent lookup** | Read-only `search`, `trace`, `impact` and `findings` across your repositories' graphs for coding agents, over an MCP server, `POST /api/graph/query` or a command line. Answers are compact, freshness-stamped and budgeted. Setup is in [docs/integration-guide.md](docs/integration-guide.md#agent-lookup-mcp-http-and-command-line). |
+| **Agent lookup** | Read-only `search`, `trace`, `impact` and `findings` across your repositories' graphs for coding agents, over an MCP server, `POST /api/graph/query` or a command line. Answers are compact, freshness-stamped and budgeted. Setup is in [docs/2026-06-16 - integration-guide.md](docs/2026-06-16 - integration-guide.md#agent-lookup-mcp-http-and-command-line). |
 
 ---
 
@@ -142,7 +142,7 @@ docker-compose up --build
 ```
 
 Docker is the verified cross-platform option — see
-[docs/deployment-guide.md](docs/deployment-guide.md) for Windows Docker Desktop
+[docs/2026-06-24 - deployment-guide.md](docs/2026-06-24 - deployment-guide.md) for Windows Docker Desktop
 and Linux server instructions.
 
 > **Coming later:** a true double-click desktop app with native installers for
@@ -293,7 +293,7 @@ For the current demo-readiness gate, run:
 source "$HOME/.nvm/nvm.sh" && node scripts/demo-path-smoke.mjs
 ```
 
-Then follow `docs/demo-path-checklist.md` for the manual click path.
+Then follow `docs/2026-06-24 - demo-path-checklist.md` for the manual click path.
 
 ---
 
@@ -368,23 +368,71 @@ development.
 
 ---
 
+## CNS Query API (Graphify Phase 2)
+
+The cockpit ships a standalone HTTP query service — **CNS API** — that GAIL OS and Freedom call at decision time to get relationship intelligence without running the Graphify CLI locally.
+
+**Start the CNS API service:**
+```bash
+# Local (requires CNS_STORE_PATH to be set)
+CNS_STORE_PATH=/path/to/cns.db uvicorn cns_api.main:app --port 8001
+
+# Docker
+docker build -f Dockerfile.cns-api -t graphify-cns-api .
+docker run -e CNS_STORE_PATH=/data/cns.db -v /your/store:/data -p 8001:8001 graphify-cns-api
+
+# Docker Compose
+docker compose up cns-api
+```
+
+**Seed the store from an existing graph:**
+```python
+from cns_store.importer import import_graph
+import_graph("graphify-out/merged-graph.json", "/path/to/cns.db")
+```
+
+**Key endpoints:**
+| Endpoint | Purpose |
+|---|---|
+| `GET /health` | Liveness + store connectivity |
+| `GET /api/cns/connector/{id}/validate?domain=X` | GAIL OS: connector scope check |
+| `GET /api/cns/entity/{id}/neighborhood` | GAIL OS: blast radius assessment |
+| `GET /api/cns/connector/{id}/authority-chain` | GAIL OS: authority traceability |
+| `GET /api/cns/entity/{id}/context` | Freedom: entity enrichment |
+| `GET /api/cns/entity/{id}/mission-history` | Freedom: prior mission context |
+| `GET /api/cns/entity/{id}/domain` | Freedom: domain + governance mapping |
+| `POST /api/cns/admin/ingest` | Trigger on-demand extraction |
+
+Speed SLAs verified: all 6 query patterns p95 < 0.3ms on 12,687-node workspace graph.
+
+For current CNS boundary and speed planning, start with
+[`docs/2026-06-29 - Graphify Quantum Speed Execution Plan.md`](docs/2026-06-29%20-%20Graphify%20Quantum%20Speed%20Execution%20Plan.md)
+and
+[`docs/specs/2026-06-29 - Graphify Function Boundary And Speed Doctrine.md`](docs/specs/2026-06-29%20-%20Graphify%20Function%20Boundary%20And%20Speed%20Doctrine.md).
+
+See [`docs/specs/2026-06-27 - phase2-cns-connectome-design.md`](docs/specs/2026-06-27%20-%20phase2-cns-connectome-design.md) for the full spec.
+
+---
+
 ## Documentation
 
-- [docs/architecture.md](docs/architecture.md) — component map, data flow, state layout
+- [docs/2026-06-24 - architecture.md](docs/2026-06-24 - architecture.md) — component map, data flow, state layout
+- [docs/2026-06-29 - Graphify Quantum Speed Execution Plan.md](docs/2026-06-29%20-%20Graphify%20Quantum%20Speed%20Execution%20Plan.md) — active CNS/API/store/speed plan
+- [docs/specs/2026-06-29 - Graphify Function Boundary And Speed Doctrine.md](docs/specs/2026-06-29%20-%20Graphify%20Function%20Boundary%20And%20Speed%20Doctrine.md) — current Graphify CNS function boundary and hot-path speed doctrine
 - [docs/relationship-map-plan.md](docs/relationship-map-plan.md) — active relationship-map plan
 - [docs/workspace-scope-and-signal-plan.md](docs/workspace-scope-and-signal-plan.md) — completed workspace scope and signal history
 - [docs/stabilization-plan.md](docs/stabilization-plan.md) — completed hosted-beta stabilization evidence
 - [docs/current-build-pathway.md](docs/current-build-pathway.md) — archived 0-to-1 build history and old validation evidence
-- [docs/manual.md](docs/manual.md) — operator and developer manual
-- [docs/runbook.md](docs/runbook.md) — operational startup, failure, and recovery notes
-- [docs/demo-path-checklist.md](docs/demo-path-checklist.md) — demo-readiness smoke and manual walkthrough
-- [docs/roadmap.md](docs/roadmap.md) — what's next
+- [docs/2026-06-24 - manual.md](docs/2026-06-24 - manual.md) — operator and developer manual
+- [docs/2026-06-26 - runbook.md](docs/2026-06-26 - runbook.md) — operational startup, failure, and recovery notes
+- [docs/2026-06-24 - demo-path-checklist.md](docs/2026-06-24 - demo-path-checklist.md) — demo-readiness smoke and manual walkthrough
+- [docs/2026-06-15 - roadmap.md](docs/2026-06-15 - roadmap.md) — what's next
 - [docs/CHANGELOG.md](docs/CHANGELOG.md) — chunk-by-chunk change history
-- [docs/agent-inventory.md](docs/agent-inventory.md) — agent definitions and autonomy levels
-- [docs/tool-permission-matrix.md](docs/tool-permission-matrix.md) — what the cockpit can and cannot do
+- [docs/2026-06-24 - agent-inventory.md](docs/2026-06-24 - agent-inventory.md) — agent definitions and autonomy levels
+- [docs/2026-06-24 - tool-permission-matrix.md](docs/2026-06-24 - tool-permission-matrix.md) — what the cockpit can and cannot do
 - [docs/harness/README.md](docs/harness/README.md) — AI harness decisions, including the agent lookup tools
 - [docs/risks/risk-register.md](docs/risks/risk-register.md) — known risks and controls
-- [docs/vision.md](docs/vision.md) — strategic direction and multi-device architecture
+- [docs/2026-06-26 - vision.md](docs/2026-06-26 - vision.md) — strategic direction and multi-device architecture
 
 ---
 

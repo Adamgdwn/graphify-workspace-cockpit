@@ -1985,7 +1985,7 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
   // in a backend daemon thread, so the work survives this tab being backgrounded,
   // throttled, or discarded. Using setInterval (rather than an inline await-loop
   // bound to one call) lets the mount re-attach and the visibility catch-up below
-  // resume watching the same running job. 
+  // resume watching the same running job.
   const pollRebuildStatus = useCallback(() => {
     stopRebuildPolling();
     const tick = async () => {

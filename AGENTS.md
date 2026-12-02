@@ -2,7 +2,7 @@
 
 ## Role
 
-Graphify gives agents read-only relationship context across repositories. Its recommendations are candidates, not approvals; it may not approve or execute actions. Role history: `docs/2026-12-01-cns-role.md` (the active plan wins on conflict).
+Graphify gives agents read-only relationship context across repositories. Its recommendations are candidates, not approvals; it may not approve or execute actions. The CNS API (`cns_api/`, `cns_store/`) may write Graphify-owned relationship memory only through its approved, API-key-guarded lanes; read `docs/specs/2026-06-29 - Graphify Function Boundary And Speed Doctrine.md` before CNS API, store or speed work. Role history, including the 2026-07-08 architectural convergence: `docs/2026-12-01-cns-role.md` (the active plan wins on conflict).
 
 ## Normal Startup
 
@@ -14,7 +14,7 @@ After clearing, compaction, or handoff, restart from `AGENT_QUICKSTART.md`. Do n
 
 Before making material or risk-triggering code or configuration changes in this repository:
 
-1. read `START_HERE.md` and the active plan it names
+1. read `START_HERE.md` and the active plan it names (for CNS API, store or speed work, `docs/2026-06-29 - Graphify Quantum Speed Execution Plan.md`)
 2. review `docs/standards/README.md`, `docs/standards/engineering-governance-by-use-case.md` (control guidance only), `docs/policy/durable-development-engineering-policy.md`, and `docs/standards/ship-ready-engineering-standard.md`
 3. run `bash scripts/governance-preflight.sh` (Git Bash on Windows) and review `project-control.yaml`, noting open exceptions relevant to the work
 4. capture a timestamp with offset (`date -Iseconds` in bash, `Get-Date -Format o` in PowerShell)
