@@ -5963,6 +5963,26 @@ body {
   border-top: none;
 }
 
+.wc-copies td p {
+  margin: 0 0 0.3em;
+  overflow-wrap: anywhere;
+}
+
+.wc-copies details {
+  margin-top: 0.4em;
+  overflow-wrap: anywhere;
+}
+
+.wc-copies summary {
+  cursor: pointer;
+}
+
+.wc-copies details ul {
+  max-height: 14rem;
+  padding-inline-start: 1.4em;
+  overflow: auto;
+}
+
 .wc-handle {
   min-width: 200px;
   max-width: 340px;

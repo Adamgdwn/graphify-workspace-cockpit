@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from backend import lookup, main
+from backend.services import release_comparison as release
 from backend.services import working_copies as wc
 from backend.services import working_copy_report as report
 from lookup_fixtures import build_index
 from test_working_copies import planted  # noqa: F401  (the fixture)
+from test_working_copies import FILES, _git, _repo, _write
 
 ALPHA, CLONE = "profile:Code/alpha", "profile:Code/alpha-clone"
 BACKUP, ORG = "profile:Old stuff/Ledger backup 2026", "org:Projects/Alpha (copy)"
@@ -105,3 +108,97 @@ def test_before_the_first_copy_scan_the_view_says_how_to_run_it(tmp_path: Path) 
     body = report.copy_report(tmp_path / "lookup-index.sqlite3", {})
     assert body["status"] == "not_scanned" and "copies scan" in body["reason"] and body["groups"] == []
     assert not wc.inventory_path(tmp_path / "lookup-index.sqlite3").exists()  # reading created nothing
+
+
+@pytest.mark.parametrize("ahead, rebuilds", [(True, 1), (False, 2)])
+def test_retained_release_comparisons_explain_git_source_and_package_files(tmp_path, monkeypatch, ahead, rebuilds):
+    root = tmp_path / "projects"
+    base = FILES | {"pyproject.toml": "[project]\n", "README.md": "original\n"}
+    source = _repo(root / "source", base | {"tools/check.py": "pass\n"}, "https://example.org/sample")
+    for n in range(rebuilds):
+        package = _write(root / f"build-{n}" / "sample-1.2b1",
+                         base | {"PKG-INFO": "Version: 1.2b1\n", "setup.cfg": "[egg_info]\n"})
+        for changed in ("README.md", *(f"src/module_{i}.py" for i in range(4))):
+            os.utime(package / changed, (1_600_000_000, 1_600_000_000))
+    _write(source, {"README.md": "revised documentation\n"})
+    if ahead:
+        _git("-C", str(source), "update-ref", "refs/remotes/origin/main", "HEAD")
+        _git("-C", str(source), "branch", "--set-upstream-to=origin/main")
+        _write(source, {f"src/module_{i}.py": f"def revised_{i}(): pass\n" for i in range(4)})
+    _git("-C", str(source), "add", ".")
+    _git("-C", str(source), "commit", "-qm", "revise source")
+    db = tmp_path / "lookup-index.sqlite3"
+    wc.roots_path(db).write_text(json.dumps({"roots": [{"label": "sample", "path": str(root), "mode": "full"}],
+                                            "agent_logs": []}))
+    assert lookup.main(["--index", str(db), "copies", "scan"]) == 0
+    monkeypatch.setattr(main, "LOOKUP_INDEX_FILE", db)
+    monkeypatch.setattr(main, "OVERLAP_STATUS_FILE", tmp_path / "reviews.json")
+    monkeypatch.setattr(main, "API_KEY", "")
+    api = TestClient(main.app)
+    group = _group(api)
+    assert group["release_comparison"] and group["status"] == "diverged"
+    assert group["keeper"] == "sample:source" and group["needs_attention"]
+    packages = [c for c in group["copies"] if c["release_package"]]
+    assert len(packages) == rebuilds and all(c["role"] == "release package" for c in packages)
+    for c in packages:
+        assert c["has"] == "likely release packaging (PKG-INFO, setup.cfg)"
+        assert "README.md" in c["lacks"] and "absent from the distribution (tools/check.py)" in c["lacks"]
+        if ahead:
+            assert c["source_paths"]["newer_in_keeper"] == ["README.md", *(f"src/module_{i}.py" for i in range(4))]
+    steps = "\n".join(group["next_steps"])
+    assert "README.md" in steps and ("src/module_1.py" in steps) == ahead
+    assert ("1 commit ahead of its recorded upstream" in steps) == ahead
+    assert "Fold" not in steps and "Archive" not in steps
+    task = report.copy_task(group)
+    assert task["action_plan"]["merge_sources"] == [] and task["action_plan"]["concrete_steps"] == group["next_steps"]
+    # An owner-selected distribution reverses the direction of the same evidence.
+    reversed_group = report.copy_report(db, {group["fingerprint"]: {"current_copy": packages[0]["handle"]}})["groups"][0]
+    src = next(c for c in reversed_group["copies"] if c["handle"] == "sample:source")
+    assert "PKG-INFO" in src["lacks"] and "README.md" in src["has"]
+    assert ("1 commit ahead" in "\n".join(reversed_group["next_steps"])) == ahead
+    assert any("tools/check.py" in step for step in reversed_group["next_steps"])
+
+
+def test_release_classification_keeps_authored_config_nested_files_and_new_source_visible():
+    side = {"newer": ["setup.cfg"], "only": ["PKG-INFO", "src/PKG-INFO", "src/fix.py"], "uncommitted": 0, "commits": 0}
+    evidence = release.explain_side(side, distribution=True, peer_distribution=False)
+    assert evidence.packaging == "likely release packaging (PKG-INFO)"
+    assert "setup.cfg" in evidence.work and "src/fix.py" in evidence.work and "src/PKG-INFO" in evidence.work
+    ordinary = release.explain_side(side, distribution=False, peer_distribution=False)
+    assert ordinary.packaging == "" and "PKG-INFO" in ordinary.work
+
+
+def test_release_metadata_alone_needs_no_merge_but_unconfirmed_files_still_need_review():
+    source, package = "code:source", "code:sample-1.2"
+    common = dict(mode="full", worktree=False, in_verdict=True, newest_change_ns=0,
+                  branch=None, unpushed=None, uncommitted=[])
+    empty = dict(commits=0, uncommitted=0, only=[], newer=[])
+    pair = dict(a=source, b=package, basis="files", a_has=empty,
+                b_has={**empty, "only": ["PKG-INFO", "setup.cfg"]}, unconfirmed=0)
+    detail = dict(status="diverged", current=None, pairs=[pair],
+                  copies=[dict(common, handle=source, kind="git"), dict(common, handle=package, kind="project")])
+    view = report.group_view("test", "Diverged", detail, {}, {}, {package})
+    assert not view["needs_attention"] and not view["next_steps"]
+    pair["unconfirmed"] = 2
+    detail["copies"][0]["uncommitted"] = ["src/local.py"]
+    view = report.group_view("test", "Diverged", detail, {}, {}, {package})
+    assert view["needs_attention"]
+    assert any("2 unconfirmed" in step for step in view["next_steps"])
+    assert any("src/local.py" in step for step in view["next_steps"])
+    dismissed = report.group_view("test", "Diverged", detail, {}, {"status": "dismissed"}, {package})
+    assert not dismissed["needs_attention"] and not dismissed["next_steps"]
+
+
+def test_distribution_detection_requires_a_plain_versioned_folder_and_root_metadata(tmp_path):
+    inventory = wc.connect_inventory(tmp_path / "inventory.sqlite3")
+    try:
+        for number, (folder, kind, path) in enumerate([
+                ("library-2.0", "project", "PKG-INFO"), ("checkout-2.0", "git", "PKG-INFO"),
+                ("build", "project", "PKG-INFO"), ("app-3.0", "project", "setup.cfg"),
+                ("other-1.0", "project", "vendor/PKG-INFO")], start=1):
+            inventory.execute("INSERT INTO folders VALUES (?, 'code', ?, 'full', ?, '[]', NULL, '[]', 0, 1, 0, 0)",
+                              (number, folder, kind))
+            inventory.execute("INSERT INTO files VALUES (?, ?, 0, 0, 0)", (number, path))
+        assert release.distribution_handles(inventory) == {"code:library-2.0"}
+    finally:
+        inventory.close()

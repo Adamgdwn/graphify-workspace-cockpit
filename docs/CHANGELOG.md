@@ -6,6 +6,16 @@ changed, or fixed in that chunk.
 
 ---
 
+## Working Copies release comparisons (2026-12-03)
+
+- Working Copies identifies likely unpacked Python releases from the saved
+  inventory. It shows distribution metadata, files omitted from the package,
+  source differences and commits ahead of the last recorded upstream.
+  Changing the kept copy reverses the comparison. New recommendations for
+  these groups ask for review of the specific differences.
+
+---
+
 ## Verified scan results (2026-12-03)
 
 - A failed metadata verification now discards the document or copy scan.

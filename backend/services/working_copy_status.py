@@ -348,8 +348,8 @@ def work_text(side: dict) -> str:
     """One side's work from its stored form, such as "2 commits, 3 files only here (a, b, c)"; empty for none."""
     parts = [_count(side["commits"], "commit", "commits"),
              _count(side["uncommitted"], "uncommitted change", "uncommitted changes"),
-             _count(len(side["only"]), "file only here", "files only here") + _examples(side["only"]),
-             _count(len(side["newer"]), "newer version", "newer versions") + _examples(side["newer"])]
+             _paths_text(side["only"], "file only here", "files only here"),
+             _paths_text(side["newer"], "newer version", "newer versions")]
     return ", ".join(part for part in parts if part)
 
 
@@ -357,11 +357,13 @@ def _count(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}" if n else ""
 
 
-def _examples(paths: Sequence[str]) -> str:
-    if not paths:
-        return ""
+def path_examples(paths: Sequence[str]) -> str:
     more = f", +{len(paths) - EXAMPLES} more" if len(paths) > EXAMPLES else ""
-    return f" ({', '.join(paths[:EXAMPLES])}{more})"
+    return f"{', '.join(paths[:EXAMPLES])}{more}"
+
+
+def _paths_text(paths: Sequence[str], one: str, many: str) -> str:
+    return f"{_count(len(paths), one, many)} ({path_examples(paths)})" if paths else ""
 
 
 def _when(ns: int) -> str:

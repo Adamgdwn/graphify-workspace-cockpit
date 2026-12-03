@@ -27,9 +27,10 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from urllib.request import pathname2url
 
+from . import release_comparison as release
 from . import working_copies as wc
 from .working_copy_authors import who_text
-from .working_copy_status import work_text
+from .working_copy_status import path_examples, work_text
 
 _STATUS_ORDER = {"diverged": 0, "stale copies": 1, "in step": 2}
 _SCAN_COMMAND = "python -m backend.lookup copies scan"
@@ -52,6 +53,7 @@ def copy_report(index_file: Path, reviews: dict[str, dict]) -> dict:
     try:
         meta = dict(conn.execute("SELECT key, value FROM scan_meta").fetchall())
         rows = conn.execute("SELECT fingerprint, summary, detail FROM copy_status").fetchall()
+        distributions = release.distribution_handles(conn)
         authors: dict[str, dict[str, dict]] = defaultdict(dict)
         for fingerprint, handle, detail in conn.execute("SELECT fingerprint, handle, detail FROM copy_authors"):
             authors[fingerprint][handle] = json.loads(detail)
@@ -61,7 +63,7 @@ def copy_report(index_file: Path, reviews: dict[str, dict]) -> dict:
     finally:
         conn.close()
     groups = [group_view(fingerprint, summary, json.loads(detail), authors.get(fingerprint, {}),
-                         reviews.get(fingerprint, {})) for fingerprint, summary, detail in rows]
+                         reviews.get(fingerprint, {}), distributions) for fingerprint, summary, detail in rows]
     groups.sort(key=lambda g: (not g["needs_attention"], _STATUS_ORDER.get(g["status"], 9), g["keeper"] or ""))
     return {"status": "ok", "reason": None, "scanned_at": meta.get("scanned_at"), "groups": groups,
             "attention": sum(1 for g in groups if g["needs_attention"])}
@@ -71,31 +73,39 @@ def find_group(index_file: Path, fingerprint: str, reviews: dict[str, dict]) -> 
     return next((g for g in copy_report(index_file, reviews)["groups"] if g["fingerprint"] == fingerprint), None)
 
 
-def group_view(fingerprint: str, summary: str, detail: dict, authors: dict[str, dict], review: dict) -> dict:
+def group_view(fingerprint: str, summary: str, detail: dict, authors: dict[str, dict], review: dict,
+               distributions: set[str]) -> dict:
     handles = [copy["handle"] for copy in detail["copies"]]
     owner = review.get("current_copy") if review.get("current_copy") in handles else None
     dismissed = [h for h in review.get("dismissed_copies") or [] if h in handles]
     chosen = owner or detail["current"]
-    keeper = chosen or suggested_keeper(detail)
+    packages = distributions.intersection(handles)
+    keeper = chosen or suggested_keeper(detail, packages)
     status = review.get("status") or "untriaged"
-    steps = [] if status == "dismissed" else next_steps(detail, keeper, suggested=chosen is None,
-                                                        dismissed=set(dismissed))
+    copies = [copy_view(copy, detail, keeper, chosen is None, authors.get(copy["handle"]), dismissed, packages)
+              for copy in detail["copies"]]
+    if packages:
+        summary, steps = release_review(copies, keeper)
+    else:
+        steps = next_steps(detail, keeper, suggested=chosen is None, dismissed=set(dismissed))
+    git_steps = git_review_steps(copies)
+    steps = [] if status == "dismissed" else [*git_steps, *steps]
     return {
         "fingerprint": fingerprint, "status": detail["status"], "summary": summary,
         "computed_current": detail["current"], "owner_current": owner, "keeper": keeper,
         "review_status": status, "recommendation_id": review.get("recommendation_id"),
         "dismissed_copies": dismissed,
-        "copies": [copy_view(copy, detail, keeper, chosen is None, authors.get(copy["handle"]), dismissed)
-                   for copy in detail["copies"]],
+        "copies": copies, "release_comparison": bool(packages),
         "next_steps": steps,
         "needs_attention": bool(steps) and status not in ("dismissed", "task-created"),
     }
 
 
-def suggested_keeper(detail: dict) -> str | None:
-    """With no current copy: a full root before a metadata one, a git copy before a plain folder, then the newest."""
+def suggested_keeper(detail: dict, packages: set[str]) -> str | None:
+    """Prefer a full root, then a Git checkout or source tree before a distribution, then the newest change."""
     candidates = [c for c in detail["copies"] if c["in_verdict"]]
-    best = min(candidates, key=lambda c: (c["mode"] == "metadata", c["kind"] != "git", -c["newest_change_ns"],
+    best = min(candidates, key=lambda c: (c["mode"] == "metadata", c["kind"] != "git", c["handle"] in packages,
+                                          -c["newest_change_ns"],
                                           c["handle"]), default=None)
     return best["handle"] if best else None
 
@@ -110,7 +120,8 @@ def _side(detail: dict, this: str, other: str) -> tuple[dict, int] | None:
     return None
 
 
-def _role(copy: dict, detail: dict, keeper: str | None, open_choice: bool, dismissed: list[str]) -> str:
+def _role(copy: dict, keeper: str | None, open_choice: bool, dismissed: list[str],
+          has: release.SideEvidence, lacks: release.SideEvidence, distribution: bool) -> str:
     handle = copy["handle"]
     if not copy["in_verdict"]:
         return "worktree"
@@ -118,26 +129,80 @@ def _role(copy: dict, detail: dict, keeper: str | None, open_choice: bool, dismi
         return "dismissed"
     if handle == keeper:
         return "suggested" if open_choice else "current"
-    has, lacks = _side(detail, handle, keeper), _side(detail, keeper, handle)
-    if has and work_text(has[0]):
+    if has.work:
         return "holds work"
-    return "behind" if lacks and work_text(lacks[0]) else "in step"
+    if distribution:
+        return "release package"
+    if lacks.work:
+        return "behind"
+    return "source tree" if has.omitted else "in step"
 
 
 def copy_view(copy: dict, detail: dict, keeper: str | None, open_choice: bool, authors: dict | None,
-              dismissed: list[str]) -> dict:
+              dismissed: list[str], packages: set[str]) -> dict:
     handle = copy["handle"]
     has = _side(detail, handle, keeper) if keeper and handle != keeper else None
     lacks = _side(detail, keeper, handle) if keeper and handle != keeper else None
+    distribution = handle in packages
+    here = release.explain_side(has[0] if has else None, distribution=distribution,
+                                peer_distribution=keeper in packages, release_group=bool(packages))
+    there = release.explain_side(lacks[0] if lacks else None, distribution=keeper in packages,
+                                 peer_distribution=distribution, release_group=bool(packages))
     return {
         "handle": handle, "mode": copy["mode"], "kind": copy["kind"], "worktree": copy["worktree"],
         "in_verdict": copy["in_verdict"], "branch": copy["branch"], "unpushed": copy["unpushed"],
         "uncommitted": len(copy["uncommitted"]), "newest_change": _iso(copy["newest_change_ns"]),
-        "role": _role(copy, detail, keeper, open_choice, dismissed),
-        "has": work_text(has[0]) if has else "", "lacks": work_text(lacks[0]) if lacks else "",
+        "role": _role(copy, keeper, open_choice, dismissed, here, there, distribution),
+        "release_package": distribution, "compared": has is not None,
+        "has": here.description(), "lacks": there.description(),
+        "source_paths": {**{f"{key}_here": paths for key, paths in here.more_paths.items()},
+                         **{f"{key}_in_keeper": paths for key, paths in there.more_paths.items()}},
+        "review_here": here.work, "review_in_keeper": there.work,
+        "absent_from_kept_release": here.omitted,
+        "uncommitted_examples": path_examples(copy["uncommitted"]),
         "unconfirmed": has[1] if has else 0,
         "who": who_text(authors) if authors else "",
     }
+
+
+def git_review_steps(copies: list[dict]) -> list[str]:
+    steps = []
+    for copy in copies:
+        if copy["role"] == "dismissed":
+            continue
+        handle, ahead = copy["handle"], copy["unpushed"]
+        if ahead:
+            steps.append(f"Review {handle} before pushing. Its checked-out branch was {ahead} "
+                         f"commit{'s' if ahead != 1 else ''} ahead of its recorded upstream at scan time.")
+        if copy["uncommitted"]:
+            steps.append(f"Review the uncommitted changes in {handle} ({copy['uncommitted_examples']}).")
+    return steps
+
+
+def release_review(copies: list[dict], keeper: str | None) -> tuple[str, list[str]]:
+    packages = sum(c["release_package"] for c in copies)
+    comparisons = [c for c in copies if c["compared"] and c["role"] not in ("dismissed", "worktree")]
+    differing = sum(bool(c["review_here"] or c["review_in_keeper"]) for c in comparisons)
+    summary = (f"{packages} likely Python source distribution{'s' if packages != 1 else ''}. "
+               f"{differing} comparison{'s' if differing != 1 else ''} with the kept copy "
+               f"{'shows' if differing == 1 else 'show'} source or Git differences.")
+    ahead = sum(bool(c["unpushed"]) for c in copies if c["role"] != "dismissed")
+    if ahead:
+        summary += (f" {ahead} checkouts were ahead of their recorded upstreams." if ahead > 1
+                    else " One checkout was ahead of its recorded upstream.")
+    steps = []
+    for copy in comparisons:
+        handle = copy["handle"]
+        if copy["review_here"]:
+            steps.append(f"Review {handle} against {keeper}. This copy has {copy['review_here']}.")
+        if copy["review_in_keeper"]:
+            steps.append(f"Review {keeper} against {handle}. The kept copy has {copy['review_in_keeper']}.")
+        if copy["absent_from_kept_release"]:
+            steps.append(f"Check the intended release contents before using {keeper} as the reference. "
+                         f"{handle} has {copy['absent_from_kept_release']}.")
+        if copy["unconfirmed"]:
+            steps.append(f"Check {copy['unconfirmed']} unconfirmed file comparisons between {handle} and {keeper}.")
+    return summary, steps
 
 
 def next_steps(detail: dict, keeper: str | None, suggested: bool, dismissed: set[str]) -> list[str]:
@@ -147,12 +212,16 @@ def next_steps(detail: dict, keeper: str | None, suggested: bool, dismissed: set
     steps = []
     if suggested and detail["status"] == "diverged":
         steps.append(f"Choose the copy to keep and mark it current. Suggested: {keeper}.")
-    steps += [_copy_step(detail, copy["handle"], keeper) for copy in detail["copies"]
-              if copy["handle"] != keeper and copy["in_verdict"] and copy["handle"] not in dismissed]
-    kept = next((c for c in detail["copies"] if c["handle"] == keeper), None)
-    if kept and kept["unpushed"]:
-        steps.append(f"Push the {kept['unpushed']} commit{'s' if kept['unpushed'] != 1 else ''} {keeper} has not "
-                     f"pushed, so the kept copy is safe off this machine.")
+    for copy in detail["copies"]:
+        handle = copy["handle"]
+        if handle == keeper or not copy["in_verdict"] or handle in dismissed:
+            continue
+        if copy["unpushed"] or copy["uncommitted"]:
+            side = _side(detail, handle, keeper)
+            if side and (work := work_text(side[0])):
+                steps.append(f"Compare the work in {handle} with {keeper} ({work}).")
+        else:
+            steps.append(_copy_step(detail, handle, keeper))
     return steps
 
 
@@ -173,19 +242,23 @@ def copy_task(group: dict) -> dict:
     """The parts of a recommendation for one copy group: title, summary, evidence and action plan."""
     keeper = group["keeper"] or ""
     name = PurePosixPath(keeper.split(":", 1)[-1]).name or keeper
-    verb = {"diverged": "Fold diverged copies", "stale copies": "Archive stale copies"}.get(group["status"],
-                                                                                          "Tidy copies")
-    steps = group["next_steps"] or ["Review the copies and archive any you no longer need."]
     lines = [f"- {c['handle']}: {c['role']}" + (f"; who: {c['who']}" if c["who"] else "") for c in group["copies"]]
     others = [c["handle"] for c in group["copies"] if c["in_verdict"] and c["handle"] != keeper]
-    return {
-        "title": f"{verb}: {name}",
-        "summary": f"{group['summary']}.\n\nCopies:\n" + "\n".join(lines) + f"\n\n{HANDS_OFF}",
-        "evidence": [c["handle"] for c in group["copies"]][:8],
-        "proposed_action": steps[0],
-        "risk": "medium" if group["status"] == "diverged" else "low",
-        "effort": "medium" if group["status"] == "diverged" or len(others) > 2 else "low",
-        "action_plan": {
+    if group["release_comparison"]:
+        title = f"Review release differences for {name}"
+        steps = group["next_steps"] or ["Verify the expected contents of the release distribution."]
+        plan = {
+            "canonical_target": f"Compare with {keeper}", "merge_sources": [], "concrete_steps": steps,
+            "acceptance_criteria": ["Account for source differences and local Git work.",
+                                    "Confirm the expected release contents."],
+            "risks": ["A source distribution can contain locally edited files."],
+            "open_questions": [], "rollback_note": "This review only reads the saved comparison.",
+        }
+    else:
+        verb = {"diverged": "Fold diverged copies", "stale copies": "Archive stale copies"}.get(group["status"], "Tidy copies")
+        title = f"{verb}: {name}"
+        steps = group["next_steps"] or ["Review the copies and archive any you no longer need."]
+        plan = {
             "canonical_target": f"Keep {keeper}" if keeper else "Choose the copy to keep",
             "merge_sources": others,
             "concrete_steps": [*steps, f"Run `{_SCAN_COMMAND}` again to confirm the group is gone or in step."],
@@ -196,8 +269,14 @@ def copy_task(group: dict) -> dict:
                                     "The other copies are archived or deliberately dismissed in the cockpit."],
             "rollback_note": "Archive copies rather than delete them until the next copy scan shows nothing missing.",
             "open_questions": [] if group["owner_current"] else [f"Is {keeper} the copy you want to keep?"],
-            "proposed_action": steps[0],
-        },
+        }
+    return {
+        "title": title,
+        "summary": f"{group['summary'].rstrip('.')}.\n\nCopies:\n" + "\n".join(lines) + f"\n\n{HANDS_OFF}",
+        "evidence": [c["handle"] for c in group["copies"]][:8],
+        "proposed_action": steps[0], "action_plan": {**plan, "proposed_action": steps[0]},
+        "risk": "medium" if group["status"] == "diverged" else "low",
+        "effort": "medium" if group["status"] == "diverged" or len(others) > 2 else "low",
         "working_copy": {"fingerprint": group["fingerprint"], "status": group["status"], "keeper": keeper},
     }
 

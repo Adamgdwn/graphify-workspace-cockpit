@@ -7,7 +7,14 @@ import type { ReviewStatus } from "./findings";
 // The cockpit only reports: moving, merging and deleting copies stay with the owner.
 
 export type CopyVerdict = "diverged" | "stale copies" | "in step";
-export type CopyRole = "current" | "suggested" | "holds work" | "behind" | "in step" | "worktree" | "dismissed";
+export type CopyRole = "current" | "suggested" | "holds work" | "behind" | "in step" | "worktree" | "dismissed" | "release package" | "source tree";
+
+export const SOURCE_PATH_LABELS = {
+  only_here: "Only in this copy",
+  newer_here: "Newer in this copy",
+  only_in_keeper: "Only in the kept copy",
+  newer_in_keeper: "Newer in the kept copy",
+};
 
 export interface WorkingCopy {
   handle: string;
@@ -18,6 +25,9 @@ export interface WorkingCopy {
   branch: string | null;
   unpushed: number | null;
   uncommitted: number;
+  release_package?: boolean;
+  uncommitted_examples?: string;
+  source_paths?: Partial<Record<keyof typeof SOURCE_PATH_LABELS, string[]>>;
   newest_change: string | null;
   role: CopyRole;
   has: string; // work this copy has that the kept copy lacks
@@ -60,6 +70,8 @@ export const ROLE_LABELS: Record<CopyRole, string> = {
   current: "Current",
   suggested: "Suggested to keep",
   "holds work": "Holds work",
+  "release package": "Release package",
+  "source tree": "Source tree",
   behind: "Behind",
   "in step": "In step",
   worktree: "Linked worktree",

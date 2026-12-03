@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { REVIEW_STATUS_LABELS } from "../domain/findings";
 import {
   ROLE_LABELS,
+  SOURCE_PATH_LABELS,
   VERDICT_LABELS,
   createCopyTask,
   loadWorkingCopies,
@@ -195,17 +196,14 @@ function CopyRow({
   onToggleDismissed: () => void;
 }) {
   const state = [
-    copy.kind === "git" ? `git ${copy.branch ?? "(branch not read)"}` : "plain folder",
+    copy.kind === "git" ? `git ${copy.branch ?? "(branch not read)"}`
+      : copy.release_package ? "Likely unpacked Python release" : "plain folder",
     copy.mode === "metadata" ? "metadata only" : null,
     `changed ${when(copy.newest_change)}`,
-    copy.uncommitted ? `${copy.uncommitted} uncommitted` : null,
-    copy.unpushed ? `${copy.unpushed} not pushed` : null,
+    copy.uncommitted ? `${copy.uncommitted} uncommitted${copy.uncommitted_examples ? ` (${copy.uncommitted_examples})` : ""}` : null,
+    copy.unpushed ? `${copy.unpushed} ahead of recorded upstream` : null,
+    copy.kind === "git" && copy.unpushed == null ? "upstream comparison unavailable" : null,
   ].filter(Boolean).join(" · ");
-  const compared = [
-    copy.has ? `has ${copy.has}` : null,
-    copy.lacks ? `lacks ${copy.lacks}` : null,
-    copy.unconfirmed ? `${copy.unconfirmed} same-size files not opened` : null,
-  ].filter(Boolean).join("; ");
   const canBeCurrent = copy.in_verdict && copy.role !== "current" && copy.role !== "dismissed";
 
   return (
@@ -216,7 +214,18 @@ function CopyRow({
       </th>
       <td><span className="wc-role">{ROLE_LABELS[copy.role]}{ownerCurrent ? " (yours)" : ""}</span></td>
       <td>{state}</td>
-      <td>{compared || "—"}</td>
+      <td>
+        {copy.has && <p><strong>This copy</strong> {copy.has}</p>}
+        {copy.lacks && <p><strong>Kept copy</strong> {copy.lacks}</p>}
+        {copy.unconfirmed > 0 && <p>{copy.unconfirmed} same-size files with unverified contents</p>}
+        {copy.source_paths && Object.entries(copy.source_paths).map(([key, paths]) => (
+          <details key={key}>
+            <summary>{SOURCE_PATH_LABELS[key as keyof typeof SOURCE_PATH_LABELS]} ({paths.length} paths)</summary>
+            <ul>{paths.map((path) => <li key={path}><code>{path}</code></li>)}</ul>
+          </details>
+        ))}
+        {!copy.has && !copy.lacks && !copy.unconfirmed && "—"}
+      </td>
       <td>{copy.who || "—"}</td>
       <td className="wc-actions">
         {canBeCurrent && (
