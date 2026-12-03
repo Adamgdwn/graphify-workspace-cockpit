@@ -20,8 +20,8 @@ historical build log by default.
    the first `copies scan --verify` and the first `documents scan --verify`
    (business documents by name; `search --kind business`) were run in the
    owner's own state, and the engine was installed and tested on Linux and
-   Mac. Each machine has its own clone, environment and state; the Mac's
-   setup notes sit uncommitted on its own task branch. Chunk 13 (safe scans
+   Mac. Each machine has its own clone, environment and state; see the Mac's
+   [setup handoff](docs/2026-12-03-mac-setup-handoff.md). Chunk 13 (safe scans
    on Mac and Linux, documents in the cockpit) is in progress, built by the
    Windows and Mac agents together through DirectLink's shared record
    (issue #1 of the private DirectLink repository), under the working rules
