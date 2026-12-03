@@ -20,8 +20,8 @@ historical build log by default.
    the first `copies scan --verify` and the first `documents scan --verify`
    (business documents by name; `search --kind business`) were run in the
    owner's own state, and the engine was installed and tested on Linux and
-   Mac. Each machine has its own clone, environment and state; the Mac's
-   setup notes sit uncommitted on its own task branch. The plan has no
+   Mac. Each machine has its own clone, environment and state; see the Mac's
+   [setup handoff](docs/2026-12-03-mac-setup-handoff.md). The plan has no
    further chunk: what comes next is Adam's decision. Re-run
    `python -m backend.lookup index refresh`, `index scan`, `copies scan` and
    `documents scan` to bring the cockpit and agents up to date; recording a
