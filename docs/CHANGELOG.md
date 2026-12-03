@@ -30,6 +30,11 @@ changed, or fixed in that chunk.
   undated alias files.
 - Merged the Mac setup handoff (`docs/2026-12-03-mac-setup-handoff.md`).
 
+### Verified
+- Both document and working-copy scans passed on the approved Mac and Linux
+  folders. Each scan verified zero changes to its metadata root. The active
+  plan records the initial Mac stop and the successful retry.
+
 ---
 
 ## Business Documents By Name, And Linux And Mac Installs (2026-12-03)

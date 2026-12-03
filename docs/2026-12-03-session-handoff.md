@@ -1,7 +1,7 @@
 # Session Handoff: 2026-12-03
 
 Created: 2026-12-03
-Last updated: 2026-12-03T14:46:14-06:00
+Last updated: 2026-12-03T15:00:59-06:00
 From: the Windows session that built Chunks 12 and 13a. To: the next Windows
 session, which the owner will run as a long-running loop that checks in on the
 other machines and keeps building.
@@ -20,10 +20,13 @@ with disposable state because its agent was offline. The document scan listed
 4,543 documents. The copy scan found 60 projects and two in-step copy groups.
 Both commands verified 5,721 metadata entries with zero changes.
 
-The Mac document scan also listed 4,543 documents. One of 5,729 snapshot
-entries changed and the cloud-only count fell by one. The Mac agent stopped
-before the copy scan. The cause is unresolved. Another real Mac attempt
-needs an owner decision. The Mac agent confirmed its check-in was one-time.
+Chunk 13 is integration complete. On the single owner-authorized Mac
+retry, the document check passed and the copy scan followed. Both verified
+5,730 metadata entries with zero changes. The document listing contained
+4,544 documents. The copy scan found 18 projects and three groups of copies.
+Two groups had diverged and one was in step. The initial Mac document check
+had stopped after one entry changed. That change did not recur and its cause
+remains unresolved.
 
 ## Earlier Windows session
 

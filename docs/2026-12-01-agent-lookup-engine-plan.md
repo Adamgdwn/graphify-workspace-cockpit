@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-03T14:46:14-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) in progress, 13a complete, 13b integrated, 13c verified on Linux and blocked on Mac
+Last updated: 2026-12-03T15:00:59-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) integration complete on 2026-12-03
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -1665,7 +1665,7 @@ Findings to carry forward:
     with 431 backend tests passing and 2 skipped. Edge, the real query route
     and a disposable two-root listing verified first use, matching results,
     root filtering, the cloud-only badge and an empty result.
-- Slice 13c result (2026-12-03): Linux verified. Mac blocked.
+- Slice 13c result (2026-12-03): Integration complete on Linux and Mac.
   - The owner approved each machine's roots privately. Both machines used
     disposable state and explicitly disabled agent session-log sources.
     The before/after check covers each machine's metadata root.
@@ -1676,11 +1676,22 @@ Findings to carry forward:
     groups of two copies each. Both groups were in step (12.8 s total).
     Both commands exited 0. Each verified 5,721 entries and saw zero changes.
     The temporary Linux code and state were removed.
-  - Mac: the document scan listed 4,543 documents in 853 folders (2.749 s).
+  - First Mac attempt: the document scan listed 4,543 documents in 853 folders (2.749 s).
     One of 5,729 snapshot entries changed. The cloud-only count fell from
     3,607 to 3,606. Verification exited 1 and the agent stopped before the
-    copy scan. The aggregate output does not establish a cause. The owner
-    decides whether to authorize another attempt. See the Mac setup handoff.
+    copy scan. The Mac setup handoff records that attempt. Its cause remains
+    unknown.
+  - The owner authorized one Mac retry on the same roots and exclusions.
+    Windows ran the checks on the Mac from backend revision `6da4b4d` in
+    disposable state. Each command compared 5,730 metadata entries and
+    reported zero changes. The cloud-only count held at 3,607 throughout
+    each comparison. These checks cover the metadata root.
+    - Documents: 4,544 listed across 853 folders, 3,330 marked cloud-only,
+      zero unreadable. Exit 0 in 0.50 s.
+    - Copies: 1,133 folders walked, 12 Git projects and 6 other projects,
+      5,531 files listed. Three groups spanned 13 folders. Two groups had
+      diverged and one was in step. Zero unreadable, zero session logs read.
+      Exit 0 in 3.00 s.
 - Target label: Integration complete.
 
 ## Open questions
@@ -1842,3 +1853,5 @@ Findings to carry forward:
   Folder proposals for 13c are pending owner review.
 - 2026-12-03T14:46:14-06:00: Both 13c scopes approved. Linux verified both scans.
   Mac stopped after its document check saw one change.
+- 2026-12-03T15:00:59-06:00: The authorized Mac retry passed both verification checks.
+  Slice 13c and Chunk 13 are integration complete.
