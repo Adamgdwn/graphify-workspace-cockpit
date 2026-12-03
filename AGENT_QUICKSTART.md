@@ -8,7 +8,7 @@ generated output or old pathway history.
 1. `git status --short`
 2. `AGENTS.md`
 3. `START_HERE.md` for material work or active-plan continuation
-4. `docs/2026-12-01-session-handoff.md` for the latest shutdown note
+4. `docs/2026-12-03-session-handoff.md` for the latest shutdown note
 5. `docs/2026-12-01-agent-lookup-engine-plan.md` for the current chunk
 6. For CNS API, store or speed work instead:
    `docs/2026-06-29 - Graphify Quantum Speed Execution Plan.md`, and

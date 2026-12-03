@@ -1609,7 +1609,7 @@ Findings to carry forward:
   `Library` folder. A full-root copy scan there would walk into OneDrive and
   hash files.
 - Owner direction (2026-12-03): the Windows and Mac agents keep building
-  together, coordinating through the DirectLink shared record; a Linux agent
+  together, coordinating through the owner's private cross-machine record; a Linux agent
   pulls requests from it when the owner starts one.
 - Working rules between machines: one editor per file; each agent works on
   its own task branch and pushes only that branch; the Windows session
@@ -1805,7 +1805,7 @@ Findings to carry forward:
   its working tree; a test that depended on a developer's global git ignore
   was fixed. 428 tests pass on Windows and on the Mac.
 - 2026-12-03T09:38:25-06:00: Chunk 13 planned at the owner's direction (Windows and Mac agents
-  building together through the DirectLink shared record); slice 13a (safe
+  building together through the owner's private cross-machine record); slice 13a (safe
   scans on Mac and Linux) task complete. 431 tests pass on Windows and the
   Mac, and 425 on Linux, each with state in a scratch folder; the real
   checks on the Mac and Linux were read-only and are recorded as totals.
