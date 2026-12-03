@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-03T15:10:23-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) integration complete on 2026-12-03
+Last updated: 2026-12-03T15:18:15-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) integration complete on 2026-12-03; Chunk 14 (retained, verified inventories) integration complete on 2026-12-03
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -1707,12 +1707,29 @@ Findings to carry forward:
   Changed Python files passed lint. Target label: Task complete.
 - Windows acceptance: a read-only business search returned 20 results from the
   existing listing and the working-copy report loaded eight groups.
-- 14b, proposed: retain a verified listing and copy inventory in each remote
-  machine's own local state. The 13c approvals covered disposable checks.
-  Ask the owner before retaining results. Use the same roots, exclusions and
-  disabled session logs. Check one business search and one working-copy report
-  from each saved inventory. Review the two previously reported diverged Mac
-  groups privately if they recur.
+- 14b: the owner approved one retained document and copy refresh per remote
+  machine, with the same roots, exclusions and disabled session logs as 13c.
+  The owner also approved fast-forwarding the fresh Linux clone. Windows
+  integrated the tested scanner at `51be090` and used that revision for both
+  machines. Each inventory lives in the machine's ignored local state.
+- Mac: the document scan listed 4,544 documents, and the copy scan found 18
+  projects in total and three groups of copies. Each verified 5,730 metadata
+  entries with zero changes. The installed checkout's document search returned
+  20 results and its working-copy report loaded three groups through the API.
+  The two diverged groups were reviewed privately. Use the integrated scanner
+  for a future verified refresh from the Mac.
+- Linux: the fresh clone fast-forwarded to `51be090`. The retained scans
+  listed 4,544 documents and 60 projects. Both copy groups were in step.
+  Each scan verified 5,722 metadata entries with zero changes. The installed
+  checkout's document search returned 20 results and the working-copy report
+  loaded both groups through the API.
+- Both machines read zero agent session logs. Each retained its existing
+  graph and other finding counts. The roots configuration and both new
+  inventories are readable and writable only by the local owner.
+- Chunk 14 result: Integration complete. The next proposed coding slice is to
+  show which differences come from release packaging and which need a source
+  review. Test with synthetic release outputs, a changed source file and a
+  Git checkout ahead of its recorded upstream.
 
 ## Open questions
 

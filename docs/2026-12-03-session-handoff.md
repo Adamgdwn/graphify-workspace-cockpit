@@ -1,12 +1,19 @@
 # Session Handoff: 2026-12-03
 
 Created: 2026-12-03
-Last updated: 2026-12-03T15:00:59-06:00
+Last updated: 2026-12-03T15:18:15-06:00
 From: the Windows session that built Chunks 12 and 13a. To: the next Windows
 session, which the owner will run as a long-running loop that checks in on the
 other machines and keeps building.
 
 ## Windows integration update
+
+Chunk 14 is integration complete. The owner approved one retained refresh on
+each machine and a fast-forward of the fresh Linux clone. Both machines ran
+the verified scanner at `51be090`, stored their results locally and served
+them through their installed cockpit API. The Mac checkout still runs the
+earlier reader. Use the integrated scanner for future verified refreshes.
+The active plan records the counts and the proposed next coding slice.
 
 The Documents panel (13b) is integrated as a fresh commit from main. Windows
 copied the three reviewed frontend files and checked the changes and parent
