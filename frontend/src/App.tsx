@@ -12,6 +12,7 @@ import type { ActiveCockpitContext } from "./domain/cockpitContext";
 // cytoscape or the large Map module until those tabs are actually opened.
 const Ask = lazy(() => import("./tabs/Ask").then((m) => ({ default: m.Ask })));
 const Decisions = lazy(() => import("./tabs/Decisions").then((m) => ({ default: m.Decisions })));
+const Documents = lazy(() => import("./tabs/Documents").then((m) => ({ default: m.Documents })));
 const FileImportance = lazy(() => import("./tabs/FileImportance").then((m) => ({ default: m.FileImportance })));
 const Findings = lazy(() => import("./tabs/Findings").then((m) => ({ default: m.Findings })));
 const Map = lazy(() => import("./tabs/Map").then((m) => ({ default: m.Map })));
@@ -20,11 +21,12 @@ const Settings = lazy(() => import("./tabs/Settings").then((m) => ({ default: m.
 const WorkspaceScope = lazy(() => import("./tabs/WorkspaceScope").then((m) => ({ default: m.WorkspaceScope })));
 const WorkQueue = lazy(() => import("./tabs/WorkQueue").then((m) => ({ default: m.WorkQueue })));
 
-type Tab = "dashboard" | "ask" | "scope" | "importance" | "map" | "findings" | "decisions" | "recommendations" | "work-queue" | "settings";
+type Tab = "dashboard" | "ask" | "documents" | "scope" | "importance" | "map" | "findings" | "decisions" | "recommendations" | "work-queue" | "settings";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "dashboard", label: "Command" },
   { id: "ask", label: "Ask" },
+  { id: "documents", label: "Documents" },
   { id: "scope", label: "Scope" },
   { id: "importance", label: "Importance Criteria Table" },
   { id: "map", label: "Map" },
@@ -163,6 +165,7 @@ export default function App() {
           <Suspense fallback={<div className="tab-loading">Loading…</div>}>
             {active === "dashboard" && <ErrorBoundary tabName="Command Center"><Dashboard onNavigate={navigateFromDashboard} onNavigateMapContext={navigateToMapContext} /></ErrorBoundary>}
             {active === "ask" && <ErrorBoundary tabName="Ask"><Ask focusTrigger={focusTrigger} askRef={askRef} onEvidenceNavigate={navigateToMapContext} /></ErrorBoundary>}
+            {active === "documents" && <ErrorBoundary tabName="Documents"><Documents /></ErrorBoundary>}
             {active === "scope" && <ErrorBoundary tabName="Workspace Scope"><WorkspaceScope onGenerated={() => setActive("map")} /></ErrorBoundary>}
             {active === "importance" && <ErrorBoundary tabName="Importance Criteria Table"><FileImportance /></ErrorBoundary>}
             {active === "map" && <ErrorBoundary tabName="Map"><Map activeContext={activeContext} onNavigateScope={() => setActive("scope")} onActiveContextChange={setActiveContext} /></ErrorBoundary>}

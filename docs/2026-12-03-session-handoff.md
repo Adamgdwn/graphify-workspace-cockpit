@@ -1,12 +1,27 @@
 # Session Handoff: 2026-12-03
 
 Created: 2026-12-03
-Last updated: 2026-12-03T14:16:46-06:00
+Last updated: 2026-12-03T14:32:52-06:00
 From: the Windows session that built Chunks 12 and 13a. To: the next Windows
 session, which the owner will run as a long-running loop that checks in on the
 other machines and keeps building.
 
-## Where things stand
+## Windows integration update
+
+The Documents panel (13b) is integrated as a fresh commit from main. Windows
+copied the three reviewed frontend files and checked the changes and parent
+history. The original Mac branch remains separate. The handoff and earlier
+wording edits were already published in `d9f480d`. Windows validated the panel
+in Edge with a disposable listing, ran the frontend typecheck and build, and
+recorded 431 passing backend tests with 2 skipped.
+
+Windows requested 13c root proposals from both agents. Check the private
+record for acknowledgements and proposals, then present the folders and scan
+modes to the owner. Wait for approval for each machine before running either
+scan. The Mac handoff records that polling was unscheduled when its session
+ended. Confirm a current check-in before relying on periodic replies.
+
+## Earlier Windows session
 
 - Active plan: `docs/2026-12-01-agent-lookup-engine-plan.md`. Chunks 10, 11
   and 12 are integration complete; Chunk 13 is in progress.
@@ -68,7 +83,7 @@ other machines and keeps building.
   its tests in a temporary copy (`git archive` plus the changed files), never
   inside its working tree.
 
-## In flight
+## In flight at the earlier handoff
 
 1. **13b (Mac agent): business documents panel in the cockpit.** Frontend
    only, on `codex/documents-panel`, plus an update to its handoff note. The
@@ -77,11 +92,8 @@ other machines and keeps building.
    it must not be merged. The Mac agent was asked to remove those references
    in a new commit and reply. Before merging, confirm that
    `git diff main...origin/codex/documents-panel` contains no private names
-   or links. When it is ready: review the diff (public
-   safety, frontend-only, read-only UI), let CI run on the branch or check it
-   locally (`npm run typecheck`, `npm run build`, backend tests), merge into
-   `main` with `--no-ff`, and fold its results into the plan, `START_HERE.md`
-   and `docs/CHANGELOG.md`.
+   or links. The later Windows integration update above supersedes this
+   branch-merge procedure.
 2. **13c: real scans on the Mac and Linux.** Each agent posts a roots
    proposal (names only, no scan), the owner approves it in the record, and
    then the agent runs `documents scan --verify` and `copies scan --verify`
@@ -89,7 +101,7 @@ other machines and keeps building.
    Linux once started. Flag each proposal to the owner. Record only totals in
    the plan.
 
-## Do next
+## Earlier session's proposed next steps
 
 1. Read `AGENTS.md`, `START_HERE.md` and the plan's Chunk 12 and 13
    sections. Load the agent memory note on cross-machine requests.

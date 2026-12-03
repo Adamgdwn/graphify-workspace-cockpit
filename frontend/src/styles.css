@@ -430,6 +430,194 @@ body {
   font-size: 0.86rem;
 }
 
+/* Documents tab */
+.documents-pane {
+  max-width: 960px;
+}
+
+.documents-heading {
+  margin: 0 0 6px;
+  font-size: 1.25rem;
+  color: #c8cfe0;
+}
+
+.documents-description,
+.documents-hint,
+.documents-state,
+.documents-note,
+.documents-context {
+  color: #a8b4d0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.documents-description {
+  margin: 0 0 22px;
+}
+
+.documents-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.documents-legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.documents-form label {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  color: #c8cfe0;
+  font-size: 0.8rem;
+}
+
+.documents-form .documents-query {
+  flex: 2 1 260px;
+}
+
+.documents-form label:has(select) {
+  flex: 0 1 100px;
+}
+
+.documents-form input,
+.documents-form select {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid #39405c;
+  border-radius: 6px;
+  background: #161921;
+  color: #e8eaf0;
+  font: inherit;
+}
+
+.documents-form input::placeholder {
+  color: #8b96b1;
+}
+
+.documents-submit {
+  min-height: 42px;
+  padding: 9px 22px;
+  border: 1px solid #6b8cff;
+  border-radius: 6px;
+  background: #6b8cff;
+  color: #0f1117;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.documents-submit:hover:not(:disabled) {
+  background: #8ba5ff;
+}
+
+.documents-submit:disabled,
+.documents-form:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.documents-form :focus-visible {
+  outline: 2px solid #a5b8ff;
+  outline-offset: 3px;
+}
+
+.documents-hint {
+  margin: 10px 0 0;
+  font-size: 0.8rem;
+}
+
+.documents-results {
+  margin-top: 24px;
+}
+
+.documents-results-heading {
+  margin: 0 0 10px;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.documents-state {
+  margin: 8px 0 16px;
+}
+
+.documents-error {
+  padding: 12px 16px;
+  border: 1px solid #8b3a3a;
+  border-radius: 6px;
+  color: #ffb4b4;
+  background: rgba(139, 58, 58, 0.12);
+  overflow-wrap: anywhere;
+}
+
+.documents-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.documents-item {
+  padding: 14px 16px;
+  border: 1px solid #2a2d3a;
+  border-radius: 8px;
+  background: #161921;
+}
+
+.documents-handle {
+  display: block;
+  color: #d3dcf5;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.documents-cloud {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 3px 8px;
+  border: 1px solid #75623b;
+  border-radius: 4px;
+  color: #f0cc83;
+  background: #30291a;
+  font-size: 0.75rem;
+}
+
+.documents-note {
+  margin: 6px 0 0;
+}
+
+.documents-context {
+  margin-top: 20px;
+}
+
+.documents-context h4 {
+  margin: 0 0 4px;
+  color: #c8cfe0;
+  font-size: 0.8rem;
+}
+
+.documents-context ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
 /* Ask tab */
 .ask-pane {
   max-width: 720px;

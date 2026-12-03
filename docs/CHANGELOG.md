@@ -6,6 +6,15 @@ changed, or fixed in that chunk.
 
 ---
 
+## Documents Tab (2026-12-03)
+
+- Search the most recent local business-document listing by name or folder.
+  An exact root label narrows the results. Matches show the document handle,
+  size, date and cloud-only status. The panel shows listing freshness and
+  explains how to create the first listing.
+
+---
+
 ## Safe Scans On Mac And Linux (2026-12-03)
 
 ### Fixed

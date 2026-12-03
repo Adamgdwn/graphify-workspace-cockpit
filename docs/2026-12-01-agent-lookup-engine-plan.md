@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-03T13:42:08-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) in progress, 13a task complete
+Last updated: 2026-12-03T14:32:52-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) in progress, 13a complete and the 13b Documents panel integrated
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -1656,6 +1656,17 @@ Findings to carry forward:
     flag, and in the first ~3,000 files of each OneDrive account 2,261 of
     3,010 and 3,001 of 3,002 were dataless: before this slice the scans
     would have counted them as local files.
+- Slice 13b result (2026-12-03): Integration complete.
+  - The Documents tab queries the existing business search by name or folder,
+    with an optional exact root label. It shows handles, size, date, cloud
+    status and freshness, including guidance before the first listing.
+  - Windows integrated the three frontend files onto the current main line.
+    The Mac branch passed CI. Windows typecheck and production build passed,
+    with 431 backend tests passing and 2 skipped. Edge, the real query route
+    and a disposable two-root listing verified first use, matching results,
+    root filtering, the cloud-only badge and an empty result.
+  - 13c remains open. The machine agents were asked for folder proposals.
+    The owner must approve each machine's roots before its scans.
 - Target label: Integration complete.
 
 ## Open questions
@@ -1813,3 +1824,5 @@ Findings to carry forward:
   only; public-safe). At the owner's choice the governance check now accepts
   required docs under their date-prefixed names; the preflight passes with
   0 errors and 0 warnings, which clears the Mac agent's gate for 13b.
+- 2026-12-03T14:32:52-06:00: Windows integrated the read-only Documents tab (13b).
+  Folder proposals for 13c are pending owner review.
