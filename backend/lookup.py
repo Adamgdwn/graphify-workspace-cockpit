@@ -25,8 +25,10 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 import time
 from collections import Counter
+from contextlib import closing
 from pathlib import Path
 from typing import Literal, Sequence
 
@@ -168,7 +170,7 @@ def build_parser() -> argparse.ArgumentParser:
                                                      "say which copy is current, how the others differ and who "
                                                      "made the changes, and replace the folder_copy findings")
     copy_scan.add_argument("--verify", action="store_true",
-                           help="also snapshot each metadata root before and after, and report any change")
+                           help="save results only if the metadata roots match their pre-scan snapshots")
     copy_actions.add_parser("roots", help="show the configured roots and their modes")
 
     docs = commands.add_parser("documents", help="list business documents by name from the metadata roots in "
@@ -177,7 +179,7 @@ def build_parser() -> argparse.ArgumentParser:
     doc_scan = doc_actions.add_parser("scan", help="list every metadata root and replace the stored listing; "
                                                    "search it with: search TEXT --kind business")
     doc_scan.add_argument("--verify", action="store_true",
-                          help="also snapshot each metadata root before and after, and report any change")
+                          help="save results only if the metadata roots match their pre-scan snapshots")
 
     commands.add_parser("mcp", help="run the read-only MCP server on stdio")
     return parser
@@ -305,10 +307,16 @@ def _copies(args: argparse.Namespace) -> int:
             print(f"agent session logs: {source.agent} ({source.format})  {source.path}")
         return 0
     metadata = [root for root in roots if root.mode == "metadata"]
+    inventory_path = copies.inventory_path(args.index)
+    if args.verify and not _outputs_outside_metadata(metadata, args.index, inventory_path):
+        return 2
     before = {root.label: copies.metadata_snapshot(root.path) for root in metadata} if args.verify else {}
     result = copies.scan(roots)
     _print_copy_scan(result)
-    statuses, authors = _compare_copies(args.index, result, sources)
+    compared = _store_copy_inventory(inventory_path, result, sources, metadata, before)
+    if compared is None:
+        return 1
+    statuses, authors = compared
     conn = index.connect(args.index)
     try:
         copies.write_copy_findings(conn, [copy_status.with_summary(finding, status, result.folders)
@@ -318,16 +326,39 @@ def _copies(args: argparse.Namespace) -> int:
     for position in copy_status.attention_order(statuses):
         print("\n".join(copy_status.describe(result.folders, statuses[position])
                         + copy_authors.who_lines(result.folders, authors[position])))
-    return _verify_metadata(metadata, before) if args.verify else 0
+    return 0
 
 
-def _compare_copies(index_file: Path, result: copies.CopyScan, sources: Sequence[copy_authors.LogSource],
-                    ) -> tuple[list[copy_status.GroupStatus], list[dict[int, copy_authors.CopyAuthors]]]:
+CopyComparison = tuple[list[copy_status.GroupStatus], list[dict[int, copy_authors.CopyAuthors]]]
+
+
+def _store_copy_inventory(path: Path, result: copies.CopyScan, sources: Sequence[copy_authors.LogSource],
+                          metadata: Sequence[copies.Root], before: dict[str, copies.Snapshot]) -> CopyComparison | None:
+    if not before:
+        return _compare_copies(path, result, sources)
+    # Comparison and attribution also read the filesystem. Stage their writes,
+    # including cached edits, beside the local state until the final check.
+    if index.synced_root(path.parent) or index.synced_root(path):
+        raise index.SyncedLocationError("the copy inventory must not live in a synced folder")
+    with tempfile.TemporaryDirectory(prefix=".graphify-copies-", dir=path.parent) as scratch:
+        staged = Path(scratch) / path.name
+        if path.is_file():
+            copies.backup_inventory(path, staged)
+        compared = _compare_copies(staged, result, sources)
+        if _verify_metadata(metadata, before):
+            print("Copy scan discarded after verification failed.", file=sys.stderr)
+            return None
+        copies.backup_inventory(staged, path)
+        return compared
+
+
+def _compare_copies(inventory_file: Path, result: copies.CopyScan, sources: Sequence[copy_authors.LogSource],
+                    ) -> CopyComparison:
     """Which copy is current (11b) and who made the changes (11c); both stored in the copy inventory."""
     started = time.perf_counter()
     statuses = copy_status.assess(result)
     compared = time.perf_counter()
-    inventory = copies.connect_inventory(copies.inventory_path(index_file))
+    inventory = copies.connect_inventory(inventory_file)
     try:
         copies.write_inventory(inventory, result)
         copy_status.write_statuses(inventory, result, statuses)
@@ -357,6 +388,16 @@ def _print_copy_scan(result: copies.CopyScan) -> None:
           f"seconds: {', '.join(f'{k} {v}' for k, v in result.seconds.items())}")
 
 
+def _outputs_outside_metadata(metadata: Sequence[copies.Root], *outputs: Path) -> bool:
+    for root in metadata:
+        protected = root.path.resolve()
+        if any(path.resolve().is_relative_to(protected) or path.parent.resolve().is_relative_to(protected)
+               for path in outputs):
+            print(f"Scan state must be stored outside metadata root {root.label}.", file=sys.stderr)
+            return False
+    return True
+
+
 def _verify_metadata(metadata: Sequence[copies.Root], before: dict[str, copies.Snapshot]) -> int:
     changed = 0
     for root in metadata:
@@ -380,19 +421,22 @@ def _documents(args: argparse.Namespace) -> int:
         print(f"{roots_file.name} lists no metadata root; business documents come from metadata roots",
               file=sys.stderr)
         return 1
+    listing_path = documents.listing_path(args.index)
+    if args.verify and not _outputs_outside_metadata(metadata, listing_path):
+        return 2
     before = {root.label: copies.metadata_snapshot(root.path) for root in metadata} if args.verify else {}
     result = documents.scan(roots)
-    conn = documents.connect_listing(documents.listing_path(args.index))
-    try:
-        documents.write_listing(conn, result)
-    finally:
-        conn.close()
     counts = result.counts
     print(f"listed {len(result.documents)} business documents in {', '.join(result.roots)} in {result.seconds} s: "
           f"walked {counts.folders} folders ({counts.unreadable} unreadable, {counts.git_folders_skipped} git "
           f"folders skipped); {counts.cloud_only_files} cloud-only, never opened; {counts.secret_names_skipped} "
           f"secret-like names and {counts.hidden_skipped} hidden or lock files skipped")
-    return _verify_metadata(metadata, before) if args.verify else 0
+    if args.verify and _verify_metadata(metadata, before):
+        print("Document scan discarded after verification failed.", file=sys.stderr)
+        return 1
+    with closing(documents.connect_listing(listing_path)) as conn:
+        documents.write_listing(conn, result)
+    return 0
 
 
 def _list(conn) -> int:

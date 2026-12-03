@@ -6,6 +6,14 @@ changed, or fixed in that chunk.
 
 ---
 
+## Verified scan results (2026-12-03)
+
+- A failed metadata verification now discards the document or copy scan.
+  The cockpit keeps serving its last saved results. A verified copy scan
+  uses temporary disk space beside the local inventory while comparing copies.
+
+---
+
 ## Documents Tab (2026-12-03)
 
 - Search the most recent local business-document listing by name or folder.

@@ -1,6 +1,6 @@
 # Start Here
 
-Last Updated: 2026-12-03T15:00:59-06:00
+Last Updated: 2026-12-03T15:10:23-06:00
 Status: agent lookup engine plan active; Chunks 0 to 6 task complete, Chunk 7 integration complete (one repository rebuild deferred); Chunk 8 (measurement gate) task complete: no arm met the pre-recorded pass bar (the lookup service used 95% of native tokens, needing 75%; the Graphify CLI arm used 121%), so plain search stays the default, Graphify-first instructions are now optional, and the lookup service stays an optional tool (its `kind` defect fixed); Chunk 9 (findings pipeline for overlaps and gaps) task complete; Chunk 10 (cockpit as a client): slices 10a (Findings tab), 10b (embedding tier) and 10c (overlap review on findings; old semantic pass retired), 10d (Evidence as scoped requests and search), 10e (Ask through the lookup tools) and 10f (overlap size and lines to outside work on the Map) task complete, and Chunk 10 integration complete on 2026-12-03 with the real index built; Chunk 11 (working copies across folders) integration complete on 2026-12-03 with the first real copy scan (slices 11a copy inventory, 11b which copy is current, 11c who made the changes, 11d the Working copies view and Command Center card); Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) integration complete on 2026-12-03; the CNS line from GitHub `main` (CNS API and store, Phase 2 complete 2026-06-28; architectural convergence 2026-07-08, Verandi build pending) merged in on 2026-12-02
 Owner: Adam Goodwin
 
@@ -27,7 +27,9 @@ historical build log by default.
    The Documents tab searches the local listing by name or folder. The
    approved document and copy scans on both machines passed verification
    against their respective metadata roots. The active plan records the
-   initial Mac stop and the successful owner-authorized retry. For routine Windows refreshes, run
+   initial Mac stop and the successful owner-authorized retry. Chunk 14 covers
+   preserving saved results on a failed verification and the proposal to keep
+   approved inventories on each machine. For routine Windows refreshes, run
    `python -m backend.lookup index refresh`, `index scan`, `copies scan` and
    `documents scan` to bring the cockpit and agents up to date; recording a
    findings baseline (`index baseline`) is the owner's call. The owner's

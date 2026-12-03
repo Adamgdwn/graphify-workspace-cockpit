@@ -1,7 +1,7 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-03T15:00:59-06:00
+Last updated: 2026-12-03T15:10:23-06:00
 Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) integration complete on 2026-12-03
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
@@ -1693,6 +1693,26 @@ Findings to carry forward:
       diverged and one was in step. Zero unreadable, zero session logs read.
       Exit 0 in 3.00 s.
 - Target label: Integration complete.
+
+### Chunk 14: Keep verified inventories available for daily use
+
+- 14a, Windows: a synthetic metadata change reproduced both commands replacing
+  their saved results before reporting failed verification. Document scans now
+  verify before saving. Copy scans stage the inventory in local state, including
+  comparisons and attribution, then publish after verification succeeds. Allow
+  temporary disk space for a second copy inventory during a verified refresh.
+  Regression cases cover first use, a previous inventory, a stable retry and
+  a state directory inside a metadata root.
+- 14a validation: 437 backend tests passed on Windows, with two skipped.
+  Changed Python files passed lint. Target label: Task complete.
+- Windows acceptance: a read-only business search returned 20 results from the
+  existing listing and the working-copy report loaded eight groups.
+- 14b, proposed: retain a verified listing and copy inventory in each remote
+  machine's own local state. The 13c approvals covered disposable checks.
+  Ask the owner before retaining results. Use the same roots, exclusions and
+  disabled session logs. Check one business search and one working-copy report
+  from each saved inventory. Review the two previously reported diverged Mac
+  groups privately if they recur.
 
 ## Open questions
 

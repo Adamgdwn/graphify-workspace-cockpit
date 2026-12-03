@@ -45,11 +45,13 @@ import subprocess
 import time
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
+from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from itertools import combinations
 from pathlib import Path, PurePosixPath
 from typing import Literal, Protocol
+from urllib.request import pathname2url
 
 from . import findings as fs
 
@@ -662,17 +664,25 @@ CREATE TABLE IF NOT EXISTS scan_meta (
 """
 
 
-def connect_inventory(path: Path) -> sqlite3.Connection:
+def connect_inventory(path: Path, *, read_only: bool = False) -> sqlite3.Connection:
     from .lookup_index import SyncedLocationError, synced_root
 
     synced = synced_root(path)
     if synced:
         raise SyncedLocationError(f"the copy inventory must not live in a synced folder ({synced}): {path}")
+    if read_only:
+        return sqlite3.connect(f"file:{pathname2url(str(path.resolve()))}?mode=ro", uri=True)
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, isolation_level=None)
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(INVENTORY_SCHEMA)
     return conn
+
+
+def backup_inventory(source: Path, destination: Path) -> None:
+    """Take a consistent SQLite snapshot, including cached edits, even with active cockpit readers."""
+    with closing(connect_inventory(source, read_only=True)) as src, closing(connect_inventory(destination)) as dest:
+        src.backup(dest)
 
 
 def write_inventory(conn: sqlite3.Connection, result: CopyScan) -> None:
