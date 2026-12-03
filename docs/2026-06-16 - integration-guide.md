@@ -606,6 +606,33 @@ List the roots in `working-copy-roots.json` beside the index:
   - The cockpit only reports. Moving, merging and deleting copies stay
     with you.
 
+### Business documents by name
+
+The document scan lists every `metadata` root in `working-copy-roots.json`,
+so agents can find a business document by its name or folder:
+
+```bash
+<python> -m backend.lookup documents scan --verify          # --verify snapshots each metadata root before and after
+<python> -m backend.lookup search "proposal" --kind business  # --repo ROOT limits it to one root
+```
+
+- **Names only.** Each file's path, name, size, modified time and whether it
+  is cloud-only are listed. No file is opened, so nothing downloads and the
+  text of a document is not searched.
+- **What is skipped.** Dot, hidden and system files, Office lock files
+  (`~$...`), secret-looking names, links, generated folders such as
+  `node_modules`, folders the root excludes, and git folders (code is the
+  copy scan's).
+- **Search.** `search` with kind `business` (CLI, `POST /api/graph/query`
+  and MCP alike) ranks exact names first, then names and folders with
+  every word (names weigh more), then any word. Handles are
+  `root:folder/file.ext`, with size, date and a cloud-only flag. A search
+  without a kind or repository adds a note when business documents also
+  match.
+- **Output.** `business-documents.sqlite3` beside the index, replaced by
+  each scan. On one organization folder of about 4,500 documents the scan
+  takes under a second.
+
 ### MCP server (Claude Code, Codex)
 
 The server runs over stdio from any working directory when `PYTHONPATH` points

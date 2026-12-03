@@ -6,6 +6,32 @@ changed, or fixed in that chunk.
 
 ---
 
+## Business Documents By Name, And Linux And Mac Installs (2026-12-03)
+
+### Added
+- `python -m backend.lookup documents scan [--verify]`
+  (`backend/services/business_documents.py`) lists the business documents
+  in every `metadata` root by name, folder, size, date and cloud-only flag,
+  opening no file, into `business-documents.sqlite3` beside the index.
+- `search` kind `business` searches that listing on every surface (CLI,
+  `POST /api/graph/query`, MCP); `repo` names a document root. A search
+  without a kind notes how many business documents also match.
+
+### Changed
+- `lookup_query.fit` and `clamp_budget` hold the token-budget rule for any
+  answer, so the document search cuts its items the same way.
+
+### Fixed
+- Tests no longer depend on the developer's global git config:
+  `tests/conftest.py` gives every test git an empty one. A global ignore
+  file listing `.env` had made a findings test fail on one machine.
+
+### Verified
+- Linux and Mac: each has its own clone and environment, passes the backend
+  tests and answers lookups.
+
+---
+
 ## Merge Of The CNS Line (2026-12-02)
 
 ### Changed

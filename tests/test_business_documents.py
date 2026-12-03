@@ -1,0 +1,158 @@
+"""Business documents by name (Chunk 12, slice 12a): listed without opening a file, and searchable everywhere."""
+
+from __future__ import annotations
+
+import builtins
+import io
+import json
+import os
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend import lookup, main
+from backend.services import business_documents as documents
+from backend.services import working_copies as wc
+from backend.services.lookup_tools import SearchRequest, run_query
+from lookup_fixtures import build_index
+from test_lookup_surfaces import _mcp_text
+from test_working_copies import _offline, _settled, _write
+
+PROPOSAL = "org:Clients/Harbour Works/2026 Pump Station Proposal.docx"
+BUDGET = "org:Finance/Budget 2027.xlsx"
+LISTED = {PROPOSAL, BUDGET, "org:Clients/Harbour Works/Site photos/pump-01.jpg", "org:Templates/Proposal template.dotx"}
+
+
+@pytest.fixture
+def planted(tmp_path: Path) -> dict:
+    """A metadata root of business folders, and a full root whose files are not business documents."""
+    org, profile = tmp_path / "org", tmp_path / "profile"
+    _write(org, {
+        "Clients/Harbour Works/2026 Pump Station Proposal.docx": "proposal\n" * 300,
+        "Clients/Harbour Works/~$26 Pump Station Proposal.docx": "lock",  # Office's lock file while it is open
+        "Clients/Harbour Works/Site photos/pump-01.jpg": "jpeg",
+        "Finance/Budget 2027.xlsx": "budget",
+        "Finance/bank credentials.txt": "never listed",
+        "Finance/.env": "TOKEN=never-listed",
+        "Templates/Proposal template.dotx": "template",
+        "Tools/script-repo/.git/config": "[core]\n",  # code, not documents
+        "Tools/script-repo/README.md": "# Script\n",
+        "Web/node_modules/left-pad/index.js": "module.exports = 1\n",
+    })
+    _write(profile, {"Code/proposal.docx": "a full root is not a business root"})
+    hidden = org / "Templates" / "desktop.ini"
+    if sys.platform == "win32":
+        import ctypes
+
+        hidden.write_text("[.ShellClassInfo]\n")
+        ctypes.windll.kernel32.SetFileAttributesW(str(hidden), wc._HIDDEN | wc._SYSTEM)
+    cloud = org / "Finance" / "Budget 2027.xlsx"
+    cloud = cloud if _offline(cloud) else None
+    _settled(org)
+    db_path = build_index(tmp_path / "index")
+    wc.roots_path(db_path).write_text(json.dumps({"roots": [
+        {"label": "profile", "path": str(profile), "mode": "full"},
+        {"label": "org", "path": str(org), "mode": "metadata"},
+    ]}))
+    return {"org": org, "cloud": cloud, "db": db_path, "listing": documents.listing_path(db_path)}
+
+
+def _opening_spy(monkeypatch, root: Path) -> list[str]:
+    """Record every attempt to open a file under ``root`` through Python."""
+    opened: list[str] = []
+    inside = os.path.normcase(str(root))
+
+    def watch(real):
+        def opener(file, *args, **kwargs):
+            if isinstance(file, (str, os.PathLike)) and os.path.normcase(os.fspath(file)).startswith(inside):
+                opened.append(os.fspath(file))
+            return real(file, *args, **kwargs)
+        return opener
+
+    monkeypatch.setattr(builtins, "open", watch(builtins.open))
+    monkeypatch.setattr(io, "open", watch(io.open))
+    monkeypatch.setattr(os, "open", watch(os.open))
+    return opened
+
+
+def _search(db: Path, text: str, **fields) -> object:
+    return run_query(SearchRequest(text=text, kind="business", **fields), db)
+
+
+def test_the_scan_lists_names_only_and_opens_nothing(planted: dict, monkeypatch, capsys) -> None:
+    before = _settled(planted["org"])
+    opened = _opening_spy(monkeypatch, planted["org"])
+
+    assert lookup.main(["--index", str(planted["db"]), "documents", "scan", "--verify"]) == 0
+
+    out = capsys.readouterr().out
+    assert opened == []
+    assert wc.snapshot_changes(before, wc.metadata_snapshot(planted["org"])) == 0
+    assert f"listed {len(LISTED)} business documents in org" in out and "1 git folders skipped" in out
+    assert "1 secret-like names" in out and "org: " in out and "; 0 changed" in out
+    conn = documents._open(planted["listing"])
+    rows = conn.execute("SELECT root, path, cloud_only FROM documents").fetchall()
+    conn.close()
+    assert {f"{root}:{path}" for root, path, _ in rows} == LISTED  # no lock, dot, hidden, secret, git or full-root file
+    if planted["cloud"] is not None:
+        assert {f"{root}:{path}" for root, path, cloud in rows if cloud} == {BUDGET}
+        assert "1 cloud-only, never opened" in out
+
+
+def test_business_search_ranks_names_then_folders(planted: dict) -> None:
+    assert lookup.main(["--index", str(planted["db"]), "documents", "scan"]) == 0
+
+    answer = _search(planted["db"], "pump proposal")
+    assert answer.status == "ok" and answer.items[0].handle == PROPOSAL
+    assert answer.items[0].kind == "business" and "modified" in answer.items[0].note
+    assert {item.handle for item in _search(planted["db"], "proposals").items} == {
+        PROPOSAL, "org:Templates/Proposal template.dotx"}  # stemmed
+    assert _search(planted["db"], "harbour works").items[0].handle.startswith("org:Clients/Harbour Works/")
+    exact = _search(planted["db"], "budget 2027.XLSX")
+    assert exact.items[0].handle == BUDGET
+    if planted["cloud"] is not None:
+        assert "cloud-only" in exact.items[0].note
+    assert "names only" in exact.freshness[0]
+    assert _search(planted["db"], "credentials").status == "nothing_found"
+    assert _search(planted["db"], "script README").status == "nothing_found"
+    assert _search(planted["db"], "pump", repo="org").status == "ok"
+    missing = _search(planted["db"], "pump", repo="elsewhere")
+    assert missing.status == "not_indexed" and "listed: org" in missing.notes[0]
+
+
+def test_a_code_search_says_how_many_business_documents_match(planted: dict) -> None:
+    assert lookup.main(["--index", str(planted["db"]), "documents", "scan"]) == 0
+    answer = run_query(SearchRequest(text="proposal"), planted["db"])
+    assert answer.notes[-1] == "2 business documents also match by name; search again with kind business"
+    assert not any("business" in note for note in run_query(SearchRequest(text="proposal", repo="alpha"),
+                                                             planted["db"]).notes)
+
+
+def test_every_surface_gives_the_same_business_answer(planted: dict, monkeypatch, capsys) -> None:
+    assert lookup.main(["--index", str(planted["db"]), "documents", "scan"]) == 0
+    capsys.readouterr()
+    monkeypatch.setattr(main, "LOOKUP_INDEX_FILE", planted["db"])
+    monkeypatch.setattr(main, "API_KEY", "")
+    api = TestClient(main.app).post("/api/graph/query", json={"tool": "search", "text": "pump", "kind": "business"})
+    mcp_text, is_error = _mcp_text(planted["db"], "search", {"text": "pump", "kind": "business"})
+    assert lookup.main(["--index", str(planted["db"]), "search", "pump", "--kind", "business"]) == 0
+    cli_text = capsys.readouterr().out.rstrip("\n")
+    assert api.status_code == 200 and not is_error
+    assert api.json()["text"] == mcp_text == cli_text and PROPOSAL in cli_text
+
+
+def test_before_the_first_scan_the_answer_says_how_to_build_it(tmp_path: Path) -> None:
+    db_path = build_index(tmp_path)
+    answer = _search(db_path, "pump")
+    assert answer.status == "not_indexed" and "documents scan" in answer.notes[0]
+    assert not documents.listing_path(db_path).exists()  # asking created nothing
+    assert not any("business" in note for note in run_query(SearchRequest(text="run_query"), db_path).notes)
+
+
+def test_without_a_metadata_root_there_is_nothing_to_list(tmp_path: Path, capsys) -> None:
+    db_path = build_index(tmp_path)
+    wc.roots_path(db_path).write_text(json.dumps({"roots": [{"label": "pc", "path": str(tmp_path), "mode": "full"}]}))
+    assert lookup.main(["--index", str(db_path), "documents", "scan"]) == 1
+    assert "no metadata root" in capsys.readouterr().err

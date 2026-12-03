@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-02T16:29:19-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state
+Last updated: 2026-12-03T09:22:27-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -1503,6 +1503,100 @@ Findings to carry forward:
 - Objective: index business documents alongside code, and install on Linux
   and Mac.
 - Owner approval needed before any SharePoint or Microsoft connector sync.
+- Owner decisions (2026-12-03):
+  - Business documents are indexed by name first: names, folders, types,
+    sizes and dates from the `metadata` roots. No file is opened, so the
+    Chunk 11 read-only rules stand. Reading document text is a later slice,
+    once names prove useful; it would change that rule and the data
+    classification.
+  - Linux: a fresh clone beside the existing one, with its own virtual
+    environment and Graphify 0.9.124 inside it. The existing clone (a July
+    commit with uncommitted doc edits) and its saved records stay untouched.
+    Those are 1 decision and 2 overlap statuses keyed by 0.8 node IDs (open
+    question 4); the owner re-reviews them rather than having IDs mapped. The
+    system Graphify used by git hooks there stays on 0.8.x.
+  - Linux's old workspace-level graph (140 MB, June) is deleted, matching
+    Chunk 2 on Windows.
+  - Mac: the owner installs this repository and a newer Python first (only
+    Python 3.9 is there); the agent then verifies.
+- Slices:
+  1. 12a: business documents by name.
+     - `python -m backend.lookup documents scan [--verify]` lists every
+       `metadata` root in `working-copy-roots.json`: path, name, type, size,
+       modified time, and whether the file is cloud-only. The walk follows
+       the Chunk 11 rules: no file is opened; dot, hidden and system entries,
+       links, excluded folders, generated folders, git folders and
+       secret-looking names are skipped.
+     - The listing goes to `business-documents.sqlite3` beside the index,
+       with a full-text table over name and folder words.
+     - `search` with kind `business` answers from it, with handles
+       `root:folder/file.ext`. `repo` names a root. A search without a kind
+       also says how many business documents match, so agents learn they
+       exist without their ranking being mixed with code.
+     - Done when: a planted metadata root is listed with no file opened (a
+       spy on file opening) and its snapshot unchanged, cloud-only and
+       secret-named files are handled, and the search answers the same on
+       the CLI, the API and MCP. A real scan records aggregates only.
+  2. 12b: Linux install. Done when the backend tests pass there from the
+     fresh clone with state in a scratch folder, and its lookup index
+     answers a search.
+  3. 12c: Mac install, as 12b, once the owner has installed the repository
+     and Python.
+- Slice 12a result (2026-12-03): Task complete.
+  - `backend/services/business_documents.py` and `python -m backend.lookup
+    documents scan [--verify]`, as planned. The listing is replaced by each
+    scan; a code project inside a metadata root (a folder holding `.git`) is
+    skipped, and so are Office lock files (`~$...`).
+  - `search` kind `business` is handled in `run_query`, so the CLI, the API
+    and MCP give the same answer. The search tool's description and the MCP
+    instructions name the kind. Before the first scan the answer is
+    `not_indexed` with the command to run, and asking creates nothing.
+  - `lookup_query.fit` and `clamp_budget` now hold the token-budget rule,
+    shared by the graph and document searches.
+  - Tests: 428 pass on Windows (6 new in `tests/test_business_documents.py`).
+    A spy on Python's file opening records nothing under the planted
+    metadata root, and its snapshot is unchanged.
+  - Complexity: `list_root` 8; everything else lower.
+  - Real scan of the owner's metadata root (owner's state; aggregates only):
+    4,540 documents in 853 folders, listed in 0.2 s; 761 of them cloud-only,
+    never opened; 11 secret-like names and 16 hidden or lock files skipped;
+    0 unreadable. The snapshot showed 0 changes and 913 cloud-only entries
+    before and after. Searches for common words (proposal, invoice, start
+    here) matched 36 to 67 documents each; an answer with 20 of them was
+    about 870 tokens.
+- Slice 12b result (2026-12-03): Task complete.
+  - Linux (Pop!_OS 24.04, Python 3.12): a fresh clone at 9ea8a16 in its own
+    folder, with `backend/.venv` and Graphify 0.9.124 inside it. 422 tests
+    passed and 2 skipped, with state and pytest's temporary folder in
+    `/tmp`. The clone's graph and index were built and `search` and `trace`
+    answer; the clone's working tree stayed clean.
+  - The old workspace-level graph (140 MB) was deleted after checking that
+    no crontab, user service, script or instruction file named it. The Linux
+    agent instructions point at another workspace graph, inside the
+    Graphify tool's own folder; it was left alone (an open owner item).
+  - Found: a first build with `graphify update . --no-cluster` writes the
+    raw extraction, without `built_at_commit` or the Graphify version, so
+    the index cannot show freshness. A plain `graphify update .` writes
+    both, and later `--no-cluster` updates keep them. The instructions
+    already say to build a new repository with plain `update`.
+- Slice 12c result (2026-12-03): Task complete.
+  - The owner had the Mac's own agent install it: a clone on a local task
+    branch, `backend/.venv` on Python 3.15.2 (CI stays on 3.12), Graphify
+    0.9.124, the frontend built, and the clone's graph and index. Its setup
+    notes are uncommitted on that branch.
+  - Verified from Windows over the tailnet, read-only: 422 tests passed and
+    2 skipped there, and the lookup answers with a current graph. The Mac's
+    working tree was the same before and after.
+  - Found: one findings test failed on the Mac because its global git
+    ignore file lists `.env`, so git did not track the planted secret files.
+    `tests/conftest.py` now gives every test git an empty global config.
+    With this repository's uncommitted changes copied to a temporary folder
+    on the Mac, 428 tests passed and 2 skipped there without any override.
+- Chunk 12 result (2026-12-03): Integration complete for the scope the
+  owner chose: business documents by name in the owner's state, and the
+  lookup engine installed and tested on Windows, Linux and Mac. Reading
+  document text, the cockpit view of documents, and SharePoint or Microsoft
+  connector sync are not started.
 - Target label: Integration complete.
 
 ## Open questions
@@ -1641,3 +1735,13 @@ Findings to carry forward:
   owner's state (git-ignored; nothing committed from it). Both cockpit
   endpoints answer from them. Only aggregates are recorded here, and the
   repository's working tree was unchanged by the runs.
+- 2026-12-03T09:12:59-06:00: Chunk 12 planned with the owner's decisions;
+  slices 12a (business documents by name) and 12b (Linux install) task
+  complete. 428 tests pass on Windows and 422 (2 skipped) on Linux, each
+  with state in a scratch folder. The real document scan ran in the owner's
+  state with its metadata root unchanged; only aggregates are recorded here.
+  12c (Mac) waits on the owner's install there.
+- 2026-12-03T09:22:27-06:00: Chunk 12 slice 12c (Mac) task complete and Chunk 12 integration
+  complete. The Mac install was verified over the tailnet without changing
+  its working tree; a test that depended on a developer's global git ignore
+  was fixed. 428 tests pass on Windows and on the Mac.

@@ -398,10 +398,19 @@ def _finish(
     total: int | None = None,
 ) -> Answer:
     """Attach freshness and cut the items to fit the budget."""
-    budget = max(MIN_BUDGET, min(budget, MAX_BUDGET))
     total = len(items) if total is None else total
-    answer = Answer(tool, query, status, (), total, True, _freshness(conn, repo_ids), tuple(notes), budget)
-    room = budget * 4 - len(answer.text())
+    answer = Answer(tool, query, status, (), total, False, _freshness(conn, repo_ids), tuple(notes),
+                    clamp_budget(budget))
+    return fit(answer, items)
+
+
+def clamp_budget(budget: int) -> int:
+    return max(MIN_BUDGET, min(budget, MAX_BUDGET))
+
+
+def fit(answer: Answer, items: Sequence[Item]) -> Answer:
+    """Keep the items that fit the answer's token budget; the answer says when some were cut."""
+    room = answer.budget * 4 - len(replace(answer, truncated=True).text())
     kept: list[Item] = []
     for item in items:
         room -= len(item.text()) + 1
