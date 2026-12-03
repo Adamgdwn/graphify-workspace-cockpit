@@ -1,8 +1,8 @@
 # Mac setup and Windows collaboration handoff
 
-Last updated: 2026-12-03T09:36:56-06:00
+Last updated: 2026-12-03T14:42:02-06:00
 Owner: repository owner
-Status: Mac setup task complete; Chunk 12 integration complete for document-name search and Linux and Mac installation.
+Status: Mac setup merged; 13b integrated on the shared main line; Mac 13c stopped after document verification reported one changed entry. Copy verification has not run.
 
 The Mac checkout runs the cockpit and its local lookup engine on Python 3.15.2.
 Continue development from the active lookup-engine plan. This setup covers this
@@ -11,11 +11,14 @@ Windows.
 
 ## Return point
 
-- Shared base: `origin/main` at `44b2f46`, including Chunk 12 at `0111fd4`.
-- Local task branch: `codex/mac-setup-2026-12-03`.
-- These reconciled notes are prepared for publication on the setup task branch,
-  as requested in the shared coordination record. Windows reviews and merges
-  task branches after CI passes.
+- Current scan base: shared main at `cf25bb3`, including the integrated
+  Documents panel. The code was unchanged for this verification attempt.
+- Local task branch: `codex/13c-scans`, created from that shared base. Only
+  this handoff changes; private roots, raw output and indexes stay in local
+  disposable storage. Windows owns review and integration.
+- The earlier Documents task branch and its published history are preserved
+  separately, as requested by the Windows primary coder. No amendment,
+  force-push or merge of that branch was performed.
 - The earlier local status edits are retained in a named Git stash; the shared
   plan now supplies the current completion status.
 - The clone uses HTTPS because SSH host verification failed. No SSH keys or
@@ -84,11 +87,12 @@ backend/.venv/bin/python -m backend.lookup index refresh graphify-workspace-cock
 The setup used an initial clustered code rebuild to record Graphify version and
 commit freshness. Chunk 12 subsequently completed document-name search and the
 Linux installation; Windows recorded its real metadata scan in the shared plan.
-This Mac has not scanned real business roots. Broader scans here still need an
-explicit choice of roots. Document-text reading and Microsoft sync are outside
-the completed scope. No findings baseline was recorded.
+The first owner-approved real document verification attempt on this Mac is
+recorded below. It used disposable state and did not replace the live listing
+or inventory. Document-text reading and Microsoft sync remain outside scope.
+No findings baseline was recorded.
 
-## Validation
+## Historical setup validation
 
 - Python 3.15.2: 428 tests passed, 2 skipped after reconciliation. One SlowAPI warning uses an asyncio
   function deprecated for removal in Python 3.16.
@@ -111,14 +115,87 @@ CNS_STORE_PATH="$test_dir/cns.sqlite3" CNS_API_KEY= API_KEY= \
 STORAGE_BACKEND=file backend/.venv/bin/python -m pytest -q
 ```
 
-Governance preflight still fails with seven missing undated document aliases and
-two warnings; the corresponding dated documents exist. `START_HERE.md` already
-records this mismatch. Setup did not rename documents or change governance
-controls. Resolve or explicitly accept that gap before material implementation.
+The earlier governance filename gap was fixed in `7cf0ddd`. At the current
+scan base, `bash scripts/governance-preflight.sh` passed with 0 errors and
+0 warnings. No governance controls were changed by this scan task.
+
+## Mac 13c verification attempt
+
+Attempted 2026-12-03 after the owner approved the exact two-root Mac proposal
+and explicitly requested that approval be recorded in the private coordination
+record. The approval was recorded before scanning. The approved root labels
+are `profile` (full) and `onedrive-org` (metadata); their private paths and
+exclusions remain outside this public repository.
+
+Status: Blocked at the agreed verification stop condition. This is not a
+successful 13c verification or a finding that the scan caused the change.
+
+The runtime configuration was written only in disposable OS temporary state,
+with the approved roots unchanged. It explicitly set `agent_logs: []` because
+omitting that field defaults to reading agent session logs. No session logs
+were read and no active roots configuration, live listing or live copy
+inventory was updated. The private paths, SQLite listing and raw CLI captures
+were retained locally, outside Git and outside cloud storage.
+
+Commands were intended in this order:
+
+```bash
+python -m backend.lookup documents scan --verify
+python -m backend.lookup copies scan --verify
+```
+
+Each command had a ten-minute timeout. The document command finished in
+2.749 seconds wall time with exit code 1; its metadata listing phase reported
+0.06 seconds. It produced these aggregates:
+
+| Measure | Result |
+|---|---:|
+| Documents listed | 4,543 |
+| Folders walked | 853 |
+| Unreadable paths | 0 |
+| Git folders skipped | 0 |
+| Listed cloud-only documents, never opened | 3,329 |
+| Secret-like names skipped | 11 |
+| Hidden or lock files skipped | 22 |
+| Entries in the final verification snapshot | 5,729 |
+| Cloud-only entries before / after verification | 3,607 / 3,606 |
+| Changed snapshot entries | **1** |
+
+The CLI verification line was:
+
+```text
+onedrive-org: 5729 entries, cloud-only files 3607 before and 3606 after; 1 changed
+```
+
+The agreed 13c rule requires stopping when `--verify` reports any change.
+Consequently the copy command was **not started**: projects, copy groups,
+verdicts, its session-log summary and its verification results are unavailable.
+The timeout was not reached and stderr was empty. The output does not identify
+which entry changed or why. A lower cloud-only count does not by itself prove
+that this scanner opened or downloaded a file; no such cause is asserted.
+No automatic retry or further real scan was performed.
+
+`--verify` snapshots the metadata root; it does not claim before/after
+verification of the full home root. This attempt stopped before that root's
+copy scan. The disposable listing must not be treated as a verified baseline
+or promoted into live state.
+
+### Checks on the scan base
+
+Governance preflight passed with 0 errors and 0 warnings. The backend suite
+passed with 431 tests, 2 skipped and the existing SlowAPI deprecation warning
+in 13.23 seconds, using separate disposable test state. Frontend typecheck
+and production build passed. `git diff --check` passed. No separate linter
+is configured. This task changes only the technical handoff, so no code-graph
+refresh was required. These passing checks do not override the failed real
+metadata verification.
 
 ## Next action
 
-Publish the setup task branch for Windows review, then take the frontend-only
-document-search panel on its own task branch. Shared plan, startup and changelog
-edits remain with Windows after this requested setup-link correction. Each
-machine keeps its own inventory and document listing.
+Windows: review this aggregate-only checkpoint and report the failed
+verification gate to the owner. Decide with the owner how to investigate the
+metadata change and whether to authorize another verification attempt. Mac
+will not silently rerun or proceed to copy verification after this stop.
+Shared plan, startup and changelog edits remain with Windows. Preserve each
+machine's existing live inventory and keep real paths and raw results out of
+public documentation.
