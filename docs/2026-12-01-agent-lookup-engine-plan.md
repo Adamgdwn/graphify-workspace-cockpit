@@ -1599,6 +1599,46 @@ Findings to carry forward:
   connector sync are not started.
 - Target label: Integration complete.
 
+### Chunk 13: Safe scans on every machine, and documents in the cockpit
+
+- Objective: make the copy and document scans keep their read-only rules on
+  Mac and Linux, and show business documents in the cockpit.
+- Why: the scans recognise only Windows cloud and sync markers. On Linux the
+  OneDrive folders are network (FUSE) mounts, where opening a file downloads
+  it; on Mac, OneDrive files can be dataless placeholders under a hidden
+  `Library` folder. A full-root copy scan there would walk into OneDrive and
+  hash files.
+- Owner direction (2026-12-03): the Windows and Mac agents keep building
+  together, coordinating through the DirectLink shared record; a Linux agent
+  pulls requests from it when the owner starts one.
+- Working rules between machines: one editor per file; each agent works on
+  its own task branch and pushes only that branch; the Windows session
+  reviews and merges into `main` after CI passes; this plan, `START_HERE.md`
+  and `docs/CHANGELOG.md` are edited only on Windows, from the notes each
+  branch carries.
+- Slices:
+  1. 13a (Windows): portable cloud and sync detection in
+     `working_copies.py`, used by both scans.
+     - macOS: the hidden flag counts as hidden; a dataless file or folder
+       counts as cloud-only, so it is never opened or hashed; a full root does
+       not enter `Library/CloudStorage` or `Library/Mobile Documents`.
+     - Linux: a full root does not enter a network or FUSE mount point (from
+       `/proc/self/mountinfo`); a metadata root may list it.
+     - Done when tests with planted flags and mounts pass on Windows, Linux
+       and Mac, and CI passes.
+  2. 13b (Mac agent): business documents in the cockpit: a search panel that
+     asks `POST /api/graph/query` with kind `business` and shows each
+     document's handle, size, date and cloud-only flag, with the
+     before-the-first-scan answer shown as such. Frontend files only, plus
+     notes in the branch for Windows to fold into the docs. Done when the
+     typecheck and build pass and the panel is checked in a browser against
+     a planted listing.
+  3. 13c (Mac and Linux agents, after 13a is merged): a real `documents scan
+     --verify` and `copies scan --verify` on each machine, in scratch state,
+     recording aggregates only. Waits on the owner's choice of roots for
+     each machine.
+- Target label: Integration complete.
+
 ## Open questions
 
 1. Does the upstream MCP server on the pinned version cover enough that the
