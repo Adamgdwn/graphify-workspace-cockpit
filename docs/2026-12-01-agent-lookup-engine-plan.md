@@ -1,7 +1,7 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-03T09:38:25-06:00
+Last updated: 2026-12-03T13:42:08-06:00
 Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) in progress, 13a task complete
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
@@ -1809,3 +1809,7 @@ Findings to carry forward:
   scans on Mac and Linux) task complete. 431 tests pass on Windows and the
   Mac, and 425 on Linux, each with state in a scratch folder; the real
   checks on the Mac and Linux were read-only and are recorded as totals.
+- 2026-12-03T13:42:08-06:00: the Mac agent's setup branch was reviewed and merged (handoff note
+  only; public-safe). At the owner's choice the governance check now accepts
+  required docs under their date-prefixed names; the preflight passes with
+  0 errors and 0 warnings, which clears the Mac agent's gate for 13b.

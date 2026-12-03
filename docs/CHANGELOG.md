@@ -15,6 +15,11 @@ changed, or fixed in that chunk.
   placeholders count as cloud-only, so they are never opened or hashed, and
   the macOS hidden flag counts as hidden (`working_copies.stat_attrs`,
   `remote_mounts`).
+- `scripts/governance-check.sh` (run by the preflight) accepts a required
+  doc under its date-prefixed name, newest first, so it passes again with
+  the docs as named. Owner's choice over accepting the gap or adding
+  undated alias files.
+- Merged the Mac setup handoff (`docs/2026-12-03-mac-setup-handoff.md`).
 
 ---
 

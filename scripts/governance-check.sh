@@ -26,12 +26,43 @@ fail() {
   errors=$((errors + 1))
 }
 
-require_file() {
-  local rel_path="$1"
+# Docs created after the date-prefix convention are named "YYYY-MM-DD - <name>.md" (or "YYYY-MM-DD-<name>.md").
+# A required doc is found under its plain name or, failing that, the newest such dated copy in the same folder.
+find_doc() {
+  local rel_path="$1" dir base candidate found=""
   if [[ -f "${project_path}/${rel_path}" ]]; then
-    pass "Found ${rel_path}"
+    printf '%s' "${rel_path}"
+    return 0
+  fi
+  dir="$(dirname "${rel_path}")"
+  base="$(basename "${rel_path}")"
+  for candidate in "${project_path}/${dir}"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*"${base}"; do
+    [[ -f "${candidate}" ]] || continue
+    case "$(basename "${candidate}")" in
+      [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]" - ${base}"|[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]"-${base}")
+        found="${dir}/$(basename "${candidate}")" ;;  # the glob sorts by name, so the newest date wins
+    esac
+  done
+  [[ -n "${found}" ]] && printf '%s' "${found}"
+}
+
+require_file() {
+  local rel_path="$1" found
+  found="$(find_doc "${rel_path}" || true)"
+  if [[ -n "${found}" ]]; then
+    pass "Found ${found}"
   else
     fail "Missing required file ${rel_path}"
+  fi
+}
+
+recommend_file() {
+  local rel_path="$1" found
+  found="$(find_doc "${rel_path}" || true)"
+  if [[ -n "${found}" ]]; then
+    pass "Found ${found}"
+  else
+    warn "Missing ${rel_path}"
   fi
 }
 
@@ -97,17 +128,8 @@ if [[ -f "${project_path}/project-control.yaml" ]]; then
   if grep -Eq '^project_type: documentation$' "${project_path}/project-control.yaml"; then
     warn "Documentation project detected, deploy/runbook checks are not required"
   else
-    if [[ -f "${project_path}/docs/deployment-guide.md" ]]; then
-      pass "Found docs/deployment-guide.md"
-    else
-      warn "Missing docs/deployment-guide.md"
-    fi
-
-    if [[ -f "${project_path}/docs/runbook.md" ]]; then
-      pass "Found docs/runbook.md"
-    else
-      warn "Missing docs/runbook.md"
-    fi
+    recommend_file "docs/deployment-guide.md"
+    recommend_file "docs/runbook.md"
   fi
 fi
 

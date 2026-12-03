@@ -38,8 +38,9 @@ GitHub inspection on 2026-06-29 found:
 - The current docs contain stale pre-implementation wording about all endpoints
   being read-only, EvidencePacket feedback being the first write path, and the
   GraphFact importer being future scope.
-- Governance preflight currently fails because required canonical docs are
-  named with date-prefixed filenames while the script expects undated aliases.
+- Governance preflight failed because required canonical docs are named with
+  date-prefixed filenames while the script expected undated aliases. Fixed
+  2026-12-03: the check now accepts the dated names.
 
 ## Operating Thesis
 

@@ -113,9 +113,10 @@ Next priority for this repo (as of 2026-06-29; see 2026-07-08 pause state above 
 - GQ-1: align implemented endpoint/write-lane docs with current code.
 - GQ-2: design and implement the bounded hot context packet API for Freedom.
 
-Pre-existing governance note: `bash scripts/governance-preflight.sh` currently
-fails because required canonical docs are present with date-prefixed filenames
-while the validator expects undated aliases.
+Governance note: since 2026-12-03 `bash scripts/governance-preflight.sh`
+accepts a required doc under its date-prefixed name (`docs/YYYY-MM-DD -
+name.md`, newest first), at the owner's choice, and passes with no errors or
+warnings. Before that it failed on those names.
 
 ## State at Pause (2026-06-28)
 
