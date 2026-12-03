@@ -9,7 +9,7 @@ generated output or old pathway history.
 2. `AGENTS.md`
 3. `START_HERE.md` for material work or active-plan continuation
 4. `docs/2026-12-03-session-handoff.md` for the latest shutdown note
-5. `docs/2026-12-01-agent-lookup-engine-plan.md` for the current chunk
+5. `docs/2026-12-01-agent-lookup-engine-plan.md` for current scope and owner decisions
 6. For CNS API, store or speed work instead:
    `docs/2026-06-29 - Graphify Quantum Speed Execution Plan.md`, and
    `docs/specs/2026-06-29 - Graphify Function Boundary And Speed Doctrine.md`
@@ -49,9 +49,9 @@ code repositories; use presence-only checks.
   `graphify update . --no-cluster` when needed (Graphify version pinned in
   `backend/requirements.txt`; installed git hooks also rebuild after each
   commit).
-- Current work: the agent lookup engine plan; its status line names the next
-  chunk. The relationship-map plan (Slices 1-5 complete) is paused; its
-  history is in `docs/relationship-map-plan.md`.
+- The agent lookup engine plan is active. Use plain search and reading by
+  default. New cockpit features are paused. `docs/relationship-map-plan.md`
+  records earlier map work.
 - CNS API and store: Phase 2 complete as of 2026-06-28 (`cns_store/` and
   `cns_api/`, port 8001; `cns_api/auth.py` is the shared auth module). Active
   CNS priorities are in `docs/2026-06-29 - Graphify Quantum Speed Execution

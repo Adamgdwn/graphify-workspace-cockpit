@@ -440,9 +440,11 @@ export function Dashboard({ onNavigate, onNavigateMapContext }: DashboardProps) 
             {" · "}
             {overlaps.length.toLocaleString()} overlap findings
           </div>
-          <div className="dash-graph-meta">
-            ~{(org.graph_stats?.estimated_tokens_saved_per_query ?? 0).toLocaleString()} tokens saved per query
-          </div>
+          {org.graph_stats?.estimated_tokens_saved_per_query != null && org.graph_stats.raw_node_count > 0 && (
+            <div className="dash-graph-meta">
+              Estimated reduction from full graph to summary · {org.graph_stats.estimated_tokens_saved_per_query.toLocaleString()} tokens
+            </div>
+          )}
         </section>
       </div>
 

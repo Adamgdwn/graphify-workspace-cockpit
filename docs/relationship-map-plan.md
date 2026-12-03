@@ -1,12 +1,12 @@
 # Relationship Map Plan
 
-Last Updated: 2026-06-23T09:57:48-06:00
-Status: automatic graph escalation drafted; owner verification next
+Last Updated: 2026-12-03T16:03:02-06:00
+Status: Paused. Resume from the [agent lookup engine plan](2026-12-01-agent-lookup-engine-plan.md).
 Owner: Adam Goodwin
 
 ## Purpose
 
-This is the active continuation plan. Keep it short enough to read at restart.
+This document records the relationship-map work through June 2026.
 
 Graphify Workspace Cockpit should provide a decision-grade relationship map,
 not a literal file browser and not a single folder summary dot. The map should

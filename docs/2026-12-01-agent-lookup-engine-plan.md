@@ -1,8 +1,9 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-03T15:44:28-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) integration complete on 2026-12-03; Chunk 14 (retained, verified inventories) integration complete on 2026-12-03; Chunk 15 (Working Copies release comparisons) delivered from retained inventory
+Last updated: 2026-12-03T16:03:02-06:00
+Status: Active. Plain search and reading remain the agent default. New cockpit features are paused by owner decision on 2026-12-03.
+Progress: Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) integration complete on 2026-12-03; Chunk 14 (retained, verified inventories) integration complete on 2026-12-03; Chunk 15 (Working Copies release comparisons) delivered from retained inventory
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -1914,3 +1915,7 @@ Findings to carry forward:
   Mac stopped after its document check saw one change.
 - 2026-12-03T15:00:59-06:00: The authorized Mac retry passed both verification checks.
   Slice 13c and Chunk 13 are integration complete.
+- 2026-12-03T16:04:38-06:00: The owner paused new cockpit features and kept plain search as the
+  default. Startup routes point back to this plan. The frontend build passed,
+  and Edge checks covered the dashboard and Settings with populated, empty
+  and unavailable graph statistics.

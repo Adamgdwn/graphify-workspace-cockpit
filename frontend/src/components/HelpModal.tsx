@@ -28,7 +28,7 @@ const SECTIONS = [
   },
   {
     title: "Settings",
-    body: "Upload or switch the active graph. Rebuild the graph from the current repo (runs graphify update). Connect SharePoint and OneNote cloud sources via Microsoft device-code auth. View Ollama status, available models, and estimated token savings. Manage org-level settings and last-seen devices.",
+    body: "Upload or switch the active graph. Rebuild the graph from the current repo (runs graphify update). Connect SharePoint and OneNote cloud sources via Microsoft device-code auth. View Ollama status, available models, and the estimated size reduction from summarizing the graph. Manage org-level settings and last-seen devices.",
   },
   {
     title: "Coming soon: AI Assistant",

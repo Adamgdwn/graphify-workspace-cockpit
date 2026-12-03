@@ -30,8 +30,8 @@ Keep these files compact. They should route to durable docs, not duplicate them.
 | Architectural convergence, system layer decisions, GAIL OS status, or Verandi | `docs/2026-07-08 - Architectural Convergence Handover.md` |
 | GAIL OS GraphFact extraction pipeline spec (SUPERSEDED — GAIL OS eliminated 2026-07-08) | `docs/specs/2026-06-28 - GAIL Graph Fact Import Boundary.md` (20E) — archive only, do not implement |
 | CNS endpoint list, query patterns, or SLA table | `docs/specs/2026-06-28 - Graphify Endpoint Family Map.md` |
-| Current plan, chunking, validation, or handoff | `docs/2026-06-29 - Graphify Quantum Speed Execution Plan.md` for CNS/API/store/speed work; `docs/relationship-map-plan.md` for Map/UI work; use `docs/workspace-scope-and-signal-plan.md` only for completed scope/signal evidence; use `docs/stabilization-plan.md` only for completed stabilization evidence; use `docs/current-build-pathway.md` only for archived build history |
-| Relationship map, physical connections, overlap, gaps, and decision overlay | `docs/relationship-map-plan.md` |
+| Current plan, chunking, validation, or handoff | `docs/2026-12-01-agent-lookup-engine-plan.md` for the active scope and decisions. New cockpit features are paused. CNS work follows its separate plan above. |
+| History of the paused relationship-map plan, including physical connections, gaps, and the decision overlay | `docs/relationship-map-plan.md` |
 | Workspace scope, folder tree selection, repo inclusion/exclusion, low-signal filtering, token-saving graph context | `docs/workspace-scope-and-signal-plan.md` |
 | Fast restart after clearing or compaction | `AGENT_QUICKSTART.md` |
 | Source routing without generated output | `docs/ARCHITECTURE_MAP.md`, then `docs/FILE_SUMMARIES.md` |

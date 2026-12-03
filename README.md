@@ -419,7 +419,8 @@ See [`docs/specs/2026-06-27 - phase2-cns-connectome-design.md`](docs/specs/2026-
 - [docs/2026-06-24 - architecture.md](docs/2026-06-24 - architecture.md) — component map, data flow, state layout
 - [docs/2026-06-29 - Graphify Quantum Speed Execution Plan.md](docs/2026-06-29%20-%20Graphify%20Quantum%20Speed%20Execution%20Plan.md) — active CNS/API/store/speed plan
 - [docs/specs/2026-06-29 - Graphify Function Boundary And Speed Doctrine.md](docs/specs/2026-06-29%20-%20Graphify%20Function%20Boundary%20And%20Speed%20Doctrine.md) — current Graphify CNS function boundary and hot-path speed doctrine
-- [docs/relationship-map-plan.md](docs/relationship-map-plan.md) — active relationship-map plan
+- [Agent lookup engine plan](docs/2026-12-01-agent-lookup-engine-plan.md) — active plan and benchmark results
+- [Relationship-map plan](docs/relationship-map-plan.md) — paused, retained for map history
 - [docs/workspace-scope-and-signal-plan.md](docs/workspace-scope-and-signal-plan.md) — completed workspace scope and signal history
 - [docs/stabilization-plan.md](docs/stabilization-plan.md) — completed hosted-beta stabilization evidence
 - [docs/current-build-pathway.md](docs/current-build-pathway.md) — archived 0-to-1 build history and old validation evidence

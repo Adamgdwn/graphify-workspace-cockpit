@@ -6,6 +6,16 @@ changed, or fixed in that chunk.
 
 ---
 
+## Dashboard wording and startup guidance (2026-12-03)
+
+- The dashboard and Settings label the graph-size estimate as the reduction
+  from full graph to summary. The agent lookup benchmark is recorded in the
+  [active plan](2026-12-01-agent-lookup-engine-plan.md).
+- Startup instructions point to that plan. Plain search and reading remain
+  the default, and new cockpit features are paused.
+
+---
+
 ## Working Copies release comparisons (2026-12-03)
 
 - Working Copies identifies likely unpacked Python releases from the saved

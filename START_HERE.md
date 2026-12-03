@@ -1,7 +1,8 @@
 # Start Here
 
-Last Updated: 2026-12-03T15:44:28-06:00
-Status: agent lookup engine plan active; Chunks 0 to 6 task complete, Chunk 7 integration complete (one repository rebuild deferred); Chunk 8 (measurement gate) task complete: no arm met the pre-recorded pass bar (the lookup service used 95% of native tokens, needing 75%; the Graphify CLI arm used 121%), so plain search stays the default, Graphify-first instructions are now optional, and the lookup service stays an optional tool (its `kind` defect fixed); Chunk 9 (findings pipeline for overlaps and gaps) task complete; Chunk 10 (cockpit as a client): slices 10a (Findings tab), 10b (embedding tier) and 10c (overlap review on findings; old semantic pass retired), 10d (Evidence as scoped requests and search), 10e (Ask through the lookup tools) and 10f (overlap size and lines to outside work on the Map) task complete, and Chunk 10 integration complete on 2026-12-03 with the real index built; Chunk 11 (working copies across folders) integration complete on 2026-12-03 with the first real copy scan (slices 11a copy inventory, 11b which copy is current, 11c who made the changes, 11d the Working copies view and Command Center card); Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) integration complete on 2026-12-03; Chunk 14 (retained, verified inventories) integration complete on 2026-12-03; Chunk 15 (Working Copies release comparisons) delivered from retained inventory; the CNS line from GitHub `main` (CNS API and store, Phase 2 complete 2026-06-28; architectural convergence 2026-07-08, Verandi build pending) merged in on 2026-12-02
+Last Updated: 2026-12-03T16:03:02-06:00
+Status: The agent lookup engine plan is active. Plain search and reading are the default. New cockpit features are paused.
+Progress: Chunks 0 to 6 task complete, Chunk 7 integration complete (one repository rebuild deferred); Chunk 8 (measurement gate) task complete: no arm met the pre-recorded pass bar (the lookup service used 95% of native tokens, needing 75%; the Graphify CLI arm used 121%), so plain search stays the default, Graphify-first instructions are now optional, and the lookup service stays an optional tool (its `kind` defect fixed); Chunk 9 (findings pipeline for overlaps and gaps) task complete; Chunk 10 (cockpit as a client): slices 10a (Findings tab), 10b (embedding tier) and 10c (overlap review on findings; old semantic pass retired), 10d (Evidence as scoped requests and search), 10e (Ask through the lookup tools) and 10f (overlap size and lines to outside work on the Map) task complete, and Chunk 10 integration complete on 2026-12-03 with the real index built; Chunk 11 (working copies across folders) integration complete on 2026-12-03 with the first real copy scan (slices 11a copy inventory, 11b which copy is current, 11c who made the changes, 11d the Working copies view and Command Center card); Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) integration complete on 2026-12-03; Chunk 14 (retained, verified inventories) integration complete on 2026-12-03; Chunk 15 (Working Copies release comparisons) delivered from retained inventory; the CNS line from GitHub `main` (CNS API and store, Phase 2 complete 2026-06-28; architectural convergence 2026-07-08, Verandi build pending) merged in on 2026-12-02
 Owner: Adam Goodwin
 
 ## Fast Startup
@@ -268,7 +269,7 @@ and analysis states now use a shared color-matched spinning nuclear/radiation
 indicator across Map, Scope, Ask, Dashboard, Decisions, Recommendations, Work
 Queue, and Settings.
 
-The active plan is now `docs/relationship-map-plan.md`: make the Map tab a
+The June relationship-map plan (`docs/relationship-map-plan.md`) called for a
 decision-grade relationship map that shows physical structure, meaningful
 connections, overlaps, gaps, and decisions without requiring a full broad graph
 payload in the browser. Relationship-map Slices 1-5 are task complete: the
@@ -297,9 +298,8 @@ captured in `docs/relationship-map-plan.md`: keep the cockpit Graphify-first,
 use the map as a clean concept/community/source-evidence orientation surface,
 and keep richer decision features available without turning the default view
 into a file dump or dense similarity cloud. Multi-repo Evidence now uses a
-comparison layout and inert repo labels instead of a flat grid. Next work
-should start from owner review and targeted clear-map tuning unless Adam names
-the next slice.
+comparison layout and inert repo labels instead of a flat grid. At that point,
+the next step was owner review of the map.
 
 The completed scope/signal history is retained in
 `docs/workspace-scope-and-signal-plan.md`: select a parent folder, represent
@@ -444,13 +444,10 @@ completed stabilization evidence, and `docs/current-build-pathway.md` plus
 explicitly reopens them.
 
 Relationship-map plan split is task complete as of
-2026-06-17T17:25:00-06:00: the active next-work document is now the concise
+2026-06-17T17:25:00-06:00. At the time, the next-work document became
 `docs/relationship-map-plan.md`. The long
 `docs/workspace-scope-and-signal-plan.md` is marked completed history and should
 only be opened for scope/signal evidence or regressions.
-
-Continue with `docs/relationship-map-plan.md`, Slice 5 decision overlay unless
-Adam redirects.
 
 Open owner-review flags before future implementation:
 - Project is classified as `AI agent with tools` while selected governance is
@@ -476,7 +473,8 @@ Open owner-review flags before future implementation:
 | CNS API contract and approved write lanes | `docs/specs/2026-06-28 - Graphify CNS Connectome Contract.md` (20D) |
 | GAIL OS GraphFact extraction boundary (SUPERSEDED — GAIL OS eliminated) | `docs/specs/2026-06-28 - GAIL Graph Fact Import Boundary.md` (20E) — do not implement |
 | CNS endpoint family map | `docs/specs/2026-06-28 - Graphify Endpoint Family Map.md` |
-| Active relationship map plan (Map/UI) | `docs/relationship-map-plan.md` |
+| Active agent lookup engine plan | `docs/2026-12-01-agent-lookup-engine-plan.md` |
+| Paused relationship-map plan (history) | `docs/relationship-map-plan.md` |
 | Completed workspace scope + signal history | `docs/workspace-scope-and-signal-plan.md` |
 | Completed stabilization plan | `docs/stabilization-plan.md` |
 | Archived build history | `docs/current-build-pathway.md` — superseded for startup |
@@ -491,9 +489,9 @@ Open owner-review flags before future implementation:
 
 1. `git status --short` — preserve unrelated work.
 2. Read `AGENTS.md` for current integration contracts.
-3. For Graphify CNS/API/store/speed work: read `docs/2026-06-29 - Graphify Quantum Speed Execution Plan.md`.
-4. For CNS boundary work: read `docs/specs/2026-06-29 - Graphify Function Boundary And Speed Doctrine.md`, then load the relevant 20D or 20E spec from `docs/specs/`.
-5. For Map/UI work: read `docs/relationship-map-plan.md`.
+3. Resume from `docs/2026-12-01-agent-lookup-engine-plan.md`. Use plain search and reading by default. New cockpit features are paused.
+4. For Graphify CNS/API/store/speed work: read `docs/2026-06-29 - Graphify Quantum Speed Execution Plan.md`.
+5. For CNS boundary work: read `docs/specs/2026-06-29 - Graphify Function Boundary And Speed Doctrine.md`, then load the relevant 20D or 20E spec from `docs/specs/`.
 6. Use `docs/context-map.md` if routing is still unclear.
 
 ## Work Patterns
@@ -518,8 +516,8 @@ tool use, governance changes, release readiness.
 
 ## Agent Handoff
 
-Update this file only when the top-level plan or pause state changes. Put
-relationship-map progress in `docs/relationship-map-plan.md`. Treat
+Update this file only when the top-level plan or pause state changes. Record lookup progress and owner decisions
+in `docs/2026-12-01-agent-lookup-engine-plan.md`. Treat `docs/relationship-map-plan.md`,
 `docs/workspace-scope-and-signal-plan.md`, `docs/stabilization-plan.md`, and
 `docs/current-build-pathway.md` as historical records unless Adam explicitly
 asks to reopen them.

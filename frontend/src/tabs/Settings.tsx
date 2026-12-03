@@ -1051,10 +1051,10 @@ export function Settings({ onNavigateScope }: SettingsProps) {
               <span className="settings-value settings-mono">{org.recommend_model_default ?? "local-balanced:latest"}</span>
             </div>
             <div className="settings-row">
-              <span className="settings-label">Est. tokens saved/query</span>
+              <span className="settings-label">Estimated reduction from full graph to summary</span>
               <span className="settings-value">
-                {org.graph_stats && org.graph_stats.estimated_tokens_saved_per_query > 0
-                  ? `~${org.graph_stats.estimated_tokens_saved_per_query.toLocaleString()}`
+                {org.graph_stats?.estimated_tokens_saved_per_query != null && org.graph_stats.raw_node_count > 0
+                  ? `${org.graph_stats.estimated_tokens_saved_per_query.toLocaleString()} tokens`
                   : "—"}
               </span>
             </div>

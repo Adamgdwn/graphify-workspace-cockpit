@@ -36,8 +36,7 @@ using the same operating rules.
 - Each meaningful chunk should state its target completion state: `Draft complete`, `Task complete`, `Integration complete`, `Release ready`, or `Blocked`.
 - Project completion is a human decision. Agents may report only bounded completion states when criteria and verification evidence support them.
 - Stop when the chunk's definition of done is met, when its stop condition is reached, or when repeated attempts stop producing new evidence.
-- In `docs/current-build-pathway.md`, label active and planned chunks as second-level headings using spelled-out numbers, such as `## Chunk One - Short Objective`, `## Chunk Two - Short Objective`, and `## Chunk Three - Short Objective`.
-- Update `docs/current-build-pathway.md` when the active chunk or next handoff changes.
+- Record changes to scope and handoff in the active plan named by `START_HERE.md`, using its existing heading format.
 
 ## Fundamentals-First AI Coding
 

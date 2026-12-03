@@ -1,10 +1,9 @@
 # Session Handoff: 2026-12-03
 
 Created: 2026-12-03
-Last updated: 2026-12-03T15:44:28-06:00
-From: the Windows session that built Chunks 12 and 13a. To: the next Windows
-session, which the owner will run as a long-running loop that checks in on the
-other machines and keeps building.
+Last updated: 2026-12-03T16:03:02-06:00
+Current direction: Resume from the [agent lookup engine plan](2026-12-01-agent-lookup-engine-plan.md).
+Plain search and reading are the default. New cockpit features are paused.
 
 ## Windows integration update
 
