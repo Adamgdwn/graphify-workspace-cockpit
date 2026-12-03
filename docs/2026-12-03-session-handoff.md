@@ -1,11 +1,15 @@
 # Session Handoff: 2026-12-03
 
 Created: 2026-12-03
-Last updated: 2026-12-03T16:03:02-06:00
+Last updated: 2026-12-03T16:34:00-06:00
 Current direction: Resume from the [agent lookup engine plan](2026-12-01-agent-lookup-engine-plan.md).
 Plain search and reading are the default. New cockpit features are paused.
 
 ## Windows integration update
+
+The owner requested relative stale-file and folder flags in Working Copies.
+Chunk 16 reads the retained inventories. The evidence map remains a design
+discussion. Plain search is still the default.
 
 Chunk 14 is integration complete. The owner approved one retained refresh on
 each machine and a fast-forward of the fresh Linux clone. Both machines ran

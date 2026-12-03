@@ -1,7 +1,7 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-03T16:03:02-06:00
+Last updated: 2026-12-03T16:34:00-06:00
 Status: Active. Plain search and reading remain the agent default. New cockpit features are paused by owner decision on 2026-12-03.
 Progress: Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) integration complete on 2026-12-03; Chunk 14 (retained, verified inventories) integration complete on 2026-12-03; Chunk 15 (Working Copies release comparisons) delivered from retained inventory
 Evidence: `docs/2026-12-01-purpose-audit.md`
@@ -1753,6 +1753,16 @@ Findings to carry forward:
   backend tests passed (442 passed, two skipped), along with changed-file
   lint, the frontend typecheck and the production build.
 - Target label: Integration complete.
+
+### Chunk 16: Stale files in overlapping copies
+
+- The owner requested relative stale flags in the Working Copies table. The
+  wider cockpit feature pause and the plain-search default continue.
+- File comparisons flag differing shared files by recorded modification time.
+  A folder needs multiple older files and no competing evidence in its
+  subtree. Packaging and uncertain comparisons remain visible separately.
+- Edge verification covered a whole copy, a nested folder, individual files
+  and switching the reference. All three retained machine reports loaded.
 
 ## Open questions
 

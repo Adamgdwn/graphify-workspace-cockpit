@@ -16,6 +16,11 @@ export const SOURCE_PATH_LABELS = {
   newer_in_keeper: "Newer in the kept copy",
 };
 
+export interface OlderSide {
+  files: string[];
+  folders: { path: string; older_files: number }[];
+}
+
 export interface WorkingCopy {
   handle: string;
   mode: "full" | "metadata";
@@ -26,6 +31,8 @@ export interface WorkingCopy {
   unpushed: number | null;
   uncommitted: number;
   release_package?: boolean;
+  comparison_basis?: "files" | "commits" | null;
+  file_age?: { here: OlderSide; in_reference: OlderSide; same_time: string[] } | null;
   uncommitted_examples?: string;
   source_paths?: Partial<Record<keyof typeof SOURCE_PATH_LABELS, string[]>>;
   newest_change: string | null;

@@ -51,14 +51,14 @@ def test_a_diverged_group_suggests_a_copy_to_keep_and_what_to_do_with_the_rest(c
     assert _roles(group) == {ALPHA: "suggested", CLONE: "in step", BACKUP: "holds work", ORG: "behind"}
     assert group["next_steps"][0] == f"Choose the copy to keep and mark it current. Suggested: {ALPHA}."
     assert set(group["next_steps"][1:]) == {  # in the group's order, newest change first
-        f"Archive {CLONE}: it matches {ALPHA}.",
-        f"Fold into {ALPHA} what only {BACKUP} has: 1 file only here (notes/extra.md), 1 newer version "
-        f"(src/module_1.py). Then archive {BACKUP}.",
-        f"Archive {ORG}: it holds nothing {ALPHA} lacks. First compare the 10 files with the same size and another "
-        f"time: the scan did not open them.",
+        f"Review {CLONE} against {ALPHA}. Their recorded Git comparison shows no work unique to {CLONE}.",
+        f"Review the file differences between {BACKUP} and {ALPHA} before choosing which to keep.",
+        f"Review the file differences between {ORG} and {ALPHA} before choosing which to keep.",
     }
     backup = next(copy for copy in group["copies"] if copy["handle"] == BACKUP)
     assert backup["who"] == "2 changed files (no record 2)" and backup["has"].startswith("1 file only here")
+    assert "src/module_1.py" in backup["file_age"]["in_reference"]["files"]
+    assert next(c for c in group["copies"] if c["handle"] == CLONE)["file_age"] is None
 
 
 def test_the_owner_marks_a_copy_current_and_dismisses_one_kept_on_purpose(client) -> None:
@@ -69,7 +69,7 @@ def test_the_owner_marks_a_copy_current_and_dismisses_one_kept_on_purpose(client
     assert group["keeper"] == BACKUP and group["owner_current"] == BACKUP and _roles(group)[BACKUP] == "current"
     steps = group["next_steps"]
     assert not any(step.startswith("Choose") for step in steps)
-    assert any(step.startswith(f"Fold into {BACKUP} what only {ALPHA} has: ") for step in steps)
+    assert any(f"file differences between {ALPHA} and {BACKUP}" in step for step in steps)
 
     client.patch(url, json={"dismissed_copies": [ORG]})
     group = _group(client)
@@ -92,10 +92,10 @@ def test_create_task_words_the_next_steps_and_keeps_the_fingerprint(client) -> N
     response = client.post("/recommendations/from-working-copy", json={"fingerprint": fingerprint})
     assert response.status_code == 201
     rec = response.json()
-    assert rec["title"] == "Fold diverged copies: Ledger backup 2026" and rec["risk"] == "medium"
+    assert rec["title"] == "Review overlapping copies of Ledger backup 2026" and rec["risk"] == "medium"
     assert rec["working_copy"] == {"fingerprint": fingerprint, "status": "diverged", "keeper": BACKUP}
-    assert rec["action_plan"]["canonical_target"] == f"Keep {BACKUP}"
-    assert rec["action_plan"]["concrete_steps"][-1].startswith("Run `python -m backend.lookup copies scan` again")
+    assert rec["action_plan"]["canonical_target"] == f"Compare with {BACKUP}"
+    assert rec["action_plan"]["merge_sources"] == []
     assert report.HANDS_OFF in rec["summary"] and rec["evidence"][0] in {ALPHA, CLONE, BACKUP, ORG}
 
     record = client.patch(f"/api/working-copies/{fingerprint}",
@@ -141,6 +141,9 @@ def test_retained_release_comparisons_explain_git_source_and_package_files(tmp_p
     packages = [c for c in group["copies"] if c["release_package"]]
     assert len(packages) == rebuilds and all(c["role"] == "release package" for c in packages)
     for c in packages:
+        assert "README.md" in c["file_age"]["here"]["files"]
+        assert not c["file_age"]["here"]["folders"]
+        assert "tools/check.py" not in c["file_age"]["here"]["files"]
         assert c["has"] == "likely release packaging (PKG-INFO, setup.cfg)"
         assert "README.md" in c["lacks"] and "absent from the distribution (tools/check.py)" in c["lacks"]
         if ahead:
@@ -157,6 +160,41 @@ def test_retained_release_comparisons_explain_git_source_and_package_files(tmp_p
     assert "PKG-INFO" in src["lacks"] and "README.md" in src["has"]
     assert ("1 commit ahead" in "\n".join(reversed_group["next_steps"])) == ahead
     assert any("tools/check.py" in step for step in reversed_group["next_steps"])
+
+
+def test_stale_subfolders_use_only_directional_evidence_from_the_retained_pair():
+    common = dict(mode="full", kind="project", worktree=False, in_verdict=True, newest_change_ns=0,
+                  branch=None, unpushed=None, uncommitted=[])
+    reference, old = "code:current", "code:backup"
+    different = ["src/a", "src/b", "mix/c", "mix/d", "equal", "docs/a", "docs/b"]
+    left = dict(commits=0, uncommitted=0, only=[], newer=different)
+    right = dict(commits=0, uncommitted=0, only=["docs/unique"], newer=["equal", "mix/other"])
+    pair = dict(a=reference, b=old, a_has=left, b_has=right, unconfirmed=0, basis="files")
+    candidate = dict(common, handle=old)
+    detail = dict(copies=[dict(common, handle=reference), candidate], pairs=[pair],
+                  status="diverged", current=reference)
+
+    def row(keeper=reference):
+        view = report.group_view("case", "Diverged", detail, {}, {"current_copy": keeper}, set())
+        return next(c for c in view["copies"] if c["handle"] != keeper)
+
+    age = row()["file_age"]
+    assert age["here"]["folders"] == [{"path": "src", "older_files": 2}]
+    assert age["here"]["files"] == sorted(set(different) - {"equal"})
+    assert age["same_time"] == ["equal"] and age["in_reference"]["files"] == ["mix/other"]
+    assert row(old)["file_age"]["in_reference"] == age["here"]
+    assert "equal" not in row()["source_paths"].get("newer_in_keeper", [])
+    right.update(only=[], newer=[])
+    assert row()["file_age"]["here"]["folders"][0] == {"path": ".", "older_files": len(different)}
+    pair["unconfirmed"] = 1
+    assert row()["file_age"]["here"]["folders"] == []
+    pair["unconfirmed"] = 0
+    for overrides in [dict(mode="metadata"), dict(uncommitted=["local.py"]),
+                      dict(kind="git", unpushed=1), dict(kind="git", unpushed=None)]:
+        candidate.update(common)
+        candidate.update(overrides)
+        assert row()["file_age"]["here"]["folders"] == []
+        assert row()["file_age"]["here"]["files"]
 
 
 def test_release_classification_keeps_authored_config_nested_files_and_new_source_visible():

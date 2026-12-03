@@ -6,6 +6,14 @@ changed, or fixed in that chunk.
 
 ---
 
+## Relative file age in Working Copies (2026-12-03)
+
+- The Working Copies table flags older shared files and candidate folders
+  against the selected reference, using the existing scan. Expand a flag to
+  see the affected paths. File-based review tasks leave disposition to the owner.
+
+---
+
 ## Dashboard wording and startup guidance (2026-12-03)
 
 - The dashboard and Settings label the graph-size estimate as the reduction

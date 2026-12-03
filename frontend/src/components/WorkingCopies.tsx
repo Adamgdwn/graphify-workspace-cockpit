@@ -9,6 +9,7 @@ import {
   saveCopyReview,
   type CopyGroup,
   type CopyReviewPatch,
+  type OlderSide,
   type WorkingCopiesReport,
   type WorkingCopy,
 } from "../domain/workingCopies";
@@ -180,6 +181,31 @@ function CopyGroupCard({ group, onChanged }: { group: CopyGroup; onChanged: () =
   );
 }
 
+function StaleFlags({ side, location }: { side: OlderSide; location: string }) {
+  const [open, setOpen] = useState(false);
+  if (!side.files.length) return null;
+  return (
+    <details className="wc-stale" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary><strong>Possibly stale {location}</strong> · {side.files.length} older {side.files.length === 1 ? "file" : "files"}
+        {side.folders.length > 0 && ` · ${side.folders.length} candidate ${side.folders.length === 1 ? "folder" : "folders"}`}
+      </summary>
+      {open && (
+        <>
+          <p>These shared files differed in size or hash and had an earlier modification time at the scan.</p>
+          {side.folders.length > 0 && <>
+            <strong>Candidate folders</strong>
+            <ul>{side.folders.map(({ path, older_files }) => <li key={path}>
+              {path === "." ? "Whole copy" : <code>{path}/</code>} · {older_files} older files
+            </li>)}</ul>
+          </>}
+          <strong>Older files</strong>
+          <ul>{side.files.map(path => <li key={path}><code>{path}</code></li>)}</ul>
+        </>
+      )}
+    </details>
+  );
+}
+
 function CopyRow({
   copy,
   busy,
@@ -215,16 +241,28 @@ function CopyRow({
       <td><span className="wc-role">{ROLE_LABELS[copy.role]}{ownerCurrent ? " (yours)" : ""}</span></td>
       <td>{state}</td>
       <td>
+        {copy.file_age && <>
+          <StaleFlags side={copy.file_age.here} location="in this copy" />
+          <StaleFlags side={copy.file_age.in_reference} location="in the kept copy" />
+          {copy.file_age.same_time.length > 0 && <details>
+            <summary>{copy.file_age.same_time.length} differing files with the same modification time</summary>
+            <ul>{copy.file_age.same_time.map(path => <li key={path}><code>{path}</code></li>)}</ul>
+          </details>}
+        </>}
         {copy.has && <p><strong>This copy</strong> {copy.has}</p>}
         {copy.lacks && <p><strong>Kept copy</strong> {copy.lacks}</p>}
         {copy.unconfirmed > 0 && <p>{copy.unconfirmed} same-size files with unverified contents</p>}
-        {copy.source_paths && Object.entries(copy.source_paths).map(([key, paths]) => (
+        {copy.source_paths && Object.entries(copy.source_paths).filter(([key]) =>
+          !copy.file_age || !key.startsWith("newer_")).map(([key, paths]) => (
           <details key={key}>
             <summary>{SOURCE_PATH_LABELS[key as keyof typeof SOURCE_PATH_LABELS]} ({paths.length} paths)</summary>
             <ul>{paths.map((path) => <li key={path}><code>{path}</code></li>)}</ul>
           </details>
         ))}
-        {!copy.has && !copy.lacks && !copy.unconfirmed && "—"}
+        {copy.comparison_basis === "commits" && <p className="fnd-meta">Git history compared. File ages unavailable.</p>}
+        {copy.file_age && !copy.has && !copy.lacks && !copy.unconfirmed && !copy.file_age.same_time.length &&
+          <span className="fnd-meta">No recorded file differences.</span>}
+        {!copy.comparison_basis && !copy.has && !copy.lacks && !copy.unconfirmed && "—"}
       </td>
       <td>{copy.who || "—"}</td>
       <td className="wc-actions">

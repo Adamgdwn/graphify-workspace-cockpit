@@ -5977,6 +5977,10 @@ body {
   cursor: pointer;
 }
 
+.wc-stale > summary strong {
+  color: #f5c26b;
+}
+
 .wc-copies details ul {
   max-height: 14rem;
   padding-inline-start: 1.4em;

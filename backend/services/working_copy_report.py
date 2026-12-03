@@ -29,8 +29,9 @@ from urllib.request import pathname2url
 
 from . import release_comparison as release
 from . import working_copies as wc
+from .stale_comparison import file_age
 from .working_copy_authors import who_text
-from .working_copy_status import path_examples, work_text
+from .working_copy_status import path_examples
 
 _STATUS_ORDER = {"diverged": 0, "stale copies": 1, "in step": 2}
 _SCAN_COMMAND = "python -m backend.lookup copies scan"
@@ -82,12 +83,19 @@ def group_view(fingerprint: str, summary: str, detail: dict, authors: dict[str, 
     packages = distributions.intersection(handles)
     keeper = chosen or suggested_keeper(detail, packages)
     status = review.get("status") or "untriaged"
-    copies = [copy_view(copy, detail, keeper, chosen is None, authors.get(copy["handle"]), dismissed, packages)
+    reference = next((copy for copy in detail["copies"] if copy["handle"] == keeper), None)
+    pairs = {}
+    for pair in detail["pairs"]:
+        if pair["a"] == keeper:
+            pairs[pair["b"]] = pair
+        elif pair["b"] == keeper:
+            pairs[pair["a"]] = pair
+    copies = [copy_view(copy, pairs.get(copy["handle"]), reference, chosen is None, authors.get(copy["handle"]), dismissed, packages)
               for copy in detail["copies"]]
     if packages:
         summary, steps = release_review(copies, keeper)
     else:
-        steps = next_steps(detail, keeper, suggested=chosen is None, dismissed=set(dismissed))
+        steps = next_steps(copies, keeper, suggested=chosen is None and detail["status"] == "diverged")
     git_steps = git_review_steps(copies)
     steps = [] if status == "dismissed" else [*git_steps, *steps]
     return {
@@ -110,16 +118,6 @@ def suggested_keeper(detail: dict, packages: set[str]) -> str | None:
     return best["handle"] if best else None
 
 
-def _side(detail: dict, this: str, other: str) -> tuple[dict, int] | None:
-    """What ``this`` copy has that ``other`` lacks, and the pair's unconfirmed count; None when not compared."""
-    for pair in detail["pairs"]:
-        if (pair["a"], pair["b"]) == (this, other):
-            return pair["a_has"], pair["unconfirmed"]
-        if (pair["b"], pair["a"]) == (this, other):
-            return pair["b_has"], pair["unconfirmed"]
-    return None
-
-
 def _role(copy: dict, keeper: str | None, open_choice: bool, dismissed: list[str],
           has: release.SideEvidence, lacks: release.SideEvidence, distribution: bool) -> str:
     handle = copy["handle"]
@@ -138,29 +136,41 @@ def _role(copy: dict, keeper: str | None, open_choice: bool, dismissed: list[str
     return "source tree" if has.omitted else "in step"
 
 
-def copy_view(copy: dict, detail: dict, keeper: str | None, open_choice: bool, authors: dict | None,
+def copy_view(copy: dict, pair: dict | None, reference: dict | None, open_choice: bool, authors: dict | None,
               dismissed: list[str], packages: set[str]) -> dict:
     handle = copy["handle"]
-    has = _side(detail, handle, keeper) if keeper and handle != keeper else None
-    lacks = _side(detail, keeper, handle) if keeper and handle != keeper else None
+    keeper = reference["handle"] if reference else None
+    age = file_age(pair, copy, reference, packages) if pair and reference else None
+    has = lacks = None
+    if pair:
+        has, lacks = pair["a_has"], pair["b_has"]
+        if handle == pair["b"]:
+            has, lacks = lacks, has
+        if age and age["same_time"]:
+            tied = set(age["same_time"])
+            has = {**has, "newer": [path for path in has["newer"] if path not in tied]}
+            lacks = {**lacks, "newer": [path for path in lacks["newer"] if path not in tied]}
     distribution = handle in packages
-    here = release.explain_side(has[0] if has else None, distribution=distribution,
+    here = release.explain_side(has, distribution=distribution,
                                 peer_distribution=keeper in packages, release_group=bool(packages))
-    there = release.explain_side(lacks[0] if lacks else None, distribution=keeper in packages,
+    there = release.explain_side(lacks, distribution=keeper in packages,
                                  peer_distribution=distribution, release_group=bool(packages))
+    role = _role(copy, keeper, open_choice, dismissed, here, there, distribution)
+    if age and age["same_time"] and role in ("in step", "behind"):
+        role = "holds work"
     return {
         "handle": handle, "mode": copy["mode"], "kind": copy["kind"], "worktree": copy["worktree"],
         "in_verdict": copy["in_verdict"], "branch": copy["branch"], "unpushed": copy["unpushed"],
         "uncommitted": len(copy["uncommitted"]), "newest_change": _iso(copy["newest_change_ns"]),
-        "role": _role(copy, keeper, open_choice, dismissed, here, there, distribution),
-        "release_package": distribution, "compared": has is not None,
+        "role": role, "release_package": distribution, "compared": pair is not None,
+        "comparison_basis": pair["basis"] if pair else None, "file_age": age,
         "has": here.description(), "lacks": there.description(),
         "source_paths": {**{f"{key}_here": paths for key, paths in here.more_paths.items()},
                          **{f"{key}_in_keeper": paths for key, paths in there.more_paths.items()}},
         "review_here": here.work, "review_in_keeper": there.work,
         "absent_from_kept_release": here.omitted,
         "uncommitted_examples": path_examples(copy["uncommitted"]),
-        "unconfirmed": has[1] if has else 0,
+        "unconfirmed": pair["unconfirmed"] if pair else 0,
         "who": who_text(authors) if authors else "",
     }
 
@@ -182,7 +192,8 @@ def git_review_steps(copies: list[dict]) -> list[str]:
 def release_review(copies: list[dict], keeper: str | None) -> tuple[str, list[str]]:
     packages = sum(c["release_package"] for c in copies)
     comparisons = [c for c in copies if c["compared"] and c["role"] not in ("dismissed", "worktree")]
-    differing = sum(bool(c["review_here"] or c["review_in_keeper"]) for c in comparisons)
+    differing = sum(bool(c["review_here"] or c["review_in_keeper"] or (c["file_age"] and c["file_age"]["same_time"]))
+                    for c in comparisons)
     summary = (f"{packages} likely Python source distribution{'s' if packages != 1 else ''}. "
                f"{differing} comparison{'s' if differing != 1 else ''} with the kept copy "
                f"{'shows' if differing == 1 else 'show'} source or Git differences.")
@@ -197,6 +208,8 @@ def release_review(copies: list[dict], keeper: str | None) -> tuple[str, list[st
             steps.append(f"Review {handle} against {keeper}. This copy has {copy['review_here']}.")
         if copy["review_in_keeper"]:
             steps.append(f"Review {keeper} against {handle}. The kept copy has {copy['review_in_keeper']}.")
+        if copy["file_age"] and copy["file_age"]["same_time"]:
+            steps.append(f"Compare the different files with matching modification times in {handle} and {keeper}.")
         if copy["absent_from_kept_release"]:
             steps.append(f"Check the intended release contents before using {keeper} as the reference. "
                          f"{handle} has {copy['absent_from_kept_release']}.")
@@ -205,37 +218,30 @@ def release_review(copies: list[dict], keeper: str | None) -> tuple[str, list[st
     return summary, steps
 
 
-def next_steps(detail: dict, keeper: str | None, suggested: bool, dismissed: set[str]) -> list[str]:
+def next_steps(copies: list[dict], keeper: str | None, suggested: bool) -> list[str]:
     """What to do with each copy, relative to the copy to keep. Dismissed copies and worktrees are left alone."""
     if keeper is None:
         return []
     steps = []
-    if suggested and detail["status"] == "diverged":
+    if suggested:
         steps.append(f"Choose the copy to keep and mark it current. Suggested: {keeper}.")
-    for copy in detail["copies"]:
+    for copy in copies:
         handle = copy["handle"]
-        if handle == keeper or not copy["in_verdict"] or handle in dismissed:
+        if handle == keeper or not copy["in_verdict"] or copy["role"] == "dismissed":
             continue
-        if copy["unpushed"] or copy["uncommitted"]:
-            side = _side(detail, handle, keeper)
-            if side and (work := work_text(side[0])):
-                steps.append(f"Compare the work in {handle} with {keeper} ({work}).")
+        if not copy["compared"]:
+            steps.append(f"Compare {handle} with {keeper} directly. The scan has no comparison for this pair.")
+        elif copy["file_age"]:
+            if copy["has"] or copy["lacks"] or copy["file_age"]["same_time"] or copy["unconfirmed"]:
+                steps.append(f"Review the file differences between {handle} and {keeper} before choosing which to keep.")
+        elif copy["unpushed"] or copy["uncommitted"]:
+            if copy["has"]:
+                steps.append(f"Compare the work in {handle} with {keeper} ({copy['has']}).")
+        elif copy["has"]:
+            steps.append(f"Compare the commits in {handle} with {keeper} ({copy['has']}).")
         else:
-            steps.append(_copy_step(detail, handle, keeper))
+            steps.append(f"Review {handle} against {keeper}. Their recorded Git comparison shows no work unique to {handle}.")
     return steps
-
-
-def _copy_step(detail: dict, handle: str, keeper: str) -> str:
-    """Fold a copy's own work into the kept copy, or archive it when it has none."""
-    found = _side(detail, handle, keeper)
-    has, unconfirmed = (work_text(found[0]), found[1]) if found else ("", 0)
-    if has:
-        return f"Fold into {keeper} what only {handle} has: {has}. Then archive {handle}."
-    lacks = _side(detail, keeper, handle)
-    check = (f" First compare the {unconfirmed} files with the same size and another time: the scan did not "
-             f"open them.") if unconfirmed else ""
-    reason = f"it holds nothing {keeper} lacks" if lacks and work_text(lacks[0]) else f"it matches {keeper}"
-    return f"Archive {handle}: {reason}.{check}"
 
 
 def copy_task(group: dict) -> dict:
@@ -253,6 +259,15 @@ def copy_task(group: dict) -> dict:
                                     "Confirm the expected release contents."],
             "risks": ["A source distribution can contain locally edited files."],
             "open_questions": [], "rollback_note": "This review only reads the saved comparison.",
+        }
+    elif any(c["comparison_basis"] == "files" for c in group["copies"]):
+        title = f"Review overlapping copies of {name}"
+        steps = group["next_steps"] or ["Compare the saved file evidence and choose which copies to keep."]
+        plan = {
+            "canonical_target": f"Compare with {keeper}", "merge_sources": [], "concrete_steps": steps,
+            "acceptance_criteria": ["Review older versions and files unique to either copy before deciding."],
+            "risks": ["A modification time can change when a file is copied."],
+            "open_questions": [], "rollback_note": HANDS_OFF,
         }
     else:
         verb = {"diverged": "Fold diverged copies", "stale copies": "Archive stale copies"}.get(group["status"], "Tidy copies")

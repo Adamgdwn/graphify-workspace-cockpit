@@ -599,6 +599,18 @@ List the roots in `working-copy-roots.json` beside the index:
     keep, holds work, behind, in step, linked worktree, kept on purpose),
     what each has or lacks against the kept copy, who made it, and the
     next steps.
+  - Expand **Possibly stale** for the files on either side that differed in
+    size or hash and had an earlier modification time at the scan. Candidates
+    can appear on both sides of a mixed comparison. Selecting another reference
+    reverses the comparison. Equal timestamps leave the order unknown.
+  - A folder is flagged when at least two differing shared files under it are
+    older on that side and the saved comparison has no newer, tied or unique
+    path in that subtree. A single older README therefore stays a file flag.
+    Folder flags require two full roots and a pair with zero unverified files.
+    A release comparison or outstanding local Git work on the candidate side
+    suppresses folder flags, as does an unknown Git upstream on that side.
+    Git-history-only pairs have no file-age evidence. Flags describe the
+    retained inventory and can be reviewed before a decision to revise or remove a copy.
   - Mark current sets the copy to keep; Keep on purpose stops nudges about
     a copy; Dismiss group hides the group; Create task makes a
     recommendation from the next steps. The review is kept by the group's
