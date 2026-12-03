@@ -11,6 +11,7 @@ Schema: gail-ai-operating-system-rev-2/contracts/json-schema/graph-fact.schema.j
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
@@ -181,20 +182,25 @@ def _handle_entity_observed(conn: Any, fact: dict, ts: str) -> str:
     return f"upserted entity {entity_id}"
 
 
-def _handle_relationship_observed(conn: Any, fact: dict, ts: str) -> str:
+@dataclass(frozen=True)
+class _Skipped:
+    reason: str
+
+
+def _handle_relationship_observed(conn: Any, fact: dict, ts: str) -> str | _Skipped:
     source_id = fact["subject_entity_id"]
     target_id = fact.get("object_entity_id") or ""
     rel_kind = fact.get("relationship_kind") or "RELATED_TO"
     if not target_id:
-        return "skipped: relationship_observed requires object_entity_id"
+        return _Skipped("relationship_observed requires object_entity_id")
     if not _entity_exists(conn, source_id) or not _entity_exists(conn, target_id):
-        return f"skipped: one or both entities missing ({source_id}, {target_id})"
+        return _Skipped(f"one or both entities missing ({source_id}, {target_id})")
     rel_id = f"rel-gfact-{source_id}-{rel_kind.lower()}-{target_id}"[:200]
     _upsert_relationship(conn, rel_id, source_id, target_id, rel_kind, 1.0, ts)
     return f"upserted relationship {source_id} -{rel_kind}-> {target_id}"
 
 
-def _handle_mission_completed(conn: Any, fact: dict, ts: str) -> str:
+def _handle_mission_completed(conn: Any, fact: dict, ts: str) -> str | _Skipped:
     mission_id = fact.get("mission_id") or fact["subject_entity_id"]
     payload = fact.get("sanitized_payload") or {}
     notes: list[str] = []
@@ -222,10 +228,10 @@ def _handle_mission_completed(conn: Any, fact: dict, ts: str) -> str:
         _upsert_relationship(conn, rel_id, mission_id, evidence_id, "EVIDENCED_BY", 1.0, ts)
         notes.append(f"linked EVIDENCED_BY {evidence_id}")
 
-    return "; ".join(notes) if notes else "skipped: mission entity not found"
+    return "; ".join(notes) if notes else _Skipped("mission entity not found")
 
 
-def _handle_action_executed(conn: Any, fact: dict, ts: str) -> str:
+def _handle_action_executed(conn: Any, fact: dict, ts: str) -> str | _Skipped:
     action_id = fact.get("action_id") or fact["subject_entity_id"]
     payload = fact.get("sanitized_payload") or {}
     notes: list[str] = []
@@ -251,7 +257,7 @@ def _handle_action_executed(conn: Any, fact: dict, ts: str) -> str:
         _upsert_relationship(conn, rel_id, mission_id, action_id, "ACTED_ON", 1.0, ts)
         notes.append(f"linked ACTED_ON from {mission_id}")
 
-    return "; ".join(notes) if notes else "skipped: action entity not found"
+    return "; ".join(notes) if notes else _Skipped("action entity not found")
 
 
 def _handle_evidence_recorded(conn: Any, fact: dict, ts: str) -> str:
@@ -307,7 +313,7 @@ def _handle_connector_registered(conn: Any, fact: dict, ts: str) -> str:
     return "; ".join(notes)
 
 
-def _handle_authority_granted(conn: Any, fact: dict, ts: str) -> str:
+def _handle_authority_granted(conn: Any, fact: dict, ts: str) -> str | _Skipped:
     connector_id = fact["subject_entity_id"]
     payload = fact.get("sanitized_payload") or {}
     notes: list[str] = []
@@ -333,7 +339,7 @@ def _handle_authority_granted(conn: Any, fact: dict, ts: str) -> str:
         _upsert_relationship(conn, rel_id, connector_id, source_ref_id, "AUTHORIZED_BY", 1.0, ts)
         notes.append(f"linked AUTHORIZED_BY {source_ref_id}")
 
-    return "; ".join(notes) if notes else "skipped: connector entity not found"
+    return "; ".join(notes) if notes else _Skipped("connector entity not found")
 
 
 _HANDLERS = {
@@ -360,7 +366,7 @@ def ingest_graph_fact(
     Validate and ingest a single GraphFact into the CNS store.
 
     Returns a result dict:
-      fact_id, status ("ingested" | "rejected"), ingestion_notes
+      fact_id, status ("ingested" | "skipped" | "rejected"), ingestion_notes
     """
     ts = ingest_timestamp or datetime.now(timezone.utc).isoformat()
 
@@ -383,6 +389,8 @@ def ingest_graph_fact(
     finally:
         conn.close()
 
+    if isinstance(notes, _Skipped):
+        return {"fact_id": fact_id, "status": "skipped", "ingestion_notes": f"skipped: {notes.reason}"}
     return {
         "fact_id": fact_id,
         "status": "ingested",
@@ -398,24 +406,26 @@ def run_extraction(
     """
     Batch-ingest a list of GraphFact records into the CNS store.
 
-    Initializes the store if needed. Returns a summary dict:
-      total, ingested, rejected, results (per-fact list)
+    Counts each fact once as ingested, skipped or rejected. skipped_relationships
+    is the subset of skipped facts explicitly recording a relationship.
     """
     ts = ingest_timestamp or datetime.now(timezone.utc).isoformat()
     init_db(db_path)
 
     results: list[dict] = []
+    counts = {"ingested": 0, "skipped": 0, "rejected": 0}
+    skipped_relationships = 0
     for fact in facts:
         result = ingest_graph_fact(db_path, fact, ingest_timestamp=ts)
         results.append(result)
-
-    ingested = sum(1 for r in results if r["status"] == "ingested")
-    rejected = sum(1 for r in results if r["status"] == "rejected")
+        counts[result["status"]] += 1
+        if result["status"] == "skipped" and fact["fact_type"] == "relationship_observed":
+            skipped_relationships += 1
 
     return {
         "total": len(facts),
-        "ingested": ingested,
-        "rejected": rejected,
+        **counts,
+        "skipped_relationships": skipped_relationships,
         "results": results,
     }
 

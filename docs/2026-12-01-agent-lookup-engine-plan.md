@@ -1764,6 +1764,16 @@ Findings to carry forward:
 - Edge verification covered a whole copy, a nested folder, individual files
   and switching the reference. All three retained machine reports loaded.
 
+### GraphFact import verification
+
+- The owner requested separate counts for skipped relationships. The batch
+  result now distinguishes applied, skipped and rejected records and gives
+  the number of skipped relationship facts.
+- Three schema-validated producer fixtures exercised the importer and
+  neighborhood read API in a disposable store. Entities first yielded three
+  applied facts and one edge. Relationship first yielded two applied facts,
+  one skipped relationship and zero edges. Explicit replay created the edge.
+
 ## Open questions
 
 1. Does the upstream MCP server on the pinned version cover enough that the

@@ -98,10 +98,15 @@ shape. Future changes should preserve the extraction-only boundary:
 2. Validate each record against `graph-fact.schema.json`
 3. Run sanitization check on `sanitized_payload` (no secrets, no PII beyond entity record)
 4. Map the fact to entity/relationship table updates in the CNS store
-5. Set `status = "ingested"` or `"rejected"` and write `ingestion_notes`
+5. Return the local import outcome (`ingested`, `skipped`, or `rejected`) with `ingestion_notes`.
 6. Update entity `importance_tier` and relationship `weight` based on evidence frequency
 
 The extraction pipeline trigger is the same as current (CLI trigger or scheduled run) — not real-time.
+
+Each batch counts every input fact once. `skipped_relationships` is the subset of
+`skipped` for explicit `relationship_observed` facts. A relationship arriving
+before either endpoint receives a skipped outcome. Replaying it after both
+endpoints exist can create the edge. The producer's record schema is unchanged.
 
 ---
 

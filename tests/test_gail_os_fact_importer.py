@@ -189,7 +189,7 @@ class TestRelationshipObserved:
             relationship_kind="DEPENDS_ON",
             emitted_by="connector_registry",
         ), ingest_timestamp=TS)
-        assert result["status"] == "ingested"
+        assert result["status"] == "skipped"
         assert "skipped" in result["ingestion_notes"]
 
     def test_skips_when_no_object_entity_id(self, db):
@@ -201,7 +201,7 @@ class TestRelationshipObserved:
             relationship_kind="DEPENDS_ON",
             emitted_by="connector_registry",
         ), ingest_timestamp=TS)
-        assert result["status"] == "ingested"
+        assert result["status"] == "skipped"
         assert "skipped" in result["ingestion_notes"]
 
 
@@ -397,7 +397,7 @@ class TestAuthorityGranted:
             subject_entity_id="connector-missing",
             emitted_by="authority_engine",
         ), ingest_timestamp=TS)
-        assert result["status"] == "ingested"
+        assert result["status"] == "skipped"
         assert "skipped" in result["ingestion_notes"]
 
 
@@ -435,6 +435,28 @@ class TestActionExecuted:
 # ---------------------------------------------------------------------------
 
 class TestRunExtraction:
+    @pytest.mark.parametrize("relationship_first", [False, True])
+    def test_relationship_counts_match_stored_edges_in_arrival_order(self, db, relationship_first):
+        link = _fact(fact_type="relationship_observed", fact_id="gfact-link",
+                     subject_entity_id="a", object_entity_id="b")
+        entities = [_fact(fact_id=f"gfact-{key}", subject_entity_id=key) for key in ("a", "b")]
+        batch = [link, *entities] if relationship_first else [*entities, link]
+        other_skip = _fact(fact_id="gfact-no-action", fact_type="action_executed", subject_entity_id="absent")
+        summary = run_extraction(db, [*batch, other_skip, _fact(fact_id="invalid")])
+        assert summary["total"] == summary["ingested"] + summary["skipped"] + summary["rejected"] == 5
+        assert summary["skipped_relationships"] == int(relationship_first)
+        assert summary["skipped"] == 1 + int(relationship_first)
+        assert summary["rejected"] == 1
+        conn = get_connection(db)
+        try:
+            stored = "SELECT COUNT(*) FROM relationships WHERE source_id='a' AND target_id='b'"
+            assert conn.execute(stored).fetchone()[0] == int(not relationship_first)
+            replay = run_extraction(db, [link])
+            assert replay["ingested"] == 1 and replay["skipped"] == 0
+            assert conn.execute(stored).fetchone()[0] == 1
+        finally:
+            conn.close()
+
     def test_returns_summary(self, db):
         facts = [
             _fact(fact_id=f"gfact-batch-{i:03d}", subject_entity_id=f"ent-batch-{i:03d}")

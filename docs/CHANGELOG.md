@@ -6,6 +6,14 @@ changed, or fixed in that chunk.
 
 ---
 
+## GraphFact import outcomes (2026-12-03)
+
+- GraphFact batches count applied, skipped and rejected records separately.
+  The summary identifies skipped relationship facts, including links whose
+  endpoints have not arrived.
+
+---
+
 ## Relative file age in Working Copies (2026-12-03)
 
 - The Working Copies table flags older shared files and candidate folders
