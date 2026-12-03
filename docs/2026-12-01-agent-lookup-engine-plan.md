@@ -2,7 +2,7 @@
 
 Created: 2026-12-01
 Last updated: 2026-12-02T16:29:19-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 slices 10a to 10f task complete (integration waits on the real index); Chunk 11 (working copies across folders, slices 11a to 11d) task complete; its integration waits on the first copy scan in the owner's state
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -1147,6 +1147,11 @@ Findings to carry forward:
 - Chunk 10 result: all six slices task complete. Integration complete waits
   on building the real index (an open owner item). Until then, Ask and
   Findings answer only from scratch copies, or say the index is missing.
+  - 2026-12-03: Integration complete. The real index was built in the
+    owner's state from 13 repository graphs in 9 s (the 14th repository's
+    folder no longer exists). Its findings scan compared 4,075 files in 44 s:
+    322 overlaps and 11 failed checks. No baseline was recorded (the owner's
+    call). `GET /api/findings` answers from it.
 
 ### Chunk 11: Working copies across folders
 
@@ -1480,6 +1485,12 @@ Findings to carry forward:
   aggregates with the metadata root unchanged. Integration in the owner's own
   state waits on the first `copies scan` there, which also creates the
   lookup index file (an open owner item).
+  - 2026-12-03: Integration complete. The first `copies scan --verify` in
+    the owner's state took 30 s. It walked 3,744 folders, found 66 projects
+    and 8 copy groups (21 folders): 3 diverged and 5 with stale copies. It
+    read 196 agent session logs (3,644 file edits). The metadata root showed
+    0 changes and the same cloud-only count before and after.
+    `GET /api/working-copies` answers with the 8 groups.
 - Done when: a planted test pair is detected and ranked correctly with the
   right attribution. A planted pair means a scratch copy of a repository,
   plus a non-git copy with a renamed folder, each with diverging changes.
@@ -1625,3 +1636,8 @@ Findings to carry forward:
 - 2026-12-02T16:29:19-06:00: Chunk 11 slice 11d (cockpit and nudges) task complete, and with it
   Chunk 11. 204 tests pass; the typecheck and build are clean. The cockpit
   was checked in a browser against a scratch copy of the real scan.
+- 2026-12-03T08:29:24-06:00: Chunks 10 and 11 integration complete. The real
+  lookup index, its findings scan and the first copy scan were run in the
+  owner's state (git-ignored; nothing committed from it). Both cockpit
+  endpoints answer from them. Only aggregates are recorded here, and the
+  repository's working tree was unchanged by the runs.
