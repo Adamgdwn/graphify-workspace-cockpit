@@ -1,7 +1,7 @@
 # Session Handoff: 2026-12-03
 
 Created: 2026-12-03
-Last updated: 2026-12-03T14:32:52-06:00
+Last updated: 2026-12-03T14:46:14-06:00
 From: the Windows session that built Chunks 12 and 13a. To: the next Windows
 session, which the owner will run as a long-running loop that checks in on the
 other machines and keeps building.
@@ -15,11 +15,15 @@ wording edits were already published in `d9f480d`. Windows validated the panel
 in Edge with a disposable listing, ran the frontend typecheck and build, and
 recorded 431 passing backend tests with 2 skipped.
 
-Windows requested 13c root proposals from both agents. Check the private
-record for acknowledgements and proposals, then present the folders and scan
-modes to the owner. Wait for approval for each machine before running either
-scan. The Mac handoff records that polling was unscheduled when its session
-ended. Confirm a current check-in before relying on periodic replies.
+The owner approved both 13c scopes. Windows ran the Linux checks remotely
+with disposable state because its agent was offline. The document scan listed
+4,543 documents. The copy scan found 60 projects and two in-step copy groups.
+Both commands verified 5,721 metadata entries with zero changes.
+
+The Mac document scan also listed 4,543 documents. One of 5,729 snapshot
+entries changed and the cloud-only count fell by one. The Mac agent stopped
+before the copy scan. The cause is unresolved. Another real Mac attempt
+needs an owner decision. The Mac agent confirmed its check-in was one-time.
 
 ## Earlier Windows session
 
@@ -114,7 +118,7 @@ ended. Confirm a current check-in before relying on periodic replies.
    `tests/test_working_copies.py`); a cockpit check of 13b on Windows once
    merged.
 
-## Owner decisions still open
+## Owner decisions at the earlier handoff
 
 - 13c roots for the Mac and for Linux (asked through the coordination record).
 - Whether to rewrite pushed history to remove the private project name.

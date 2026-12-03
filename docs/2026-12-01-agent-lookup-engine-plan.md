@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-03T14:32:52-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) in progress, 13a complete and the 13b Documents panel integrated
+Last updated: 2026-12-03T14:46:14-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) in progress, 13a complete, 13b integrated, 13c verified on Linux and blocked on Mac
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -1665,8 +1665,22 @@ Findings to carry forward:
     with 431 backend tests passing and 2 skipped. Edge, the real query route
     and a disposable two-root listing verified first use, matching results,
     root filtering, the cloud-only badge and an empty result.
-  - 13c remains open. The machine agents were asked for folder proposals.
-    The owner must approve each machine's roots before its scans.
+- Slice 13c result (2026-12-03): Linux verified. Mac blocked.
+  - The owner approved each machine's roots privately. Both machines used
+    disposable state and explicitly disabled agent session-log sources.
+    The before/after check covers each machine's metadata root.
+  - Linux: Windows ran the approved checks over the private connection from
+    a temporary copy of the backend at `cf25bb3`. The document scan listed
+    4,543 documents in 853 folders (200.5 s including verification). The
+    copy scan walked 1,375 folders, found 60 projects and identified two
+    groups of two copies each. Both groups were in step (12.8 s total).
+    Both commands exited 0. Each verified 5,721 entries and saw zero changes.
+    The temporary Linux code and state were removed.
+  - Mac: the document scan listed 4,543 documents in 853 folders (2.749 s).
+    One of 5,729 snapshot entries changed. The cloud-only count fell from
+    3,607 to 3,606. Verification exited 1 and the agent stopped before the
+    copy scan. The aggregate output does not establish a cause. The owner
+    decides whether to authorize another attempt. See the Mac setup handoff.
 - Target label: Integration complete.
 
 ## Open questions
@@ -1826,3 +1840,5 @@ Findings to carry forward:
   0 errors and 0 warnings, which clears the Mac agent's gate for 13b.
 - 2026-12-03T14:32:52-06:00: Windows integrated the read-only Documents tab (13b).
   Folder proposals for 13c are pending owner review.
+- 2026-12-03T14:46:14-06:00: Both 13c scopes approved. Linux verified both scans.
+  Mac stopped after its document check saw one change.
