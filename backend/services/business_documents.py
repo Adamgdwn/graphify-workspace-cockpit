@@ -141,7 +141,7 @@ def _document(root: wc.Root, entry: os.DirEntry, rel: str, counts: DocumentCount
         return None
     # On Windows the directory listing carries the size, time and attributes; elsewhere this is lstat. Neither opens.
     stat = entry.stat(follow_symlinks=False)
-    attrs = int(getattr(stat, "st_file_attributes", 0))
+    attrs = wc.stat_attrs(stat)
     if attrs & (wc._HIDDEN | wc._SYSTEM):
         counts.hidden_skipped += 1
         return None

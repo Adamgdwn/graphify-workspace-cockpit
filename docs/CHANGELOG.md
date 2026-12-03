@@ -6,6 +6,18 @@ changed, or fixed in that chunk.
 
 ---
 
+## Safe Scans On Mac And Linux (2026-12-03)
+
+### Fixed
+- The copy and document scans recognised only Windows cloud and sync
+  markers. A full root now skips network and FUSE mounts on Linux (where
+  OneDrive is mounted) and macOS file-provider folders; macOS dataless
+  placeholders count as cloud-only, so they are never opened or hashed, and
+  the macOS hidden flag counts as hidden (`working_copies.stat_attrs`,
+  `remote_mounts`).
+
+---
+
 ## Business Documents By Name, And Linux And Mac Installs (2026-12-03)
 
 ### Added

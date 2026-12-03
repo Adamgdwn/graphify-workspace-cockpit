@@ -35,6 +35,7 @@ grouped: they are separate projects that share a template.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -65,10 +66,19 @@ COPY_SHARE = 0.5  # shared share of the smaller folder's files
 NAMED_COPY_SHARE = 0.3  # the lower bar when the folder names also match
 BOILERPLATE_FOLDERS = 8  # a path and size found in more folders than this is ignored
 
-# Windows file attributes (os.stat_result.st_file_attributes).
+# Windows file attributes (os.stat_result.st_file_attributes). Other systems' markers are mapped onto these
+# bits by stat_attrs, so every rule below reads one set of attributes.
 _HIDDEN, _SYSTEM, _OFFLINE, _REPARSE = 0x2, 0x4, 0x1000, 0x400
 _RECALL_ON_OPEN, _RECALL_ON_DATA_ACCESS = 0x40000, 0x400000
 CLOUD_ONLY = _OFFLINE | _RECALL_ON_OPEN | _RECALL_ON_DATA_ACCESS
+# macOS file flags (os.stat_result.st_flags): hidden in Finder, and a dataless file-provider placeholder
+# (OneDrive, iCloud) whose contents download when it is opened.
+_UF_HIDDEN, _SF_DATALESS = 0x8000, 0x40000000
+# Network and user-space file systems: on Linux, OneDrive and similar are FUSE mounts (rclone, onedriver), and
+# opening a file there fetches it. A full root does not enter their mount points.
+_REMOTE_FS = ("fuse", "nfs", "cifs", "smb", "sshfs", "davfs", "9p", "afs", "ceph", "glusterfs")
+# macOS folders that hold file-provider and iCloud content; a full root does not enter them.
+_MAC_SYNC_DIRS = ("library/cloudstorage", "library/mobile documents")
 
 MARKER_FILES = frozenset({
     "package.json", "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "cargo.toml", "go.mod",
@@ -157,9 +167,50 @@ class WalkCounts:
     secret_names_skipped: int = 0
 
 
+def stat_attrs(stat: os.stat_result) -> int:
+    """Windows-style attribute bits on any system: macOS's hidden flag counts as hidden, and a dataless
+    placeholder as offline (cloud-only)."""
+    attrs = int(getattr(stat, "st_file_attributes", 0))
+    flags = int(getattr(stat, "st_flags", 0))
+    if flags & _UF_HIDDEN:
+        attrs |= _HIDDEN
+    if flags & _SF_DATALESS:
+        attrs |= _OFFLINE
+    return attrs
+
+
+@functools.lru_cache(maxsize=1)
+def remote_mounts() -> frozenset[str]:
+    """Mount points of network and FUSE file systems (Linux; empty elsewhere). Read once per process."""
+    try:
+        text = Path("/proc/self/mountinfo").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return frozenset()
+    return parse_mountinfo(text)
+
+
+def parse_mountinfo(text: str) -> frozenset[str]:
+    found: set[str] = set()
+    for line in text.splitlines():
+        fields, separator, rest = line.partition(" - ")
+        parts = fields.split()
+        if separator and len(parts) > 4 and rest.split()[:1] and rest.split()[0].startswith(_REMOTE_FS):
+            # mountinfo escapes spaces and other characters as \ooo octal
+            found.add(os.path.normpath(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), parts[4])))
+    return frozenset(found)
+
+
 def _attrs(entry: os.DirEntry) -> int:
-    # On Windows the directory listing already carries the attributes, so this opens nothing.
-    return int(getattr(entry.stat(follow_symlinks=False), "st_file_attributes", 0))
+    # On Windows the directory listing already carries the attributes, and elsewhere this is lstat: it opens nothing.
+    attrs = stat_attrs(entry.stat(follow_symlinks=False))
+    if entry.is_dir(follow_symlinks=False) and os.path.normpath(entry.path) in remote_mounts():
+        attrs |= _REPARSE  # treated like a Windows sync root
+    return attrs
+
+
+def _synced_dir(rel: str, attrs: int) -> bool:
+    """A folder a full root must not enter: a sync root, a cloud-only folder, or macOS file-provider storage."""
+    return bool(attrs & (_REPARSE | CLOUD_ONLY)) or _rel_key(rel).endswith(_MAC_SYNC_DIRS)
 
 
 def _link(entry: os.DirEntry) -> bool:
@@ -210,7 +261,7 @@ def _enter(root: Root, entry: os.DirEntry, rel: str, others: set[str], counts: W
     attrs = _attrs(entry)
     if attrs & (_HIDDEN | _SYSTEM) or os.path.normcase(entry.path) in others:
         return False
-    if root.mode == "full" and attrs & _REPARSE:
+    if root.mode == "full" and _synced_dir(rel, attrs):
         counts.synced_skipped += 1
         return False
     return True
@@ -250,7 +301,7 @@ def list_files(folder: Path, mode: Mode, counts: WalkCounts, keep: Callable[[str
             if keep is not None and not keep(child):
                 continue
             stat = entry.stat(follow_symlinks=False)
-            info = FileInfo(int(stat.st_size), int(stat.st_mtime_ns), int(getattr(stat, "st_file_attributes", 0)))
+            info = FileInfo(int(stat.st_size), int(stat.st_mtime_ns), stat_attrs(stat))
             counts.cloud_only_files += info.cloud_only
             files[child] = info
     return files
@@ -259,7 +310,7 @@ def list_files(folder: Path, mode: Mode, counts: WalkCounts, keep: Callable[[str
 def _enter_project_dir(entry: os.DirEntry, mode: Mode) -> bool:
     if entry.name.lower() in SKIP_DIRS:
         return False
-    return not (mode == "full" and _attrs(entry) & _REPARSE)
+    return not (mode == "full" and _attrs(entry) & (_REPARSE | CLOUD_ONLY))
 
 
 # -------------------------------------------------------------------- git
@@ -685,7 +736,7 @@ def metadata_snapshot(root: Path) -> Snapshot:
         for entry in _scandir(path, counts):
             child = f"{rel}/{entry.name}" if rel else entry.name
             stat = entry.stat(follow_symlinks=False)
-            snap[child] = (int(stat.st_size), int(stat.st_mtime_ns), int(getattr(stat, "st_file_attributes", 0)))
+            snap[child] = (int(stat.st_size), int(stat.st_mtime_ns), stat_attrs(stat))
             if entry.is_dir(follow_symlinks=False) and not _link(entry):
                 stack.append((Path(entry.path), child))
     return snap

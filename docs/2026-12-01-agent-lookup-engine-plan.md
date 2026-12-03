@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-03T09:22:27-06:00
-Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03
+Last updated: 2026-12-03T09:38:25-06:00
+Status: active plan; owner approved the direction on 2026-12-01; Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) in progress, 13a task complete
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
 ## Goal
@@ -1637,6 +1637,25 @@ Findings to carry forward:
      --verify` and `copies scan --verify` on each machine, in scratch state,
      recording aggregates only. Waits on the owner's choice of roots for
      each machine.
+- Slice 13a result (2026-12-03): Task complete.
+  - `working_copies.stat_attrs` maps macOS's hidden and dataless flags onto
+    the Windows attribute bits, so the copy scan, the comparison, the
+    snapshot and the document scan all apply one rule. `remote_mounts`
+    reads `/proc/self/mountinfo` once (FUSE, NFS, CIFS, SSHFS and similar),
+    and a full root treats those mount points like Windows sync roots. A full
+    root also skips cloud-only folders and `Library/CloudStorage` and
+    `Library/Mobile Documents`.
+  - Tests: 431 pass on Windows (3 new: planted mount and file-provider
+    folders skipped by a full root but listed by a metadata root; macOS flag
+    mapping; mountinfo parsing with an escaped space). The same files passed
+    on the Mac (431) and on Linux (425; its copy predates Chunk 12's tests),
+    each in a temporary copy.
+  - Real checks, read-only and aggregates only: Linux's mount table gave 5
+    remote mounts, including both OneDrive mounts (the others are system
+    FUSE mounts, harmless to skip). On the Mac, `Library` carries the hidden
+    flag, and in the first ~3,000 files of each OneDrive account 2,261 of
+    3,010 and 3,001 of 3,002 were dataless: before this slice the scans
+    would have counted them as local files.
 - Target label: Integration complete.
 
 ## Open questions
@@ -1785,3 +1804,8 @@ Findings to carry forward:
   complete. The Mac install was verified over the tailnet without changing
   its working tree; a test that depended on a developer's global git ignore
   was fixed. 428 tests pass on Windows and on the Mac.
+- 2026-12-03T09:38:25-06:00: Chunk 13 planned at the owner's direction (Windows and Mac agents
+  building together through the DirectLink shared record); slice 13a (safe
+  scans on Mac and Linux) task complete. 431 tests pass on Windows and the
+  Mac, and 425 on Linux, each with state in a scratch folder; the real
+  checks on the Mac and Linux were read-only and are recorded as totals.

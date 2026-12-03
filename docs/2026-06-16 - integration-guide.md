@@ -527,8 +527,11 @@ List the roots in `working-copy-roots.json` beside the index:
   - Secret-looking names are skipped.
   - Nothing is written inside a scanned folder.
 - **What is skipped.**
-  - A full root does not enter reparse-point folders, which keeps it out of
-    synced folders.
+  - A full root does not enter synced folders: reparse-point folders on
+    Windows, network and FUSE mounts on Linux (rclone or onedriver OneDrive,
+    NFS, SMB), and `Library/CloudStorage` and `Library/Mobile Documents` on
+    macOS. Cloud-only means Windows' offline and recall attributes, or a
+    macOS dataless placeholder; macOS's hidden flag counts as hidden.
   - No root enters dot folders, hidden folders, `node_modules` and similar
     folders, or another root.
 - **Projects and copies.**

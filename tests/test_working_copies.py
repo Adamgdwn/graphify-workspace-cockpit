@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -193,6 +195,39 @@ def test_a_full_root_does_not_enter_other_roots_or_excluded_folders(tmp_path: Pa
     roots = [wc.Root("profile", tmp_path, "full", frozenset({"skip me"})),
              wc.Root("biz", tmp_path / "Business", "metadata")]
     assert [f.handle for f in wc.scan(roots).folders] == ["profile:Code/app", "biz:app"]
+
+
+def test_a_full_root_skips_network_mounts_and_mac_file_provider_folders(tmp_path: Path, monkeypatch) -> None:
+    """Chunk 13a: on Linux OneDrive is a FUSE mount, on Mac it lives under Library/CloudStorage."""
+    _write(tmp_path / "Code" / "app", {"package.json": "{}"})
+    _write(tmp_path / "OneDrive Org" / "proj", {"package.json": "{}"})
+    _write(tmp_path / "Library" / "CloudStorage" / "OneDrive-Org" / "proj", {"package.json": "{}"})
+    monkeypatch.setattr(wc, "remote_mounts", lambda: frozenset({os.path.normpath(tmp_path / "OneDrive Org")}))
+
+    full = wc.scan([wc.Root("profile", tmp_path, "full")])
+    assert [f.handle for f in full.folders] == ["profile:Code/app"] and full.counts.synced_skipped == 2
+    listed = wc.scan([wc.Root("org", tmp_path, "metadata")])  # a metadata root may list them: it opens nothing
+    assert {f.handle for f in listed.folders} == {
+        "org:Code/app", "org:OneDrive Org/proj", "org:Library/CloudStorage/OneDrive-Org/proj"}
+
+
+def test_mac_flags_count_as_hidden_and_cloud_only() -> None:
+    hidden = SimpleNamespace(st_flags=wc._UF_HIDDEN)
+    dataless = SimpleNamespace(st_flags=wc._SF_DATALESS)
+    assert wc.stat_attrs(hidden) & wc._HIDDEN and not wc.stat_attrs(hidden) & wc.CLOUD_ONLY
+    assert wc.FileInfo(10, 0, wc.stat_attrs(dataless)).cloud_only  # so it is never hashed or opened
+    assert wc.stat_attrs(SimpleNamespace(st_file_attributes=wc._REPARSE)) == wc._REPARSE
+    assert wc.stat_attrs(SimpleNamespace()) == 0
+
+
+def test_mountinfo_lists_only_network_and_fuse_mount_points() -> None:
+    text = (
+        "22 1 259:2 / / rw,relatime shared:1 - ext4 /dev/nvme0n1p2 rw\n"
+        "88 22 0:52 / /home/me/OneDrive\\040Org rw,nosuid - fuse.rclone Org: rw,user_id=1000\n"
+        "90 22 0:60 / /mnt/share rw - cifs //server/share rw\n"
+        "91 22 0:61 / /run/user/1000 rw - tmpfs tmpfs rw\n"
+    )
+    assert wc.parse_mountinfo(text) == {os.path.normpath("/home/me/OneDrive Org"), os.path.normpath("/mnt/share")}
 
 
 def test_a_worktree_pointer_file_is_not_listed(tmp_path: Path) -> None:
