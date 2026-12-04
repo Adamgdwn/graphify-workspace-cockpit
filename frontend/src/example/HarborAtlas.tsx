@@ -43,7 +43,7 @@ function SourceReader({ node, close }: { node: RecordNode; close: () => void }) 
   </dialog>;
 }
 
-export default function HarborAtlas({ initial = "plan", onBack }: { initial?: string; onBack?: () => void }) {
+export default function HarborAtlas({ initial = "plan", onBack, backLabel = "Search results" }: { initial?: string; onBack?: () => void; backLabel?: string }) {
   const [manualSelection, setSelection] = useState<string | Connection>(initial);
   const [step, setStep] = useState<number | null>(null);
   const selection = step === null ? manualSelection : planTrace[step];
@@ -64,10 +64,10 @@ export default function HarborAtlas({ initial = "plan", onBack }: { initial?: st
   return <section className={"harbor-atlas"+(onBack ? " ha-embedded" : "")} aria-label="Document evidence map">
     {!onBack && <header className="ha-mast"><div className="ha-mast-inner">
       <span className="ha-brand"><i aria-hidden="true"/>Graphify</span>
-      <nav aria-label="Your workspace"><a href="#documents">Search documents</a> <a href="#first-project">Use my own project</a></nav>
+      <nav aria-label="Your workspace"><a href="#changes">Scan changes</a> <a href="#documents">Search documents</a> <a href="#first-project">Use my own project</a></nav>
     </div></header>}
     <div className="ha-wrap">
-      {onBack && <button type="button" className="ha-back" onClick={onBack}>← Search results</button>}
+      {onBack && <button type="button" className="ha-back" onClick={onBack}>← {backLabel}</button>}
       <div className="ha-hero"><div className="ha-kicker"><i/>Fictional workspace <b>/</b> Harbor operations</div>
         <h1>The North Pier timetable</h1>
         <p>The first departure moved from <strong>07:10</strong> to <strong>07:40</strong>. Trace the change from <strong>harbor-feed</strong> into <strong>pier-board</strong> and find the kiosk that missed it.</p>

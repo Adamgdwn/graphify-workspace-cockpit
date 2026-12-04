@@ -1,0 +1,23 @@
+.scan-report { max-width: 62rem; color: #dbe3f0; }
+.scan-report h2 { margin-bottom: .35rem; }
+.scan-report h4 { margin: .45rem 0 .2rem; font-size: 1rem; }
+.scan-report p, .scan-periods span { color: #b5c1d2; }
+.scan-report code { overflow-wrap: anywhere; font-size: .86rem; }
+.scan-report button, .scan-report input { background: #192331; color: #e4edf5; border: 1px solid #47596d; border-radius: .35rem; padding: .45rem .75rem; font: inherit; }
+.scan-report button, .scan-report summary { cursor: pointer; }
+.scan-report button:disabled { opacity: .5; cursor: default; }
+.scan-tools, .scan-tools form, .scan-report nav { display: flex; gap: .6rem; flex-wrap: wrap; align-items: end; }
+.scan-tools label, .scan-periods li, .scan-totals div { display: grid; gap: .3rem; }
+.scan-tools { margin-block: 1.3rem; }
+.scan-periods, .scan-rows { list-style: none; padding: 0; }
+.scan-periods li { margin-bottom: .55rem; font-size: .88rem; }
+.scan-totals { display: grid; grid-template-columns: repeat(auto-fit,minmax(8.5rem,1fr)); gap: 1px; background: #344056; border: 1px solid #344056; border-radius: .5rem; overflow: hidden; }
+.scan-totals div { background: #19212d; padding: .8rem; }
+.scan-totals strong { font-size: 1.5rem; }
+.scan-totals span, .scan-rows small { font-size: .83rem; color: #c0cbd8; }
+.scan-rows li { padding: 1rem; border: 1px solid #344056; border-radius: .45rem; margin: .6rem 0; overflow-wrap: anywhere; }
+.scan-tag { color: #92decd; font-size: .82rem; font-weight: 650; }
+.scan-modified, .scan-missing { color: #f3c784; }
+.scan-rows summary, .scan-help summary { color: #abcee9; }
+.scan-rows details, .scan-help { margin-block: .8rem; }
+.scan-rows details strong { display: block; margin-top: .5rem; }

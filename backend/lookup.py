@@ -422,7 +422,7 @@ def _documents(args: argparse.Namespace) -> int:
               file=sys.stderr)
         return 1
     listing_path = documents.listing_path(args.index)
-    if args.verify and not _outputs_outside_metadata(metadata, listing_path):
+    if not _outputs_outside_metadata(metadata, listing_path):
         return 2
     before = {root.label: copies.metadata_snapshot(root.path) for root in metadata} if args.verify else {}
     result = documents.scan(roots)
@@ -434,8 +434,12 @@ def _documents(args: argparse.Namespace) -> int:
     if args.verify and _verify_metadata(metadata, before):
         print("Document scan discarded after verification failed.", file=sys.stderr)
         return 1
-    with closing(documents.connect_listing(listing_path)) as conn:
-        documents.write_listing(conn, result)
+    try:
+        with closing(documents.connect_listing(listing_path)) as conn:
+            documents.write_listing(conn, result)
+    except ValueError as error:
+        print(f"Document scan discarded. {error}", file=sys.stderr)
+        return 1
     return 0
 
 

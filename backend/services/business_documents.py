@@ -16,6 +16,8 @@ Reading document text is out of scope until the owner decides otherwise.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import re
 import sqlite3
@@ -48,6 +50,16 @@ CREATE TABLE IF NOT EXISTS listed_roots (
     root TEXT PRIMARY KEY,
     documents INTEGER NOT NULL,
     scanned_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS listed_folders (
+    root TEXT NOT NULL, path TEXT NOT NULL, PRIMARY KEY(root, path)
+);
+CREATE TABLE IF NOT EXISTS comparison_roots (
+    root TEXT PRIMARY KEY, scope_key TEXT NOT NULL, previous_scan TEXT
+);
+CREATE TABLE IF NOT EXISTS scan_changes (
+    root TEXT NOT NULL, path TEXT NOT NULL, kind TEXT NOT NULL, change TEXT NOT NULL,
+    PRIMARY KEY(root, path, kind)
 );
 """
 
@@ -94,22 +106,31 @@ class DocumentScan:
     counts: DocumentCounts
     seconds: float
     scanned_at: str
+    folders: dict[str, set[str]]
+    scope_keys: dict[str, str]
 
 
 def scan(roots: Sequence[wc.Root]) -> DocumentScan:
     """List the documents in every metadata root, opening no file."""
     started = time.perf_counter()
+    scanned_at = datetime.now(tz=timezone.utc).isoformat(timespec="microseconds")
     counts = DocumentCounts()
     metadata = [root for root in roots if root.mode == "metadata"]
     documents: list[Document] = []
+    folders: dict[str, set[str]] = {}
+    scopes: dict[str, str] = {}
     for root in metadata:
-        documents += list_root(root, [other.path for other in roots if other is not root], counts)
+        nested = [other.path for other in roots if other != root and other.path.is_relative_to(root.path)]
+        folders[root.label] = set()
+        documents += list_root(root, nested, counts, folders[root.label])
+        scope = [os.path.normcase(str(root.path)), sorted(root.exclude), sorted(os.path.normcase(str(p)) for p in nested)]
+        scopes[root.label] = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
     return DocumentScan(tuple(root.label for root in metadata), tuple(documents), counts,
                         round(time.perf_counter() - started, 2),
-                        datetime.now(tz=timezone.utc).isoformat(timespec="seconds"))
+                        scanned_at, folders, scopes)
 
 
-def list_root(root: wc.Root, other_roots: Iterable[Path], counts: DocumentCounts) -> list[Document]:
+def list_root(root: wc.Root, other_roots: Iterable[Path], counts: DocumentCounts, folders: set[str]) -> list[Document]:
     others = {os.path.normcase(str(path)) for path in other_roots}
     found: list[Document] = []
     stack: list[tuple[Path, str]] = [(root.path, "")]
@@ -120,9 +141,14 @@ def list_root(root: wc.Root, other_roots: Iterable[Path], counts: DocumentCounts
         if any(entry.name.lower() == ".git" for entry in entries):
             counts.git_folders_skipped += 1  # a code project: the copy scan's business, not a document folder
             continue
+        if rel:
+            folders.add(rel)
         for entry in entries:
             child = f"{rel}/{entry.name}" if rel else entry.name
             if entry.is_dir(follow_symlinks=False):
+                if fs._SECRET_NAME.search(entry.name):
+                    counts.secret_names_skipped += 1
+                    continue
                 if wc._enter(root, entry, child, others, counts):
                     stack.append((Path(entry.path), child))
             elif not wc._link(entry):
@@ -167,9 +193,15 @@ def connect_listing(path: Path) -> sqlite3.Connection:
 
 def write_listing(conn: sqlite3.Connection, result: DocumentScan) -> None:
     """Replace the stored listing with this scan's, in one transaction."""
+    if result.counts.unreadable:
+        raise ValueError("Unreadable folders prevented a complete comparison. The previous listing was kept.")
     per_root = {label: 0 for label in result.roots}
     conn.execute("BEGIN IMMEDIATE")
     try:
+        latest = conn.execute("SELECT MAX(scanned_at) FROM listed_roots").fetchone()[0]
+        if latest and datetime.fromisoformat(latest) >= datetime.fromisoformat(result.scanned_at):
+            raise ValueError("A newer scan is already saved. The previous listing was kept.")
+        _save_comparison(conn, result)
         for table in ("document_fts", "documents", "listed_roots"):
             conn.execute(f"DELETE FROM {table}")
         for document in result.documents:
@@ -186,6 +218,40 @@ def write_listing(conn: sqlite3.Connection, result: DocumentScan) -> None:
     except BaseException:
         conn.execute("ROLLBACK")
         raise
+
+
+def _save_comparison(conn: sqlite3.Connection, result: DocumentScan) -> None:
+    """Compare matching scopes while the previous listing and the write lock are still held."""
+    previous = {root: (key, stamp) for root, key, stamp in conn.execute(
+        "SELECT root, scope_key, scanned_at FROM comparison_roots JOIN listed_roots USING(root)"
+    )}
+    conn.execute("DELETE FROM scan_changes")
+    conn.execute("DELETE FROM comparison_roots")
+    current: dict[str, dict[str, tuple[int, int, int]]] = {root: {} for root in result.roots}
+    for doc in result.documents:
+        current[doc.root][doc.path] = (doc.size, doc.mtime_ns, int(doc.cloud_only))
+    for root, key in result.scope_keys.items():
+        old_key, stamp = previous.get(root, (None, None))
+        comparable = old_key == key
+        conn.execute("INSERT INTO comparison_roots VALUES (?, ?, ?)", (root, key, stamp if comparable else None))
+        if comparable:
+            older = {path: (size, modified, cloud) for path, size, modified, cloud in conn.execute(
+                "SELECT path, size, mtime_ns, cloud_only FROM documents WHERE root=?", (root,)
+            )}
+            old_folders = {row[0] for row in conn.execute("SELECT path FROM listed_folders WHERE root=?", (root,))}
+            for kind, before, after in (("folder", old_folders, result.folders[root]),
+                                        ("document", older.keys(), current[root].keys())):
+                for change, paths in (("added", after - before), ("missing", before - after)):
+                    conn.executemany("INSERT INTO scan_changes VALUES (?, ?, ?, ?)",
+                                     ((root, path, kind, change) for path in paths))
+            for path in older.keys() & current[root].keys():
+                old, new = older[path], current[root][path]
+                if old != new:
+                    change = "modified" if old[:2] != new[:2] else "availability"
+                    conn.execute("INSERT INTO scan_changes VALUES (?, ?, 'document', ?)", (root, path, change))
+    conn.execute("DELETE FROM listed_folders")
+    conn.executemany("INSERT INTO listed_folders VALUES (?, ?)",
+                     ((root, path) for root, paths in result.folders.items() for path in paths))
 
 
 def _open(path: Path) -> sqlite3.Connection | None:

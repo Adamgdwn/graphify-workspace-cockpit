@@ -14,6 +14,16 @@ Someone maintaining several repositories may know the name of a plan and still n
 
 The 3D map answers “how does this document connect to that work?” For a code-level question, the agent lookup tools can search across indexed repositories and trace links within a repository through the CLI, HTTP or MCP. The **Working Copies** table under **Findings** answers “which copy needs review?” It compares copies for source differences, local Git work and likely Python release packaging, and can flag older files and folders. Those flags support a human decision about what to keep.
 
+## What changed since the last scan?
+
+Open **Documents → What changed since the last scan?** or go to `/#changes`. After creating a subfolder under an existing metadata root, run `python -m backend.lookup documents scan --verify` with the installed backend Python and choose **Reload report**. The local scan reads directory metadata, including empty folder names. Filtering by root, folder or filename narrows both the rows and totals.
+
+Each completed scan replaces the previous comparison in one SQLite transaction. A first scan, an upgrade from a listing without folder history, or a change to a root’s path or exclusions establishes a baseline for the affected root. Unavailable folders or a failed verification preserve the last completed listing. A move can show up as a missing path and an added path. A document’s size or modification time counts as a metadata change. A change in cloud-only status alone has its own label.
+
+The report shows direct connections in the document’s current evidence map. It distinguishes documented references, proposed work, older copies and overlap. Someone can record a website handover after a scan and see the connection by reloading the report. A similar filename alone provides no evidence that a website feature shipped.
+
+An optional local rehearsal uses the same report and inspector at `/#scan-example`. Its two-scan listing and optional evidence catalog live in `document-change-example/` inside private machine state. **My scan report** returns to the normal listing. The example link appears only on installations with a saved rehearsal.
+
 ## How the repository fits together
 
 | Repository location | Responsibility |

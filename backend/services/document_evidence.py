@@ -46,6 +46,24 @@ class Catalog(BaseModel):
     libraries: dict[str, HttpUrl] = Field(default_factory=dict)
     trails: list[Trail] = Field(default_factory=list)
 
+    @classmethod
+    def load(cls, index_file: Path) -> "Catalog":
+        try:
+            return cls.model_validate_json(index_file.with_name("document-evidence.json").read_bytes())
+        except FileNotFoundError:
+            return cls()
+
+    def trails_by_document(self) -> dict[str, Trail]:
+        by_handle = {}
+        for trail in self.trails:
+            for node in trail.nodes:
+                if node.document:
+                    by_handle.setdefault(node.document, trail)
+        for trail in self.trails:
+            if primary := trail.nodes[0].document:
+                by_handle[primary] = trail
+        return by_handle
+
 
 def library_link(libraries: dict[str, HttpUrl], handle: str) -> str | None:
     root, _, relative = handle.partition(":")
@@ -71,14 +89,10 @@ def document_map(index_file: Path, handle: str) -> dict | None:
     listing = docs.listing_path(index_file)
     if not docs.listed_handles(listing, {handle}):
         return None
-    path = index_file.with_name("document-evidence.json")
-    try:
-        catalog = Catalog.model_validate_json(path.read_bytes())
-    except FileNotFoundError:
-        catalog = Catalog()
+    catalog = Catalog.load(index_file)
     # A handover may be cited in another trail. Its own trail takes precedence.
     primary = {t.nodes[0].document: t for t in catalog.trails if t.nodes[0].document}
-    trail = primary.get(handle) or next((t for t in catalog.trails if any(n.document == handle for n in t.nodes)), None)
+    trail = catalog.trails_by_document().get(handle)
     if trail is None:
         title = handle.rsplit(":", 1)[-1].rsplit("/", 1)[-1]
         trail = Trail(title=title, checked="", nodes=[

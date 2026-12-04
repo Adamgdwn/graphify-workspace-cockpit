@@ -35,6 +35,8 @@ On Windows PowerShell use `npm.cmd` in both commands. Open the [local example](h
 
 ## Your first project
 
+Already have a folder covered by Graphify? Save your new subfolder and documents there, then run the verified document scan below. Open **Documents → What changed since the last scan?** (or **Scan changes** from the example map). The first scan with this feature establishes a baseline. Each later scan shows newly listed folders, including empty ones, newly listed documents, changes to file metadata, and paths that disappeared. Filter by a folder name and choose **View in 3D map** on a document to inspect its current evidence. The report works from the local listing without opening files. [How scan comparisons work](docs/document-search-and-evidence-map.md#what-changed-since-the-last-scan)
+
 Suppose you have a project plan in a document library and the release note in a Git repository. Start with one filename you recognize. You can use the same Graphify installation for several projects.
 
 1. **Choose a document folder.** In the Graphify clone, open `workspace/state/working-copy-roots.json` in a text editor. Create the directory and file if they are missing. If you set `STATE_DIR`, use that state directory in both the running API and your scan terminal. For an existing installation, append a new entry to its `roots` array and keep the other roots, exclusions and settings. If a listed folder already covers your project, reuse its label and skip this edit.

@@ -74,8 +74,8 @@ function Orbit({ trail, selected, select }: { trail: Trail; selected: string; se
   </>;
 }
 
-export default function DocumentEvidence({ handle, onBack, onRelated, onPrevious }: {
-  handle: string; onBack: () => void; onRelated: (handle: string) => void; onPrevious?: () => void;
+export default function DocumentEvidence({ handle, onBack, onRelated, onPrevious, backLabel = "Search results", example = false }: {
+  handle: string; onBack: () => void; onRelated: (handle: string) => void; onPrevious?: () => void; backLabel?: string; example?: boolean;
 }) {
   const [trail, setTrail] = useState<Trail | null>(null);
   const [selected, setSelected] = useState("");
@@ -83,7 +83,7 @@ export default function DocumentEvidence({ handle, onBack, onRelated, onPrevious
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
-      const response = await apiFetch("/api/documents/evidence", {
+      const response = await apiFetch("/api/documents/evidence" + (example ? "?example=true" : ""), {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ handle }), signal: controller.signal,
       });
@@ -93,12 +93,12 @@ export default function DocumentEvidence({ handle, onBack, onRelated, onPrevious
     }
     load().catch(e => { if (!controller.signal.aborted) setError(String(e.message || e)); });
     return () => controller.abort();
-  }, [handle]);
+  }, [handle, example]);
   const node = trail?.nodes.find(n => n.id === selected);
   const edges = trail?.edges.filter(e => e.source === selected || e.target === selected) ?? [];
-  if (trail && isHarborExample(trail)) return <HarborAtlas initial={trail.focus} onBack={onBack}/>;
+  if (trail && isHarborExample(trail)) return <HarborAtlas initial={trail.focus} onBack={onBack} backLabel={backLabel}/>;
   return <section className="document-evidence" aria-label="Document evidence map">
-    <button type="button" onClick={onBack}>← Search results</button>
+    <button type="button" onClick={onBack}>← {backLabel}</button>
     {onPrevious && <button type="button" onClick={onPrevious}>← Previous map</button>}
     {error && <p role="alert">{error}</p>}
     {!trail && !error && <p role="status">Loading evidence…</p>}

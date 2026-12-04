@@ -7,6 +7,9 @@ import io
 import json
 import os
 import sys
+import sqlite3
+from dataclasses import replace
+from contextlib import closing
 from urllib.parse import parse_qs, unquote, urlsplit
 from pathlib import Path
 
@@ -209,3 +212,85 @@ def test_without_a_metadata_root_there_is_nothing_to_list(tmp_path: Path, capsys
     wc.roots_path(db_path).write_text(json.dumps({"roots": [{"label": "pc", "path": str(tmp_path), "mode": "full"}]}))
     assert lookup.main(["--index", str(db_path), "documents", "scan"]) == 1
     assert "no metadata root" in capsys.readouterr().err
+
+
+def test_scan_changes_across_two_scans_and_catalog_updates(planted, monkeypatch):
+    db, org = planted["db"], planted["org"]
+    monkeypatch.setattr(main, "LOOKUP_INDEX_FILE", db)
+    monkeypatch.setattr(main, "API_KEY", "test-key")
+    client = TestClient(main.app)
+    url = "/api/documents/changes"
+    assert client.get(url).status_code == 401
+    client.headers["X-API-Key"] = "test-key"
+    assert client.get(url).json()["roots"] == []
+    scan = ["--index", str(db), "documents", "scan", "--verify"]
+    assert lookup.main(scan) == 0
+    baseline = client.get(url).json()
+    assert baseline["roots"][0]["previous"] is None and baseline["total"] == 0
+    pilot = org / "Council Pilot"
+    pilot.mkdir()
+    (pilot / "Empty").mkdir()
+    (pilot / "Brief.md").write_text("Test brief")
+    (org / "Templates/Proposal template.dotx").unlink()
+    (org / PROPOSAL.split(":", 1)[1]).write_text("Revised")
+    _settled(org)
+    assert lookup.main(scan) == 0
+    report = client.get(url).json()
+    assert report["roots"][0]["previous"] == baseline["roots"][0]["current"]
+    assert report["counts"] == {"folder_added": 2, "document_added": 1, "document_modified": 1, "document_missing": 1}
+    filtered = client.get(url, params={"q": "COUNCIL PILOT", "offset": 1, "limit": 1}).json()
+    assert filtered["total"] == 3
+    item, = filtered["items"]
+    assert (item["path"], item["connections"]) == ("Council Pilot/Brief.md", [])
+    handle = "org:Council Pilot/Brief.md"
+    catalog = db.with_name("document-evidence.json")
+    catalog.write_text(json.dumps({"trails": [{"title": "Council pilot", "checked": "Review", "nodes": [
+        {"id": "plan", "title": "Brief", "kind": "Plan", "detail": "", "document": handle},
+        {"id": "web", "title": "Website handover", "kind": "Source", "detail": ""}],
+        "edges": [{"source": "plan", "target": "web", "label": "Possible reuse", "status": "overlap",
+                   "evidence": "The brief asks whether the existing intake can be reused."}]}]}))
+    item, = client.get(url, params={"q": "Brief.md"}).json()["items"]
+    assert item["connections"][0]["status"] == "overlap" and item["connections"][0]["target"] == "Website handover"
+    assert client.get(url + "?example=true").json()["roots"] == []
+    assert client.post("/api/documents/evidence?example=true", json={"handle": handle}).status_code == 404
+    catalog.write_text("{")
+    assert not client.get(url).json()["catalog_available"]
+    assert lookup.main(scan) == 0
+    assert client.get(url).json()["total"] == 0
+
+
+def test_comparison_preserves_last_result_on_incomplete_and_out_of_order_scans(planted):
+    from backend.services.document_changes import change_report
+    db = planted["db"]
+    roots = wc.load_roots(wc.roots_path(db))
+    initial = documents.scan(roots)
+    with closing(documents.connect_listing(planted["listing"])) as conn:
+        documents.write_listing(conn, initial)
+        doc = initial.documents[0]
+        second = replace(documents.scan(roots), documents=(replace(doc, cloud_only=not doc.cloud_only), *initial.documents[1:]))
+        documents.write_listing(conn, second)
+        latest = change_report(db, "", 0, 10)
+        assert latest["counts"] == {"document_availability": 1}
+        with pytest.raises(ValueError, match="newer scan"):
+            documents.write_listing(conn, initial)
+        incomplete = replace(second, counts=documents.DocumentCounts(unreadable=1))
+        with pytest.raises(ValueError, match="Unreadable"):
+            documents.write_listing(conn, incomplete)
+        assert change_report(db, "", 0, 10) == latest
+        new_scope = documents.scan([replace(root, exclude=frozenset(["finance"])) for root in roots])
+        documents.write_listing(conn, new_scope)
+        reset = change_report(db, "", 0, 10)
+        assert reset["roots"][0]["previous"] is None and reset["total"] == 0
+
+
+def test_previous_install_starts_comparison_without_claiming_old_folders_are_new(planted):
+    from backend.services.document_changes import change_report
+    db = planted["db"]
+    with sqlite3.connect(planted["listing"]) as conn:
+        conn.execute("CREATE TABLE listed_roots(root TEXT PRIMARY KEY, documents INTEGER NOT NULL, scanned_at TEXT NOT NULL)")
+        conn.execute("INSERT INTO listed_roots VALUES ('org', 4, '2026-01-01T00:00:00+00:00')")
+    assert change_report(db, "", 0, 40)["roots"][0]["legacy"]
+    assert lookup.main(["--index", str(db), "documents", "scan"]) == 0
+    result = change_report(db, "", 0, 40)
+    assert result["roots"] and not result["roots"][0]["legacy"] and result["roots"][0]["previous"] is None
+    assert result["items"] == []

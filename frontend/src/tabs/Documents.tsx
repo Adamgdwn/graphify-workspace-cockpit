@@ -3,6 +3,7 @@ import { apiErrorMessage, apiFetch } from "../api/client";
 import { WorkingStatus } from "../components/WorkingStatus";
 
 const DocumentEvidence = lazy(() => import("../components/DocumentEvidence"));
+const DocumentChanges = lazy(() => import("../components/DocumentChanges"));
 
 interface DocumentItem {
   handle: string;
@@ -46,6 +47,16 @@ function readResponse(value: unknown): DocumentsResponse {
 }
 
 export function Documents() {
+  const route = window.location.hash;
+  if (route === "#changes" || route === "#scan-example") {
+    return <Suspense fallback={<p role="status">Loading scan changes…</p>}>
+      <DocumentChanges example={route === "#scan-example"} />
+    </Suspense>;
+  }
+  return <DocumentSearchPane />;
+}
+
+function DocumentSearchPane() {
   const [text, setText] = useState("");
   const [root, setRoot] = useState("");
   const [limit, setLimit] = useState(20);
@@ -94,6 +105,7 @@ export function Documents() {
       <p className="documents-description" id="documents-description">
         Search document names and folders in this computer's last listing. File contents are not read or downloaded.
       </p>
+      <p><a className="example-map-link" href="#changes">What changed since the last scan?</a></p>
       <details className="first-project-help" open={window.location.hash === "#first-project" || undefined}>
         <summary>Set up my project</summary>
         <p>Start with the folder that holds one plan you know by name.</p>

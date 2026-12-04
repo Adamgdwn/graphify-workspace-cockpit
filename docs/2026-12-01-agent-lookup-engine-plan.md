@@ -1830,6 +1830,21 @@ remains unverified. The local branch has no release or rollout approval.
   followed its recorded release reference. Personal evidence stays in local
   state. The broader cockpit feature pause continues.
 
+### Document changes between scans
+
+2026-12-04 20:20 UTC. Integration complete on the local Windows branch. The
+owner requested a report covering subfolders that appear under an existing
+document root. The document scan now saves the latest comparison alongside
+the listing. The Documents report shows new folders (including empty ones),
+document additions, metadata or availability changes and paths no longer
+listed. Each document can show the current catalog evidence and its map.
+Private example state is separate from the normal listing.
+
+Two verified scans of a local rehearsal produced one new folder and two new
+files. The regular Windows browser showed an unlinked file, a proposal and
+the documented website source behind it. The existing listing received its
+first folder baseline. The backend suite passed with 450 tests and two skips.
+
 ## Open questions
 
 1. Does the upstream MCP server on the pinned version cover enough that the

@@ -43,6 +43,8 @@ export default function App() {
   const [active, setActive] = useState<Tab>(() => {
     switch (window.location.hash) {
       case "#documents":
+      case "#changes":
+      case "#scan-example":
       case "#first-project": return "documents";
       case "#scope": return "scope";
       default: return "dashboard";
