@@ -1812,6 +1812,15 @@ remains unverified. The local branch has no release or rollout approval.
   viewing is verified on Windows and Mac. Linux reached Microsoft sign-in
   in the earlier preview test and its signed-in check is still deferred.
 
+  2026-12-04 16:40 UTC. Isolated checkouts exercised the regular Windows
+  launcher and documented macOS startup command with installed dependencies,
+  disposable state and a fictional plan. Both browser runs passed search,
+  3D navigation, evidence inspection and the outgoing file target. The
+  backend suite passed on each platform with 447 passed and 2 skipped.
+  The ordinary installs still need the feature revision, a current local
+  document listing and the private catalog. The public-facing review is
+  in `docs/document-search-and-evidence-map.md`.
+
 ## Open questions
 
 1. Does the upstream MCP server on the pinned version cover enough that the

@@ -299,6 +299,9 @@ Then follow `docs/2026-06-24 - demo-path-checklist.md` for the manual click path
 
 ## Document evidence maps
 
+Review the user workflow, repository structure and fictional test case in the
+[document search and evidence map functionality review](docs/document-search-and-evidence-map.md).
+
 Open Documents or use `/#documents` on the cockpit. Search a document
 name, choose **View in 3D map**, then select a point or use the keyboard
 picker. The inspector shows the evidence for each connection. A document
