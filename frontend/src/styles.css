@@ -4020,41 +4020,6 @@ body {
   flex: 1 1 360px;
 }
 
-.scope-root-shortcuts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-
-.scope-root-chip {
-  min-height: 28px;
-  max-width: 260px;
-  padding: 5px 9px;
-  border: 1px solid #1a2238;
-  border-radius: 6px;
-  background: #0b1020;
-  color: #8ea0c5;
-  font-family: ui-monospace, "JetBrains Mono", monospace;
-  font-size: 11px;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.scope-root-chip:hover:not(:disabled),
-.scope-root-chip-active {
-  border-color: #335aa8;
-  background: #101a33;
-  color: #c7d7f5;
-}
-
-.scope-root-chip:disabled {
-  cursor: wait;
-  opacity: 0.7;
-}
-
 .scope-summary {
   display: flex;
   flex-wrap: wrap;

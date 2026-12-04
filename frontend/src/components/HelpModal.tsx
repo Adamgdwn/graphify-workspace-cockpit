@@ -8,7 +8,7 @@ interface HelpModalProps {
 const SECTIONS = [
   {
     title: "Start here, Map and Search",
-    body: "Start with the fictional North Pier timetable. In Map, select a source or follow the plan. In Search, choose Decisions or Recommendations and type a keyword. Switch to My workspace to read your saved records. Open Workspace tools for document search, scan changes and the other reports.",
+    body: "Choose workspace folders on Start here. Inspect a local code folder, check the folders you want and generate the map. Open my map returns to your saved selection. Search finds saved decisions and recommendations. To practice, use the fictional North Pier map on Start here and toggle its source groups.",
   },
   {
     title: "Ask",

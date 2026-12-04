@@ -42,6 +42,12 @@
 .ha-layout { display:grid; grid-template-columns:minmax(0,2.25fr) minmax(278px,1fr); gap:14px; align-items:stretch; }
 .ha-stage,.ha-inspector { min-width:0; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
 .ha-stage { background:#0d1d28; display:flex; flex-direction:column; }
+.ha-layers { display:flex; gap:6px 18px; flex-wrap:wrap; min-width:0; margin:4px 0 0; padding:4px 15px 8px; border:0; border-bottom:1px solid #2a404e; }
+.ha-layers legend { color:#a6bec9; padding:0; font-size:12px; }
+.ha-layers label { display:flex; align-items:center; gap:5px; font-size:13px; color:#d7eaed; cursor:pointer; }
+.ha-layers input { accent-color:#8adcd0; margin:0; }
+.ha-empty { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; background:#0a1924bd; z-index:1; }
+.ha-empty button { background:#173d42; color:#b9f6ef; border:1px solid #558a87; padding:6px 12px; border-radius:5px; }
 .ha-stage-title { min-height:40px; display:flex; align-items:center; justify-content:space-between; padding:0 17px; color:#bad3dc; border-bottom:1px solid #253a46; }
 .ha-stage-title span:last-child { text-transform:none; color:#a8bdc6; font-weight:400; letter-spacing:0; }
 .ha-stage-title b { color:#58737f; padding:0 3px; }

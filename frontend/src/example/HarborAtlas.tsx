@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { HarborOrbit } from "./HarborOrbit";
+import { useHarborLayers } from "./useHarborLayers";
 import { DataSource } from "../components/GuideNav";
 import { checkoutComparison, nodeStatus, planTrace, sourceText, statusLabels, trail, type Connection, type RecordNode } from "./harbor";
 import "./harbor.css";
@@ -50,6 +51,8 @@ export default function HarborAtlas({ initial, target, onBack, backLabel = "Sear
     trail.nodes.find(n => n.id === initial)?.id ?? "plan");
   const [step, setStep] = useState<number | null>(null);
   const selection = step === null ? manualSelection : planTrace[step];
+  const layers = useHarborLayers(initial ? manualSelection : undefined);
+  const visible = layers.visible(selection);
   const [reading, setReading] = useState<RecordNode | null>(null);
   const inspector = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -57,17 +60,22 @@ export default function HarborAtlas({ initial, target, onBack, backLabel = "Sear
       inspector.current?.scrollIntoView({ block: "start" });
     }
   }, [initial, onBack]);
-  const edge = typeof selection === "string" ? null : selection;
-  const node = trail.nodes.find(n => n.id === selection);
+  const edge = visible && typeof selection !== "string" ? selection : null;
+  const node = visible ? trail.nodes.find(n => n.id === selection) : undefined;
   function showInspector() {
     if (window.matchMedia("(max-width: 760px)").matches) inspector.current?.scrollIntoView({ block: "start" });
   }
   function inspect(value: string | Connection) {
+    layers.reveal(value);
     setStep(null);
     setSelection(value);
     showInspector();
   }
-  const connections = node ? trail.edges.filter(e => e.source === node.id || e.target === node.id) : [];
+  function traceStep(index: number) {
+    layers.reveal(planTrace[index]);
+    setStep(index);
+  }
+  const connections = node ? trail.edges.filter(e => layers.visible(e) && (e.source === node.id || e.target === node.id)) : [];
   const endpoint = (id: string) => trail.nodes.find(n => n.id === id)!;
   return <section className={"harbor-atlas"+(onBack ? " ha-embedded" : "")} aria-label="Document evidence map">
     <div className="ha-wrap">
@@ -77,23 +85,24 @@ export default function HarborAtlas({ initial, target, onBack, backLabel = "Sear
         <h1>The North Pier timetable</h1>
         <p>The first departure moved from <strong>07:10</strong> to <strong>07:40</strong>. Trace the change from <strong>harbor-feed</strong> into <strong>pier-board</strong> and find the kiosk that missed it.</p>
         <div className="ha-start">
-          <button type="button" className="ha-follow" onClick={() => { setStep(0); showInspector(); }}>Follow the plan <span aria-hidden="true">→</span></button>
+          <button type="button" className="ha-follow" onClick={() => { traceStep(0); showInspector(); }}>Follow the plan <span aria-hidden="true">→</span></button>
           <button type="button" className="ha-stale" onClick={() => inspect(planTrace[planTrace.length - 1])}>Spot the stale checkout</button>
         </div>
       </div>
       <div className="ha-layout">
-        <HarborOrbit selected={node?.id ?? null} edge={edge} onNode={inspect} onEdge={inspect}/>
+        <HarborOrbit layers={layers} selected={node?.id ?? null} edge={edge} onNode={inspect} onEdge={inspect}/>
         <aside className="ha-inspector" ref={inspector} aria-label="Evidence inspector">
           <div className="ha-panel-title">Evidence inspector</div>
-          {step !== null && <div className="ha-stepper" aria-label="Plan trace">
+          {step !== null && visible && <div className="ha-stepper" aria-label="Plan trace">
             <span aria-live="polite">Plan trace · {step + 1} of {planTrace.length}</span>
-            <div><button type="button" disabled={step === 0} onClick={() => setStep(step - 1)}>Previous</button>
+            <div><button type="button" disabled={step === 0} onClick={() => traceStep(step - 1)}>Previous</button>
             {step + 1 < planTrace.length
-              ? <button type="button" onClick={() => setStep(step + 1)}>Next →</button>
+              ? <button type="button" onClick={() => traceStep(step + 1)}>Next →</button>
               : <button type="button" onClick={() => inspect(planTrace[step].target)}>Finish trace</button>}
             </div>
           </div>}
           <div aria-live="polite" aria-atomic="true">
+            {!visible && <p>Select a visible source or turn its group back on to see evidence.</p>}
             {node && <><div className="ha-type" data-status={nodeStatus(node.id)}><i/>{node.kind}{node.repository && " · " + node.repository}</div>
               <h2>{node.title}</h2><p className="ha-detail">{node.detail}</p>
               <button type="button" className="ha-read" onClick={() => setReading(node)}>Read source <span aria-hidden="true">↗</span></button>
@@ -104,7 +113,7 @@ export default function HarborAtlas({ initial, target, onBack, backLabel = "Sear
           </div>
           {(node?.id === "copy" || node?.id === "comparison" || edge?.source === "comparison" && edge.target === "copy")
             && <SourceTable block={comparisonTable}/>}
-          <div className="ha-section-label">{edge ? "Check the two sources" : "Connected sources"}</div>
+          {visible && <div className="ha-section-label">{edge ? "Check the two sources" : "Connected sources"}</div>}
           {node && <ul className="ha-connections">{connections.map(e => {
             const other = endpoint(e.source === node.id ? e.target : e.source);
             return <li key={other.id}><button type="button" data-status={e.status} onClick={() => inspect(e)}>

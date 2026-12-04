@@ -7,14 +7,14 @@ interface WorkspaceScopeProps {
 export function WorkspaceScope({ onGenerated }: WorkspaceScopeProps) {
   return (
     <div className="workspace-scope-pane">
-      <h2 className="settings-heading">Workspace Scope</h2>
+      <h1 className="settings-heading">Choose workspace folders</h1>
       <WorkspaceScopePicker
         mode="startup"
-        title="Generate Workspace Map"
-        intro="Choose a drive or parent folder, inspect the bounded directory tree, select folders, and generate the map from that scope."
+        title="Which code folders belong on your map?"
+        intro="Choose a suggested parent folder or paste its path, then select Inspect Folder. Check the folders to include. Generate Map saves this selection and builds your workspace map."
         generateLabel="Generate Map"
         autoInspectSavedProfile
-        restoreSavedSelection={false}
+        restoreSavedSelection
         onGenerated={onGenerated}
       />
     </div>

@@ -114,10 +114,6 @@ function isDefaultExcludedNode(node: WorkspaceScopeNode): boolean {
   return node.state === "excluded" || node.reasons.length > 0 || node.kind !== "directory";
 }
 
-function defaultExpandedPaths(tree: WorkspaceScopeNode): Set<string> {
-  return new Set([tree.path, ...tree.children.slice(0, 12).map((child) => child.path)]);
-}
-
 function uniqueOptions(values: Array<string | null | undefined>): string[] {
   return [...new Set(values.map((value) => value?.trim()).filter(Boolean) as string[])];
 }
@@ -150,8 +146,9 @@ function indexScopeNodes(node: WorkspaceScopeNode, nodes = new Map<string, Works
 }
 
 function isDescendantPath(path: string, possibleParent: string): boolean {
-  const parent = possibleParent.endsWith("/") ? possibleParent : `${possibleParent}/`;
-  return path.startsWith(parent);
+  const windowsPath = /^(?:[A-Za-z]:[\\/]|\\\\)/.test(possibleParent);
+  const normalize = (value: string) => windowsPath ? value.replace(/\\/g, "/").toLowerCase() : value;
+  return normalize(path).startsWith(normalize(possibleParent).replace(/\/$/, "") + "/");
 }
 
 function topLevelSelectedPaths(paths: Iterable<string>): string[] {
@@ -189,7 +186,7 @@ function selectedScopeTotals(tree: WorkspaceScopeNode, selectedPaths: Iterable<s
 }
 
 function titleFromPath(path: string): string {
-  const segment = path.split("/").filter(Boolean).pop() ?? path;
+  const segment = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
   const words = segment.replace(/[_-]+/g, " ").trim().split(/\s+/).filter(Boolean);
   if (!words.length) return "Workspace";
   return words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
@@ -290,24 +287,22 @@ export function WorkspaceScopePicker({
   const hasDraftSelection = hasUnsavedScopeChanges || (!profile && includedCount > 0);
   const shouldAutoInspectSavedProfile = autoInspectSavedProfile ?? mode === "settings";
   const shouldRestoreSavedSelection = restoreSavedSelection ?? mode === "settings";
-  const generateDisabledReason = !scope
+  const generateDisabledReason = !scope || inspecting || rootInput.trim() !== scope.root.path
     ? "Inspect a parent folder first."
     : includedCount === 0
-    ? "Select at least one non-noisy folder."
+    ? "Select at least one code folder."
     : null;
 
   const applyInspection = useCallback((data: WorkspaceScopeInspect, nextProfile: WorkspaceScopeProfile | null) => {
     setScope(data);
     setRootInput(data.root.path);
     setSelectedRootOption(data.root.path);
-    setExpanded(defaultExpandedPaths(data.tree));
-    setExcluded(new Set(collectScopePaths(data.tree, isDefaultExcludedNode)));
-    if (nextProfile && nextProfile.root === data.root.path) {
-      setIncluded(new Set(nextProfile.included_paths));
-      setExcluded(new Set([...nextProfile.excluded_paths, ...collectScopePaths(data.tree, isDefaultExcludedNode)]));
-    } else {
-      setIncluded(new Set());
-    }
+    const restored = nextProfile?.root === data.root.path ? nextProfile : null;
+    const openPaths = restored ? collectScopePaths(data.tree, node =>
+      restored.included_paths.some(path => isDescendantPath(path, node.path))) : [];
+    setExpanded(new Set([data.tree.path, ...openPaths]));
+    setIncluded(new Set(restored?.included_paths));
+    setExcluded(new Set([...(restored?.excluded_paths ?? []), ...collectScopePaths(data.tree, isDefaultExcludedNode)]));
   }, []);
 
   useEffect(() => {
@@ -349,22 +344,17 @@ export function WorkspaceScopePicker({
     }
   }, [applyInspection]);
 
-  const loadSavedProfile = useCallback(() => {
+  useEffect(() => {
+    let active = true;
     apiFetch(`/workspace-scope`)
       .then(async (response) => {
         if (!response.ok) throw new Error(await apiErrorMessage(response));
         return response.json() as Promise<{ profile: WorkspaceScopeProfile | null }>;
       })
       .then((data) => {
+        if (!active) return;
         setProfile(data.profile);
-        if (!data.profile) {
-          if (mode === "startup" && suggestedInitialRoot) {
-            setRootInput(suggestedInitialRoot);
-            setSelectedRootOption(suggestedInitialRoot);
-            void inspectRoot(suggestedInitialRoot, null);
-          }
-          return;
-        }
+        if (!data.profile) return;
         setRootInput(data.profile.root);
         setSelectedRootOption(data.profile.root);
         setProfileName(data.profile.profile_name);
@@ -375,22 +365,15 @@ export function WorkspaceScopePicker({
           void inspectRoot(data.profile.root, shouldRestoreSavedSelection ? data.profile : null);
         }
       })
-      .catch(() => {
-        setProfile(null);
-        if (mode === "startup" && suggestedInitialRoot) {
-          setRootInput(suggestedInitialRoot);
-          setSelectedRootOption(suggestedInitialRoot);
-          void inspectRoot(suggestedInitialRoot, null);
-        }
+      .catch((err: unknown) => {
+        if (active) setError(err instanceof Error ? err.message : "Could not load saved workspace folders.");
       });
-  }, [inspectRoot, mode, shouldAutoInspectSavedProfile, shouldRestoreSavedSelection, suggestedInitialRoot]);
-
-  useEffect(() => {
-    loadSavedProfile();
     return () => {
+      active = false;
+      inspectRequestRef.current++;
       if (pollRef.current) clearInterval(pollRef.current);
     };
-  }, [loadSavedProfile]);
+  }, [inspectRoot, shouldAutoInspectSavedProfile, shouldRestoreSavedSelection]);
 
   useEffect(() => {
     let alive = true;
@@ -413,37 +396,29 @@ export function WorkspaceScopePicker({
     if (value) setRootInput(value);
   }
 
-  function handleRootShortcut(value: string) {
-    setSelectedRootOption(value);
-    setRootInput(value);
-    setProfileNameTouched(false);
-    void inspectRoot(value);
-  }
-
   async function handleInspect(e: FormEvent) {
     e.preventDefault();
     setProfileNameTouched(false);
-    await inspectRoot(rootInput);
-  }
-
-  function effectiveState(node: WorkspaceScopeNode): WorkspaceScopeState {
-    if (excluded.has(node.path)) return "excluded";
-    if (included.has(node.path)) return "included";
-    return node.state;
+    await inspectRoot(rootInput, profile);
   }
 
   function togglePath(node: WorkspaceScopeNode, include: boolean) {
     if (isDefaultExcludedNode(node)) return;
     setIncluded((prev) => {
       const next = new Set(prev);
-      if (include) next.add(node.path);
-      else next.delete(node.path);
+      if (include) {
+        next.add(node.path);
+      } else {
+        for (const path of next) {
+          if (path === node.path || isDescendantPath(path, node.path)) next.delete(path);
+        }
+      }
       return next;
     });
     setExcluded((prev) => {
       const next = new Set(prev);
       if (include) next.delete(node.path);
-      else next.add(node.path);
+      else if (Array.from(included).some(path => isDescendantPath(node.path, path))) next.add(node.path);
       return next;
     });
   }
@@ -458,6 +433,7 @@ export function WorkspaceScopePicker({
   }
 
   async function saveProfile(): Promise<WorkspaceScopeProfile | null> {
+    if (generateDisabledReason) return null;
     const root = scope?.root.path ?? rootInput.trim();
     if (!root || included.size === 0) return null;
     setSaving(true);
@@ -473,7 +449,7 @@ export function WorkspaceScopePicker({
           profile_name: profileName.trim() || "Workspace Scope",
           included_paths: Array.from(included),
           excluded_paths: excludedForSave,
-          exclude_patterns: scope?.exclude_patterns,
+          exclude_patterns: profile?.root === root ? profile.exclude_patterns : scope?.exclude_patterns,
           signal: profile?.signal ?? {
             hide_low_signal: true,
             show_generated: false,
@@ -557,9 +533,11 @@ export function WorkspaceScopePicker({
     }
   }
 
-  function renderNode(node: WorkspaceScopeNode, depth = 0) {
-    const state = effectiveState(node);
-    const disabled = isDefaultExcludedNode(node);
+  function renderNode(node: WorkspaceScopeNode, depth = 0, parentChecked = false, parentExcluded = false) {
+    const disabled = isDefaultExcludedNode(node) || parentExcluded;
+    const isExcluded = excluded.has(node.path) || disabled;
+    const checked = !isExcluded && (included.has(node.path) || parentChecked);
+    const state = isExcluded ? "excluded" : checked ? "included" : "available";
     const isOpen = expanded.has(node.path);
     const label = scopePathLabel(node);
     const meta = [
@@ -583,7 +561,7 @@ export function WorkspaceScopePicker({
           <label className="scope-node-toggle">
             <input
               type="checkbox"
-              checked={included.has(node.path)}
+              checked={checked}
               disabled={disabled}
               onChange={(event) => togglePath(node, event.target.checked)}
             />
@@ -606,7 +584,7 @@ export function WorkspaceScopePicker({
         )}
         {node.children.length > 0 && isOpen && (
           <div className="scope-node-children">
-            {node.children.map((child) => renderNode(child, depth + 1))}
+            {node.children.map((child) => renderNode(child, depth + 1, checked, isExcluded))}
           </div>
         )}
       </div>
@@ -635,10 +613,7 @@ export function WorkspaceScopePicker({
             <WorkingStatus label="Inspecting folders" detail={rootInput || suggestedInitialRoot} />
           ) : (
             <div className="scope-empty-row">
-              <span className="scope-empty-expander">v</span>
-              <input type="checkbox" disabled aria-label="Workspace folders loading" />
-              <span className="settings-mono">{rootInput || suggestedInitialRoot || "Choose a local folder"}</span>
-              <span className="scope-state-badge scope-state-partial">choose root</span>
+              <span>Inspect a parent folder to see its folders here.</span>
             </div>
           )}
         </div>
@@ -658,40 +633,22 @@ export function WorkspaceScopePicker({
       </div>
       <p className="settings-dim" style={{ marginBottom: 10 }}>{intro}</p>
 
-      {mode === "startup" && (
-        <div className="scope-root-shortcuts" aria-label="Workspace root shortcuts">
-          {rootOptions.map((option) => (
-            <button
-              key={option}
-              type="button"
-              className={`scope-root-chip${option === selectedRootOption ? " scope-root-chip-active" : ""}`}
-              onClick={() => handleRootShortcut(option)}
-              disabled={inspecting && option === selectedRootOption}
-            >
-              {option}
-            </button>
-          ))}
-        </div>
-      )}
-
       <form className="settings-upload-form scope-root-form" onSubmit={handleInspect}>
-        {mode !== "startup" && (
-          <select
-            className="settings-mono-input scope-root-select"
-            value={rootOptions.includes(selectedRootOption) ? selectedRootOption : ""}
-            onChange={(event) => handleRootOption(event.target.value)}
-            aria-label="Suggested workspace roots"
-          >
-            <option value="">Suggested roots</option>
-            {rootOptions.map((option) => (
-              <option key={option} value={option}>{option}</option>
-            ))}
-          </select>
-        )}
+        <select
+          className="settings-mono-input scope-root-select"
+          value={rootOptions.includes(selectedRootOption) ? selectedRootOption : ""}
+          onChange={(event) => handleRootOption(event.target.value)}
+          aria-label="Suggested workspace roots"
+        >
+          <option value="">Choose a parent folder…</option>
+          {rootOptions.map((option) => (
+            <option key={option} value={option}>{option}</option>
+          ))}
+        </select>
         <input
           className="settings-mono-input scope-root-input"
           value={rootInput}
-          onChange={(event) => setRootInput(event.target.value)}
+          onChange={(event) => { setRootInput(event.target.value); setSelectedRootOption(""); }}
           placeholder={suggestedInitialRoot || "Choose a local folder path"}
           type="text"
           aria-label="Exact workspace path"
@@ -708,7 +665,7 @@ export function WorkspaceScopePicker({
           <span className="settings-mono settings-break">{draftRoot || profile?.root}</span>
           <span>{includedCount.toLocaleString()} selected paths</span>
           <span>{excludedCount.toLocaleString()} ignored paths</span>
-          <span>{hasDraftSelection ? "unsaved draft" : "saved profile"}</span>
+          <span>{hasDraftSelection ? "unsaved draft" : profile ? "saved profile" : "no folders selected"}</span>
         </div>
       )}
 

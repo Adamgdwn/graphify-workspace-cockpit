@@ -1892,7 +1892,14 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
       const qs = project ? `?project=${encodeURIComponent(project)}` : "";
       const res = await apiFetch(`/graph/summary${qs}`);
       if (!res.ok) {
-        throw new Error(await apiErrorMessage(res));
+        const message = await apiErrorMessage(res);
+        if (res.status === 503 && message.startsWith("Graph not found:") && scopeProfileRef.current) {
+          setCanGenerateScopeMap(true);
+          setScopeGate("setup");
+          setScopeGateReason("Your folder selection is saved. Generate its map now, or review the selected folders first.");
+          return;
+        }
+        throw new Error(message);
       }
       const data: GraphSummary = await res.json();
       const scopeToCheck = expectedScope ?? scopeProfileRef.current;
@@ -1910,7 +1917,7 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
       setMapRendering(true);
       setSummary(data);
       setBreadcrumb(project ? [label || project] : []);
-      if (shouldOpenExpandedEvidence(data, project)) {
+      if (data.total_nodes > 0 && shouldOpenExpandedEvidence(data, project)) {
         setViewMode("full");
         setFocusNotice({
           tone: "info",
@@ -2758,7 +2765,7 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
                 onClick={onNavigateScope}
                 disabled={generatingScopeMap}
               >
-                Open Workspace Scope
+                Choose workspace folders
               </button>
             </div>
           </div>
@@ -2853,27 +2860,27 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
     </div>
   );
 
+  function setSupportingItems(show: boolean) {
+    if (broadEvidenceDisabled) {
+      setFocusNotice({
+        tone: "warn",
+        text: `Low Signal view would load more than ${FULL_GRAPH_NODE_LIMIT.toLocaleString()} visible nodes. Open a group in Evidence first.`,
+      });
+      return;
+    }
+    setSelectedFull(null);
+    setFullGraph(null);
+    setKnowledgeOnly(false);
+    setShowLowSignal(show);
+    setViewMode("full");
+    setPathMode(false);
+    setPathNoRoute(false);
+  }
+
   const signalControls = (
     <button
       className={`map-path-btn${showLowSignal ? " map-signal-active" : ""}`}
-      onClick={() => {
-        if (broadEvidenceDisabled) {
-          setFocusNotice({
-            tone: "warn",
-            text: `Low Signal view would load more than ${FULL_GRAPH_NODE_LIMIT.toLocaleString()} visible nodes. Open a group in Evidence first.`,
-          });
-          return;
-        }
-        setSelectedFull(null);
-        setFullGraph(null);
-        setKnowledgeOnly(false);
-        setShowLowSignal((value) => !value);
-        if (viewMode !== "full") {
-          setViewMode("full");
-          setPathMode(false);
-          setPathNoRoute(false);
-        }
-      }}
+      onClick={() => setSupportingItems(!showLowSignal)}
       title={
         showLowSignal
           ? "Hide evidence and hidden signal tiers from the default Map"
@@ -3090,6 +3097,19 @@ export function Map({ activeContext, onNavigateScope, onActiveContextChange }: M
         {/* Canvas */}
         <div className="map-canvas-wrap">
           <div className="map-canvas" ref={containerRef} />
+
+          {!loading && !error && viewMode === "summary" && summary?.level === "top" && summary.total_nodes === 0 && (
+            <div className="map-overlay map-scope-empty">
+              {summary.hidden_node_count ? <>
+                <span className="map-empty-title">This overview has no high-priority items.</span>
+                <span className="map-overlay-sub">{summary.hidden_node_count.toLocaleString()} items are available in the supporting evidence view.</span>
+                <button type="button" className="settings-upload-btn" onClick={() => setSupportingItems(true)}>Show supporting items</button>
+              </> : <>
+                <span className="map-empty-title">No items match the current selection.</span>
+                <button type="button" className="settings-upload-btn" onClick={onNavigateScope}>Review workspace folders</button>
+              </>}
+            </div>
+          )}
 
           {focusNotice && (
             <div className={`map-focus-notice${focusNotice.tone === "warn" ? " map-focus-notice-warn" : ""}`}>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { nodeStatus, statusLabels, trail, type Connection } from "./harbor";
+import { harborGroups, type HarborLayers } from "./useHarborLayers";
 
 type Vertex = [number, number, number];
 const coordinates: Record<string, Vertex> = {
@@ -20,8 +21,9 @@ const stars = Array.from({ length: 94 }, (_, i) => ({
 const ring = Array.from({ length: 121 }, (_, i) => i * Math.PI / 60);
 const origin = { yaw: 0, pitch: 0 };
 
-export function HarborOrbit({ selected, edge, onNode, onEdge }: {
+export function HarborOrbit({ selected, edge, onNode, onEdge, layers }: {
   selected: string | null; edge: Connection | null; onNode: (id: string) => void; onEdge: (edge: Connection) => void;
+  layers: HarborLayers;
 }) {
   const canvas = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 800, h: 382 });
@@ -46,10 +48,15 @@ export function HarborOrbit({ selected, edge, onNode, onEdge }: {
   }
   const compact = w < 720;
   const layout = compact ? compactCoordinates : coordinates;
-  const points = Object.fromEntries(trail.nodes.map(n => [n.id, project(layout[n.id])]));
+  const nodes = trail.nodes.filter(node => layers.visible(node.id));
+  const edges = trail.edges.filter(layers.visible);
+  const points = Object.fromEntries(nodes.map(n => [n.id, project(layout[n.id])]));
   const marked = (id: string) => id === selected || edge?.source === id || edge?.target === id;
   return <div className="ha-stage" data-compact={compact}>
-    <div className="ha-stage-title"><span>3D evidence map</span><span>{trail.nodes.length} sources <b>·</b> {trail.edges.length} connections</span></div>
+    <div className="ha-stage-title"><span>3D evidence map</span><span role="status">{nodes.length} sources <b>·</b> {edges.length} connections</span></div>
+    <fieldset className="ha-layers"><legend>Visible source groups</legend>
+      {harborGroups.map(group => <label key={group}><input type="checkbox" checked={!layers.hidden.includes(group)} onChange={() => layers.toggle(group)}/>{group}</label>)}
+    </fieldset>
     <div className="ha-space" ref={canvas} onPointerDown={e => {
       if (e.button !== 0 || (e.target as Element).closest("button, .ha-edge-hit")) return;
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -65,7 +72,7 @@ export function HarborOrbit({ selected, edge, onNode, onEdge }: {
             const p = project([r*Math.cos(t), .18+r*.35*Math.sin(t)-r*.22*Math.cos(t), r*.64*Math.sin(t)]);
             return p.x.toFixed(1)+","+p.y.toFixed(1);
           }).join(" ")} />)}
-        {trail.edges.map(e => {
+        {edges.map(e => {
           const a = points[e.source], b = points[e.target];
           const active = edge ? edge === e : e.source === selected || e.target === selected;
           // The checkout and the published revision share an ancestor. Bend the long
@@ -83,7 +90,8 @@ export function HarborOrbit({ selected, edge, onNode, onEdge }: {
           </g>;
         })}
       </svg>
-      {trail.nodes.map(n => {
+      {nodes.length === 0 && <div className="ha-empty"><p>All source groups are hidden.</p><button type="button" onClick={layers.showAll}>Show all groups</button></div>}
+      {nodes.map(n => {
         const p = points[n.id];
         return <button type="button" key={n.id} data-status={nodeStatus(n.id)} data-repo={n.repository} data-hub={n.id === "release"}
           className="ha-node" aria-label={n.title} aria-pressed={marked(n.id)} onClick={() => onNode(n.id)}

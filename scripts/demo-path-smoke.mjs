@@ -195,7 +195,7 @@ async function checkFrontendShell() {
   const health = await fetchJson("/health");
   if (!health.graph_configured) dashboardLabels.push("No graph yet");
   const pages = [
-    { route: "#start", labels: ["Start here", "Map", "Search", "Open the 3D map", "Workspace tools"] },
+    { route: "#start", labels: ["Choose workspace folders", "Open my map", "Search saved records", "Visible source groups", "Explore the example map"] },
     { route: "#harbor-search", labels: ["Departure approval", "Rider alert draft", "View source on map"] },
     { route: "#dashboard", labels: dashboardLabels },
   ];

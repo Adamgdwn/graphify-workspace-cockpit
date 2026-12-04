@@ -31,11 +31,13 @@ npm --prefix frontend ci
 npm --prefix frontend run dev -- --host 127.0.0.1 --port 5174 --strictPort
 ```
 
-On Windows PowerShell use `npm.cmd` in both commands. Open [Start here](http://127.0.0.1:5174/) to see the fictional Harbor workspace. **Map** is the second tab. Follow the plan or select a source to inspect its evidence. **Search** is the third tab. Choose **Decisions** and search `departure` to find the approval, or **Recommendations** and search `rider alert` to find the draft. **View source on map** opens the matching record. These three views work with the frontend alone.
+On Windows PowerShell use `npm.cmd` in both commands. Open [Start here](http://127.0.0.1:5174/) and try the fictional North Pier map. Uncheck **pier-board** to see the remaining records and connections, then check it again. **Explore the example map** opens the plan trace. **Search example records** finds the departure approval under **Decisions** and the rider alert draft under **Recommendations**. **View source on map** opens the matching record. The example works with the frontend alone.
 
-For your own data, stop the example server with Ctrl+C and start the [regular cockpit](#quick-start-one-command). Choose **Search → My workspace** for saved decisions and recommendations. **Workspace tools → Documents** searches filenames and opens their 3D evidence maps. **Workspace tools → Scan changes** compares your document listings. The **My workspace** option on Map opens the configured workspace code graph.
+For your own data, stop the example server with Ctrl+C and start the [regular cockpit](#quick-start-one-command). On **Start here**, choose **Choose workspace folders**, select a suggested parent folder or paste a local code folder path, then choose **Inspect Folder**. Check the folders to include and choose **Generate Map**. Graphify saves the selection and opens the code map. On your next visit use **Open my map** or reopen the picker to revise your saved selection. **Search saved records** finds decisions and recommendations. For document libraries, **Find a document** and **Review scan changes** use the document listing described below.
 
 ## Your first project
+
+If the code map opens with an empty overview, read the message on the canvas. **Show supporting items** reveals files and symbols below the overview’s importance threshold. **Choose workspace folders** lets you revise the folders used for the code map.
 
 Already have a folder covered by Graphify? Save your new subfolder and documents there. Open **Documents → What changed since the last scan?** and choose **Scan for changes**. The first scan establishes a baseline. Each later scan shows newly listed folders, including empty ones, newly listed documents, changes to file metadata, and paths that disappeared. Filter by a folder name and choose **View in 3D map** on a document to inspect its current evidence. [How scan comparisons work](docs/document-search-and-evidence-map.md#what-changed-since-the-last-scan)
 
@@ -88,7 +90,7 @@ The cockpit is a UI layer on top of that graph. All credit for the core extracti
 
 | Surface | What it does |
 |---------|--------------|
-| **Start here** | Walk through the fictional timetable approval, release and stale kiosk on a live 3D map |
+| **Start here** | Choose folders for your workspace map, reopen it, or explore and filter the fictional Harbor map |
 | **Search** | Filter decisions and recommendations by type and keyword in the example or the local workspace |
 | **Command** | Readiness and attention view for runtime state, pending recommendations, accepted-but-not-queued work, dry-run-ready actions, untriaged overlaps, and graph freshness |
 | **Ask** | Find a name, what it calls and what calls it, or how two names connect, answered by the same lookup tools your agents use (`search`, `trace`) over the lookup index |

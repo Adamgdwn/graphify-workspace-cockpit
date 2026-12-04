@@ -20,7 +20,7 @@ function Entry() {
   const example = start || page === "explore" || page === "harbor-search";
   return <Suspense fallback={<p role="status" className="tab-loading">Opening Graphify…</p>}>
     {example ? <>
-      <GuideNav page={start ? "start" : page === "explore" ? "map" : "search"} example/>
+      <GuideNav page={start ? "start" : page === "explore" ? "map" : "search"} example={!start}/>
       {start ? <StartHere/> : page === "explore" ?
         <main><HarborAtlas key={route} initial={source} target={target}/></main> :
         <main><RecordSearch example/></main>}

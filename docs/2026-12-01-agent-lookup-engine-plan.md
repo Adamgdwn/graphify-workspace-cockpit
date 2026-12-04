@@ -1858,6 +1858,16 @@ lists. Workspace tools provides direct access to documents and scan changes.
 Edge checks covered both source records, the empty workspace ledgers, a
 populated test response, partial service failure and the municipal document map.
 
+2026-12-04 21:01 UTC. The regular Windows Start here tab now puts the
+code-folder picker, saved map and document-folder guide beside the fictional
+Harbor map. Its three source groups can be hidden independently while
+inspecting the example. The folder picker restores saved selections and
+shows which subfolders inherit a selection. A missing saved graph offers
+generation, and an overview containing only supporting evidence offers a
+way to see those items. Edge verified the installed entry points and the
+example. A disposable local workspace exercised folder selection, a nested
+exclusion, two real graph builds and reopening the saved map.
+
 ## Open questions
 
 1. Does the upstream MCP server on the pinned version cover enough that the
