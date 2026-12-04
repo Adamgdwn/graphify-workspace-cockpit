@@ -31,7 +31,9 @@ npm --prefix frontend ci
 npm --prefix frontend run dev -- --host 127.0.0.1 --port 5174 --strictPort
 ```
 
-On Windows PowerShell use `npm.cmd` in both commands. Open the [local example](http://127.0.0.1:5174/#explore). For your own project, stop the example server with Ctrl+C, start the [regular cockpit](#quick-start-one-command), then choose **Use my own project**. The API and its local listing power document search.
+On Windows PowerShell use `npm.cmd` in both commands. Open [Start here](http://127.0.0.1:5174/) to see the fictional Harbor workspace. **Map** is the second tab. Follow the plan or select a source to inspect its evidence. **Search** is the third tab. Choose **Decisions** and search `departure` to find the approval, or **Recommendations** and search `rider alert` to find the draft. **View source on map** opens the matching record. These three views work with the frontend alone.
+
+For your own data, stop the example server with Ctrl+C and start the [regular cockpit](#quick-start-one-command). Choose **Search → My workspace** for saved decisions and recommendations. **Workspace tools → Documents** searches filenames and opens their 3D evidence maps. **Workspace tools → Scan changes** compares your document listings. The **My workspace** option on Map opens the configured workspace code graph.
 
 ## Your first project
 
@@ -86,6 +88,8 @@ The cockpit is a UI layer on top of that graph. All credit for the core extracti
 
 | Surface | What it does |
 |---------|--------------|
+| **Start here** | Walk through the fictional timetable approval, release and stale kiosk on a live 3D map |
+| **Search** | Filter decisions and recommendations by type and keyword in the example or the local workspace |
 | **Command** | Readiness and attention view for runtime state, pending recommendations, accepted-but-not-queued work, dry-run-ready actions, untriaged overlaps, and graph freshness |
 | **Ask** | Find a name, what it calls and what calls it, or how two names connect, answered by the same lookup tools your agents use (`search`, `trace`) over the lookup index |
 | **Map** | Interactive project-level relationship map — inspect nodes, trace paths, review overlap, and click semantic links for decision options |

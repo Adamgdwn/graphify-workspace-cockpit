@@ -7,6 +7,10 @@ interface HelpModalProps {
 
 const SECTIONS = [
   {
+    title: "Start here, Map and Search",
+    body: "Start with the fictional North Pier timetable. In Map, select a source or follow the plan. In Search, choose Decisions or Recommendations and type a keyword. Switch to My workspace to read your saved records. Open Workspace tools for document search, scan changes and the other reports.",
+  },
+  {
     title: "Ask",
     body: "Ask natural-language questions about your workspace. Three modes: Query (broad questions answered from the graph), Path (how are X and Y related?), Explain (deep dive on a concept or file). Shortcut: Ctrl+K / Cmd+K from anywhere.",
   },

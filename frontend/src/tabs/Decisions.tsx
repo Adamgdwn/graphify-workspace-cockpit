@@ -13,7 +13,7 @@ import type { ActiveCockpitContextHandler } from "../domain/cockpitContext";
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
-interface DecisionRecord {
+export interface DecisionRecord {
   id: string;
   target_id: string;
   label: string;

@@ -1,8 +1,11 @@
 import { lazy, StrictMode, Suspense, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
+import { GuideNav } from "./components/GuideNav";
 import "./styles.css";
 
 const HarborAtlas = lazy(() => import("./example/HarborAtlas"));
+const StartHere = lazy(() => import("./example/StartHere"));
+const RecordSearch = lazy(() => import("./components/RecordSearch"));
 const App = lazy(() => import("./App"));
 
 function subscribeRoute(notify: () => void) {
@@ -12,9 +15,16 @@ function subscribeRoute(notify: () => void) {
 
 function Entry() {
   const route = useSyncExternalStore(subscribeRoute, () => window.location.hash);
-  const example = !route || route === "#explore";
+  const [page, source, target] = route.slice(1).split("/");
+  const start = !page || page === "start";
+  const example = start || page === "explore" || page === "harbor-search";
   return <Suspense fallback={<p role="status" className="tab-loading">Opening Graphify…</p>}>
-    {example ? <HarborAtlas/> : <App key={route}/>}
+    {example ? <>
+      <GuideNav page={start ? "start" : page === "explore" ? "map" : "search"} example/>
+      {start ? <StartHere/> : page === "explore" ?
+        <main><HarborAtlas key={route} initial={source} target={target}/></main> :
+        <main><RecordSearch example/></main>}
+    </> : <App route={page}/>}
   </Suspense>;
 }
 

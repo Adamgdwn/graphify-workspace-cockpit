@@ -2,15 +2,16 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { apiFetch } from "./api/client";
 import { AICopilot } from "./components/AICopilot";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { DataSource, GuideNav, workspaceTools } from "./components/GuideNav";
 import { HelpModal } from "./components/HelpModal";
 import { ToastProvider } from "./components/Toast";
 import { Dashboard } from "./tabs/Dashboard";
-import type { DashboardDestination } from "./tabs/Dashboard";
 import type { ActiveCockpitContext } from "./domain/cockpitContext";
 
 // Heavy tabs are code-split so the initial load (Dashboard) does not pull in
 // cytoscape or the large Map module until those tabs are actually opened.
 const Ask = lazy(() => import("./tabs/Ask").then((m) => ({ default: m.Ask })));
+const RecordSearch = lazy(() => import("./components/RecordSearch"));
 const Decisions = lazy(() => import("./tabs/Decisions").then((m) => ({ default: m.Decisions })));
 const Documents = lazy(() => import("./tabs/Documents").then((m) => ({ default: m.Documents })));
 const FileImportance = lazy(() => import("./tabs/FileImportance").then((m) => ({ default: m.FileImportance })));
@@ -21,35 +22,18 @@ const Settings = lazy(() => import("./tabs/Settings").then((m) => ({ default: m.
 const WorkspaceScope = lazy(() => import("./tabs/WorkspaceScope").then((m) => ({ default: m.WorkspaceScope })));
 const WorkQueue = lazy(() => import("./tabs/WorkQueue").then((m) => ({ default: m.WorkQueue })));
 
-type Tab = "dashboard" | "ask" | "documents" | "scope" | "importance" | "map" | "findings" | "decisions" | "recommendations" | "work-queue" | "settings";
+type Tab = (typeof workspaceTools)[number]["id"] | "map" | "search";
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: "dashboard", label: "Command" },
-  { id: "ask", label: "Ask" },
-  { id: "documents", label: "Documents" },
-  { id: "scope", label: "Scope" },
-  { id: "importance", label: "Importance Criteria Table" },
-  { id: "map", label: "Map" },
-  { id: "findings", label: "Findings" },
-  { id: "decisions", label: "Decisions" },
-  { id: "recommendations", label: "Recommendations" },
-  { id: "work-queue", label: "Work Queue" },
-  { id: "settings", label: "Settings" },
-];
+function navigate(tab: Tab) {
+  window.location.hash = tab;
+}
 
 type ConnStatus = "ok" | "degraded" | "offline";
 
-export default function App() {
-  const [active, setActive] = useState<Tab>(() => {
-    switch (window.location.hash) {
-      case "#documents":
-      case "#changes":
-      case "#scan-example":
-      case "#first-project": return "documents";
-      case "#scope": return "scope";
-      default: return "dashboard";
-    }
-  });
+export default function App({ route }: { route: string }) {
+  const page = route === "scan-example" ? "changes" : route === "first-project" ? "documents" : route;
+  const tool = workspaceTools.find(item => item.id === page);
+  const active = page === "map" || page === "search" ? page : tool?.id ?? "dashboard";
   const [graphConfigured, setGraphConfigured] = useState(true);
   const [graphLoaded, setGraphLoaded] = useState(true);
   const [connStatus, setConnStatus] = useState<ConnStatus>("ok");
@@ -85,7 +69,7 @@ export default function App() {
     function onKeyDown(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key === "k") {
         e.preventDefault();
-        setActive("ask");
+        navigate("ask");
         setFocusTrigger((t) => t + 1);
       }
     }
@@ -95,11 +79,7 @@ export default function App() {
 
   function navigateToMapContext(context: ActiveCockpitContext) {
     setActiveContext(context);
-    setActive("map");
-  }
-
-  function navigateFromDashboard(destination: DashboardDestination) {
-    setActive(destination);
+    navigate("map");
   }
 
   const showSetupBanner = !graphConfigured || !graphLoaded;
@@ -117,24 +97,12 @@ export default function App() {
   return (
     <ToastProvider>
       <div className="cockpit">
-        <header className="cockpit-header">
-          <span className="cockpit-title">Graphify Workspace Cockpit</span>
-          <div className="cockpit-header-right">
-            <a className="example-map-link" href="#explore">Explore example map</a>
-            <button
-              className="help-btn"
-              type="button"
-              onClick={() => setShowHelp(true)}
-              title="Help"
-              aria-label="Open help"
-            >
-              ?
-            </button>
-            <span className={connDotClass} title={connTitle} aria-label={connTitle} />
-          </div>
-        </header>
+        <GuideNav page={active}>
+          <button className="help-btn" type="button" onClick={() => setShowHelp(true)} title="Help" aria-label="Open help">?</button>
+          <span className={connDotClass} title={connTitle} aria-label={connTitle} />
+        </GuideNav>
         <HelpModal open={showHelp} onClose={() => setShowHelp(false)} />
-        {showSetupBanner && active !== "documents" && (
+        {showSetupBanner && ["map", "dashboard", "ask", "settings", "scope"].includes(active) && (
           <div className="setup-banner">
             <span>
               {!graphConfigured
@@ -145,48 +113,41 @@ export default function App() {
               <button
                 type="button"
                 className="setup-banner-link"
-                onClick={() => setActive("scope")}
+                onClick={() => navigate("scope")}
               >
                 Open Scope
               </button>
               <button
                 type="button"
                 className="setup-banner-link"
-                onClick={() => setActive("settings")}
+                onClick={() => navigate("settings")}
               >
                 Settings
               </button>
             </div>
           </div>
         )}
-        <nav className="cockpit-tabs">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className={`tab-btn${active === t.id ? " active" : ""}`}
-              onClick={() => setActive(t.id)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </nav>
+        {active === "map" ? <div className="guide-toolbar">
+          <DataSource example={false} view="map"/>
+          <p>Select a group to see the files and connections in your workspace graph.</p>
+        </div> : tool && <div className="guide-toolbar"><p><strong>{tool.label}</strong> · {tool.guide}</p></div>}
         <main className="cockpit-content">
           <Suspense fallback={<div className="tab-loading">Loading…</div>}>
-            {active === "dashboard" && <ErrorBoundary tabName="Command Center"><Dashboard onNavigate={navigateFromDashboard} onNavigateMapContext={navigateToMapContext} /></ErrorBoundary>}
+            {active === "dashboard" && <ErrorBoundary tabName="Command Center"><Dashboard onNavigate={navigate} onNavigateMapContext={navigateToMapContext} /></ErrorBoundary>}
+            {active === "search" && <ErrorBoundary tabName="Search"><RecordSearch example={false} onEvidenceNavigate={navigateToMapContext}/></ErrorBoundary>}
             {active === "ask" && <ErrorBoundary tabName="Ask"><Ask focusTrigger={focusTrigger} askRef={askRef} onEvidenceNavigate={navigateToMapContext} /></ErrorBoundary>}
-            {active === "documents" && <ErrorBoundary tabName="Documents"><Documents /></ErrorBoundary>}
-            {active === "scope" && <ErrorBoundary tabName="Workspace Scope"><WorkspaceScope onGenerated={() => setActive("map")} /></ErrorBoundary>}
+            {(active === "documents" || active === "changes") && <ErrorBoundary tabName="Documents"><Documents key={route} /></ErrorBoundary>}
+            {active === "scope" && <ErrorBoundary tabName="Workspace Scope"><WorkspaceScope onGenerated={() => navigate("map")} /></ErrorBoundary>}
             {active === "importance" && <ErrorBoundary tabName="Importance Criteria Table"><FileImportance /></ErrorBoundary>}
-            {active === "map" && <ErrorBoundary tabName="Map"><Map activeContext={activeContext} onNavigateScope={() => setActive("scope")} onActiveContextChange={setActiveContext} /></ErrorBoundary>}
+            {active === "map" && <ErrorBoundary tabName="Map"><Map activeContext={activeContext} onNavigateScope={() => navigate("scope")} onActiveContextChange={setActiveContext} /></ErrorBoundary>}
             {active === "findings" && <ErrorBoundary tabName="Findings"><Findings /></ErrorBoundary>}
             {active === "decisions" &&<ErrorBoundary tabName="Decisions"><Decisions onActiveContextChange={setActiveContext} /></ErrorBoundary>}
             {active === "recommendations" && <ErrorBoundary tabName="Recommendations"><Recommendations onEvidenceNavigate={navigateToMapContext} /></ErrorBoundary>}
             {active === "work-queue" && <ErrorBoundary tabName="Work Queue"><WorkQueue /></ErrorBoundary>}
-            {active === "settings" && <ErrorBoundary tabName="Settings"><Settings onNavigateScope={() => setActive("scope")} /></ErrorBoundary>}
+            {active === "settings" && <ErrorBoundary tabName="Settings"><Settings onNavigateScope={() => navigate("scope")} /></ErrorBoundary>}
           </Suspense>
         </main>
-        <AICopilot activeContext={activeContext} onNavigateSettings={() => setActive("settings")} />
+        <AICopilot activeContext={activeContext} onNavigateSettings={() => navigate("settings")} />
       </div>
     </ToastProvider>
   );

@@ -1850,6 +1850,14 @@ first folder baseline. The backend suite passed with 450 tests and two skips.
 report and refreshes its comparison. The Windows browser check completed a
 scan against the existing baseline and confirmed the example remained separate.
 
+2026-12-04 20:42 UTC. The Windows opening screen now guides readers from a
+rotatable Harbor map into its source records. The primary tabs are Start
+here, Map and Search. The fictional approval and draft proposal work
+offline. My workspace searches the existing decision and recommendation
+lists. Workspace tools provides direct access to documents and scan changes.
+Edge checks covered both source records, the empty workspace ledgers, a
+populated test response, partial service failure and the municipal document map.
+
 ## Open questions
 
 1. Does the upstream MCP server on the pinned version cover enough that the

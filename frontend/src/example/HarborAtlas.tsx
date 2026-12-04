@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { HarborOrbit } from "./HarborOrbit";
+import { DataSource } from "../components/GuideNav";
 import { checkoutComparison, nodeStatus, planTrace, sourceText, statusLabels, trail, type Connection, type RecordNode } from "./harbor";
 import "./harbor.css";
 
@@ -43,12 +44,19 @@ function SourceReader({ node, close }: { node: RecordNode; close: () => void }) 
   </dialog>;
 }
 
-export default function HarborAtlas({ initial = "plan", onBack, backLabel = "Search results" }: { initial?: string; onBack?: () => void; backLabel?: string }) {
-  const [manualSelection, setSelection] = useState<string | Connection>(initial);
+export default function HarborAtlas({ initial, target, onBack, backLabel = "Search results" }: { initial?: string; target?: string; onBack?: () => void; backLabel?: string }) {
+  const [manualSelection, setSelection] = useState<string | Connection>(() =>
+    trail.edges.find(e => e.source === initial && e.target === target) ??
+    trail.nodes.find(n => n.id === initial)?.id ?? "plan");
   const [step, setStep] = useState<number | null>(null);
   const selection = step === null ? manualSelection : planTrace[step];
   const [reading, setReading] = useState<RecordNode | null>(null);
   const inspector = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (initial && !onBack && window.matchMedia("(max-width: 760px)").matches) {
+      inspector.current?.scrollIntoView({ block: "start" });
+    }
+  }, [initial, onBack]);
   const edge = typeof selection === "string" ? null : selection;
   const node = trail.nodes.find(n => n.id === selection);
   function showInspector() {
@@ -62,11 +70,8 @@ export default function HarborAtlas({ initial = "plan", onBack, backLabel = "Sea
   const connections = node ? trail.edges.filter(e => e.source === node.id || e.target === node.id) : [];
   const endpoint = (id: string) => trail.nodes.find(n => n.id === id)!;
   return <section className={"harbor-atlas"+(onBack ? " ha-embedded" : "")} aria-label="Document evidence map">
-    {!onBack && <header className="ha-mast"><div className="ha-mast-inner">
-      <span className="ha-brand"><i aria-hidden="true"/>Graphify</span>
-      <nav aria-label="Your workspace"><a href="#changes">Scan changes</a> <a href="#documents">Search documents</a> <a href="#first-project">Use my own project</a></nav>
-    </div></header>}
     <div className="ha-wrap">
+      {!onBack && <div className="guide-map-tools"><DataSource example view="map"/></div>}
       {onBack && <button type="button" className="ha-back" onClick={onBack}>← {backLabel}</button>}
       <div className="ha-hero"><div className="ha-kicker"><i/>Fictional workspace <b>/</b> Harbor operations</div>
         <h1>The North Pier timetable</h1>

@@ -191,35 +191,22 @@ async function checkFrontendShell() {
     throw new Error("Chromium not found. Set CHROMIUM_BIN to run the browser smoke check.");
   }
 
-  const { stdout } = await execFileAsync(chromium, [
-    "--headless",
-    "--disable-gpu",
-    "--no-sandbox",
-    "--dump-dom",
-    frontendUrl,
-  ], { maxBuffer: 8 * 1024 * 1024 });
-
-  const requiredText = [
-    "Graphify Workspace Cockpit",
-    "Command Center",
-    "Ask",
-    "Map",
-    "Decisions",
-    "Recommendations",
-    "Work Queue",
-    "Settings",
-    "Current Map Recommendations",
-    "Untriaged Overlaps",
-    "Active Graph",
-  ];
+  const dashboardLabels = ["Command Center", "Current Map Recommendations", "Untriaged Overlaps", "Active Graph", "Ask", "Decisions", "Recommendations", "Work Queue", "Settings"];
   const health = await fetchJson("/health");
-  if (!health.graph_configured) {
-    requiredText.push("No graph yet");
+  if (!health.graph_configured) dashboardLabels.push("No graph yet");
+  const pages = [
+    { route: "#start", labels: ["Start here", "Map", "Search", "Open the 3D map", "Workspace tools"] },
+    { route: "#harbor-search", labels: ["Departure approval", "Rider alert draft", "View source on map"] },
+    { route: "#dashboard", labels: dashboardLabels },
+  ];
+  for (const { route, labels } of pages) {
+    const { stdout } = await execFileAsync(chromium, [
+      "--headless", "--disable-gpu", "--no-sandbox", "--virtual-time-budget=3000", "--dump-dom", frontendUrl + "/" + route,
+    ], { maxBuffer: 8 * 1024 * 1024 });
+    const missing = labels.filter(text => !stdout.includes(text));
+    if (missing.length) throw new Error(`${route} missing frontend text: ${missing.join(", ")}`);
+    pass("frontend " + route, `${labels.length} labels rendered`);
   }
-
-  const missing = requiredText.filter((text) => !stdout.includes(text));
-  if (missing.length) throw new Error(`missing frontend text: ${missing.join(", ")}`);
-  pass("frontend command shell", `${requiredText.length} labels rendered`);
 }
 
 async function main() {
@@ -237,7 +224,7 @@ async function main() {
   try {
     await checkFrontendShell();
   } catch (error) {
-    fail("frontend command shell", error instanceof Error ? error.message : String(error));
+    fail("frontend walkthrough", error instanceof Error ? error.message : String(error));
   }
 
   const failed = checks.filter((check) => !check.ok);

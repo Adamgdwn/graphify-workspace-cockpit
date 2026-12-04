@@ -10,7 +10,7 @@ import type { ActiveCockpitContext } from "../domain/cockpitContext";
 type RecMode = "next-build" | "archive-candidates" | "duplicates";
 type RecStatus = "pending" | "accepted" | "rejected" | "deferred";
 
-interface Recommendation {
+export interface Recommendation {
   id: string;
   mode: RecMode;
   title: string;
