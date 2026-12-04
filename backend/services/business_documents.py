@@ -22,7 +22,8 @@ import os
 import re
 import sqlite3
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -108,6 +109,37 @@ class DocumentScan:
     scanned_at: str
     folders: dict[str, set[str]]
     scope_keys: dict[str, str]
+
+
+class ScanConfigurationError(ValueError):
+    """The document roots or output location need configuration."""
+
+
+def refresh_listing(index_file: Path, *, verify: bool, report: Callable[[str], None]) -> DocumentScan:
+    """Scan only the configured roots and publish once verification succeeds."""
+    roots_file = wc.roots_path(index_file)
+    try:
+        roots = wc.load_roots(roots_file)
+    except (OSError, ValueError) as error:
+        raise ScanConfigurationError(f"{roots_file.name}: {error}") from error
+    metadata = [root for root in roots if root.mode == "metadata"]
+    if not metadata:
+        raise ValueError(f"{roots_file.name} lists no metadata root. Configure a document folder before scanning.")
+    output = listing_path(index_file)
+    if protected := wc.protected_output_root(metadata, output):
+        raise ScanConfigurationError(f"Scan state must be stored outside metadata root {protected.label}.")
+    before = {root.label: wc.metadata_snapshot(root.path) for root in metadata} if verify else {}
+    result = scan(roots)
+    counts = result.counts
+    report(f"listed {len(result.documents)} business documents in {', '.join(result.roots)} in {result.seconds} s: "
+           f"walked {counts.folders} folders ({counts.unreadable} unreadable, {counts.git_folders_skipped} git "
+           f"folders skipped); {counts.cloud_only_files} cloud-only, never opened; {counts.secret_names_skipped} "
+           f"secret-like names and {counts.hidden_skipped} hidden or lock files skipped")
+    if verify and not wc.verify_metadata(metadata, before, report):
+        raise ValueError("Document scan discarded after verification failed. A folder changed during the scan. Try again when it settles.")
+    with closing(connect_listing(output)) as conn:
+        write_listing(conn, result)
+    return result
 
 
 def scan(roots: Sequence[wc.Root]) -> DocumentScan:

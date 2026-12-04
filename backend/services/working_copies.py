@@ -756,5 +756,26 @@ def snapshot_changes(before: Snapshot, after: Snapshot) -> int:
     return len(set(before) ^ set(after)) + sum(1 for key in before.keys() & after.keys() if before[key] != after[key])
 
 
+def protected_output_root(metadata: Sequence[Root], *outputs: Path) -> Root | None:
+    for root in metadata:
+        protected = root.path.resolve()
+        if any(path.resolve().is_relative_to(protected) or path.parent.resolve().is_relative_to(protected)
+               for path in outputs):
+            return root
+    return None
+
+
+def verify_metadata(metadata: Sequence[Root], before: dict[str, Snapshot], report: Callable[[str], None]) -> bool:
+    """Return true if all roots stayed stable throughout the scan."""
+    changed = 0
+    for root in metadata:
+        after = metadata_snapshot(root.path)
+        changes = snapshot_changes(before[root.label], after)
+        changed += changes
+        report(f"{root.label}: {len(after)} entries, cloud-only files {cloud_only_count(before[root.label])} "
+               f"before and {cloud_only_count(after)} after; {changes} changed")
+    return changed == 0
+
+
 def cloud_only_count(snap: Snapshot) -> int:
     return sum(1 for _, _, attrs in snap.values() if attrs & CLOUD_ONLY)

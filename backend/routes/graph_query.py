@@ -11,16 +11,22 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 import sqlite3
+from threading import Lock
 from typing import Annotated
+from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Body, HTTPException, Query
-from pydantic import BaseModel, Field, ValidationError
+from fastapi import APIRouter, Body, HTTPException, Query, Request
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 try:
+    from backend.config import CORS_ORIGINS
+    from backend.services.business_documents import refresh_listing
     from backend.services.lookup_tools import QueryRequest, answer_payload, run_query
     from backend.services.document_evidence import document_map
     from backend.services.document_changes import change_report, example_index, listing_path
 except ModuleNotFoundError:  # launched from inside backend/ (uvicorn main:app)
+    from config import CORS_ORIGINS
+    from services.business_documents import refresh_listing
     from services.lookup_tools import QueryRequest, answer_payload, run_query
     from services.document_evidence import document_map
     from services.document_changes import change_report, example_index, listing_path
@@ -30,17 +36,56 @@ class DocumentSelection(BaseModel):
     handle: str = Field(min_length=1, max_length=4096)
 
 
+class DocumentScanRequest(BaseModel):
+    """The cockpit always verifies and uses the server's existing configuration."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+def _local_cockpit(request: Request) -> bool:
+    loopback = {"localhost", "127.0.0.1", "::1"}
+    if not request.client or request.client.host not in loopback or request.url.hostname not in loopback:
+        return False
+    if any(h == "forwarded" or h.startswith("x-forwarded-") for h in request.headers):
+        return False
+    same_origin = f"{request.url.scheme}://{request.url.netloc}"
+    origin = request.headers.get("origin")
+    if origin is None:
+        return request.method == "GET"  # A same-origin report read can omit Origin.
+    return (origin in CORS_ORIGINS or origin == same_origin) and urlsplit(origin).hostname in loopback
+
+
 def create_graph_query_router(index_file: Callable[[], Path]) -> APIRouter:
     router = APIRouter()
+    scan_lock = Lock()
+
+    @router.post("/api/documents/scan")
+    def scan_documents(request: Request, options: DocumentScanRequest) -> dict:
+        if not _local_cockpit(request):
+            raise HTTPException(403, "Open the live report on the computer running Graphify to scan its folders.")
+        if request.query_params:
+            raise HTTPException(422, "The scan uses the live document roots configured on this computer.")
+        if not scan_lock.acquire(blocking=False):
+            raise HTTPException(409, "A document scan is already running. Reload the report once it finishes.")
+        try:
+            scan = refresh_listing(index_file(), verify=True, report=lambda _: None)
+            return {"documents": len(scan.documents), "scanned_at": scan.scanned_at}
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except (OSError, sqlite3.Error) as exc:
+            raise HTTPException(503, "The scan could not finish. Check that the configured folders and local state are available.") from exc
+        finally:
+            scan_lock.release()
 
     @router.get("/api/documents/changes")
-    def changes(example: bool = False, q: Annotated[str, Query(max_length=500)] = "",
+    def changes(request: Request, example: bool = False, q: Annotated[str, Query(max_length=500)] = "",
                 offset: Annotated[int, Query(ge=0)] = 0, limit: Annotated[int, Query(ge=1, le=100)] = 40) -> dict:
         try:
             live = index_file()
             sample = example_index(live)
             report = change_report(sample if example else live, q.strip(), offset, limit)
-            return {**report, "example_available": listing_path(sample).is_file()}
+            return {**report, "example_available": listing_path(sample).is_file(),
+                    "can_scan": not example and _local_cockpit(request)}
         except (sqlite3.Error, OSError) as exc:
             raise HTTPException(503, "The saved document comparison could not be read.") from exc
 

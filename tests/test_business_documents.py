@@ -10,6 +10,8 @@ import sys
 import sqlite3
 from dataclasses import replace
 from contextlib import closing
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from urllib.parse import parse_qs, unquote, urlsplit
 from pathlib import Path
 
@@ -294,3 +296,52 @@ def test_previous_install_starts_comparison_without_claiming_old_folders_are_new
     result = change_report(db, "", 0, 40)
     assert result["roots"] and not result["roots"][0]["legacy"] and result["roots"][0]["previous"] is None
     assert result["items"] == []
+
+
+def test_local_scan_button_verifies_and_preserves_report_on_failure(planted, monkeypatch):
+    monkeypatch.setattr(main, "LOOKUP_INDEX_FILE", planted["db"])
+    monkeypatch.setattr(main, "API_KEY", "test-key")
+    client = TestClient(main.app, base_url="http://localhost:8000", client=("127.0.0.1", 5100),
+                        headers={"Origin": "http://localhost:5173"})
+    scan_url, report_url = "/api/documents/scan", "/api/documents/changes"
+    assert client.post(scan_url, json={}).status_code == 401
+    client.headers["X-API-Key"] = "test-key"
+    assert client.get(report_url).json()["can_scan"]
+    assert not client.get(report_url + "?example=true").json()["can_scan"]
+    assert client.post(scan_url + "?example=true", json={}).status_code == 422
+    assert client.post(scan_url, json={"verify": False}).status_code == 422
+    assert client.post(scan_url, headers={"Origin": "https://example.org"}, json={}).status_code == 403
+    assert not planted["listing"].exists()
+    assert client.post(scan_url, json={}).json()["documents"] == len(LISTED)
+    (planted["org"] / "Council pilot").mkdir()
+    _settled(planted["org"])
+    assert client.post(scan_url, json={}).status_code == 200
+    saved = client.get(report_url).json()
+    assert saved["counts"] == {"folder_added": 1}
+    monkeypatch.setattr(wc, "verify_metadata", lambda *args: False)
+    failed = client.post(scan_url, json={})
+    assert failed.status_code == 409 and "verification failed" in failed.json()["detail"]
+    assert client.get(report_url).json() == saved
+
+
+def test_duplicate_cockpit_scan_is_rejected_while_first_finishes(planted, monkeypatch):
+    from backend.routes import graph_query
+    monkeypatch.setattr(main, "LOOKUP_INDEX_FILE", planted["db"])
+    monkeypatch.setattr(main, "API_KEY", "")
+    started, release = Event(), Event()
+    def slow_scan(*args, **kwargs):
+        started.set()
+        assert release.wait(10)
+        return documents.refresh_listing(*args, **kwargs)
+    monkeypatch.setattr(graph_query, "refresh_listing", slow_scan)
+    client = TestClient(main.app, base_url="http://localhost:8000", client=("127.0.0.1", 5100),
+                        headers={"Origin": "http://localhost:5173"})
+    with ThreadPoolExecutor() as pool:
+        first = pool.submit(client.post, "/api/documents/scan", json={})
+        try:
+            assert started.wait(10)
+            second = client.post("/api/documents/scan", json={})
+            assert second.status_code == 409 and "already running" in second.json()["detail"]
+        finally:
+            release.set()
+        assert first.result().status_code == 200

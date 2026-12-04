@@ -6,6 +6,7 @@
 .scan-report button, .scan-report input { background: #192331; color: #e4edf5; border: 1px solid #47596d; border-radius: .35rem; padding: .45rem .75rem; font: inherit; }
 .scan-report button, .scan-report summary { cursor: pointer; }
 .scan-report button:disabled { opacity: .5; cursor: default; }
+.scan-report .scan-action { background: #a4e6d6; color: #102725; border-color: #a4e6d6; font-weight: 650; padding: .65rem 1rem; }
 .scan-tools, .scan-tools form, .scan-report nav { display: flex; gap: .6rem; flex-wrap: wrap; align-items: end; }
 .scan-tools label, .scan-periods li, .scan-totals div { display: grid; gap: .3rem; }
 .scan-tools { margin-block: 1.3rem; }

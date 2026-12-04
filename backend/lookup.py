@@ -14,9 +14,9 @@ Run from the repository root with the backend environment's Python:
     python -m backend.lookup mcp
 
 The query commands and the MCP server only read the index. The ``index``
-commands, ``copies scan`` and ``documents scan`` are the only way to write it
-(or the copy inventory and document listing beside it), and they exist only
-here, on the local command line. ``--index PATH`` overrides the default index location.
+commands and ``copies scan`` write the index and copy inventory locally. The
+document listing can be refreshed here or from the local cockpit scan button.
+``--index PATH`` overrides the default index location.
 """
 
 from __future__ import annotations
@@ -28,7 +28,6 @@ import sys
 import tempfile
 import time
 from collections import Counter
-from contextlib import closing
 from pathlib import Path
 from typing import Literal, Sequence
 
@@ -308,7 +307,8 @@ def _copies(args: argparse.Namespace) -> int:
         return 0
     metadata = [root for root in roots if root.mode == "metadata"]
     inventory_path = copies.inventory_path(args.index)
-    if args.verify and not _outputs_outside_metadata(metadata, args.index, inventory_path):
+    if args.verify and (protected := copies.protected_output_root(metadata, args.index, inventory_path)):
+        print(f"Scan state must be stored outside metadata root {protected.label}.", file=sys.stderr)
         return 2
     before = {root.label: copies.metadata_snapshot(root.path) for root in metadata} if args.verify else {}
     result = copies.scan(roots)
@@ -345,7 +345,7 @@ def _store_copy_inventory(path: Path, result: copies.CopyScan, sources: Sequence
         if path.is_file():
             copies.backup_inventory(path, staged)
         compared = _compare_copies(staged, result, sources)
-        if _verify_metadata(metadata, before):
+        if not copies.verify_metadata(metadata, before, print):
             print("Copy scan discarded after verification failed.", file=sys.stderr)
             return None
         copies.backup_inventory(staged, path)
@@ -388,57 +388,14 @@ def _print_copy_scan(result: copies.CopyScan) -> None:
           f"seconds: {', '.join(f'{k} {v}' for k, v in result.seconds.items())}")
 
 
-def _outputs_outside_metadata(metadata: Sequence[copies.Root], *outputs: Path) -> bool:
-    for root in metadata:
-        protected = root.path.resolve()
-        if any(path.resolve().is_relative_to(protected) or path.parent.resolve().is_relative_to(protected)
-               for path in outputs):
-            print(f"Scan state must be stored outside metadata root {root.label}.", file=sys.stderr)
-            return False
-    return True
-
-
-def _verify_metadata(metadata: Sequence[copies.Root], before: dict[str, copies.Snapshot]) -> int:
-    changed = 0
-    for root in metadata:
-        after = copies.metadata_snapshot(root.path)
-        changes = copies.snapshot_changes(before[root.label], after)
-        changed += changes
-        print(f"{root.label}: {len(after)} entries, cloud-only files {copies.cloud_only_count(before[root.label])} "
-              f"before and {copies.cloud_only_count(after)} after; {changes} changed")
-    return 1 if changed else 0
-
-
 def _documents(args: argparse.Namespace) -> int:
-    roots_file = copies.roots_path(args.index)
     try:
-        roots = copies.load_roots(roots_file)
-    except (OSError, ValueError) as error:
-        print(f"{roots_file.name}: {error}", file=sys.stderr)
+        documents.refresh_listing(args.index, verify=args.verify, report=print)
+    except documents.ScanConfigurationError as error:
+        print(error, file=sys.stderr)
         return 2
-    metadata = [root for root in roots if root.mode == "metadata"]
-    if not metadata:
-        print(f"{roots_file.name} lists no metadata root; business documents come from metadata roots",
-              file=sys.stderr)
-        return 1
-    listing_path = documents.listing_path(args.index)
-    if not _outputs_outside_metadata(metadata, listing_path):
-        return 2
-    before = {root.label: copies.metadata_snapshot(root.path) for root in metadata} if args.verify else {}
-    result = documents.scan(roots)
-    counts = result.counts
-    print(f"listed {len(result.documents)} business documents in {', '.join(result.roots)} in {result.seconds} s: "
-          f"walked {counts.folders} folders ({counts.unreadable} unreadable, {counts.git_folders_skipped} git "
-          f"folders skipped); {counts.cloud_only_files} cloud-only, never opened; {counts.secret_names_skipped} "
-          f"secret-like names and {counts.hidden_skipped} hidden or lock files skipped")
-    if args.verify and _verify_metadata(metadata, before):
-        print("Document scan discarded after verification failed.", file=sys.stderr)
-        return 1
-    try:
-        with closing(documents.connect_listing(listing_path)) as conn:
-            documents.write_listing(conn, result)
     except ValueError as error:
-        print(f"Document scan discarded. {error}", file=sys.stderr)
+        print(error, file=sys.stderr)
         return 1
     return 0
 

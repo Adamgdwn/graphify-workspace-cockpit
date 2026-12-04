@@ -11,6 +11,7 @@ type Item = { root: string; path: string; kind: "folder" | "document"; change: k
 type Report = {
   roots: { label: string; current: string; previous: string | null; legacy: boolean }[];
   counts: Record<string, number>; total: number; items: Item[]; catalog_available: boolean; example_available: boolean;
+  can_scan: boolean;
 };
 
 function review(item: Item, available: boolean) {
@@ -33,6 +34,9 @@ export default function DocumentChanges({ example }: { example: boolean }) {
   const [reload, setReload] = useState(0);
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState("");
+  const [scanning, setScanning] = useState(false);
+  const [scanMessage, setScanMessage] = useState("");
+  const [scanError, setScanError] = useState("");
   const [maps, setMaps] = useState<string[]>([]);
   const selected = maps[maps.length - 1];
   useEffect(() => {
@@ -53,6 +57,28 @@ export default function DocumentChanges({ example }: { example: boolean }) {
     return () => ctrl.abort();
   }, [query, offset, reload, example]);
 
+  async function scanForChanges() {
+    if (scanning || example || !report?.can_scan) return;
+    setScanning(true);
+    setScanMessage("");
+    setScanError("");
+    try {
+      const response = await apiFetch("/api/documents/scan", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+      });
+      if (response.status === 403) throw new Error("Open the live report on the computer running Graphify to scan its folders.");
+      if (!response.ok) throw new Error(await apiErrorMessage(response, "Could not complete the scan."));
+      const result: { documents: number } = await response.json();
+      setScanMessage(`Scan verified. ${result.documents.toLocaleString()} documents listed.`);
+      setOffset(0);
+      setReload(n => n + 1);
+    } catch (e) {
+      setScanError(e instanceof Error ? e.message : "Could not complete the scan.");
+    } finally {
+      setScanning(false);
+    }
+  }
+
   if (selected) return <Suspense fallback={<p role="status">Opening evidence map…</p>}>
     <DocumentEvidence key={selected} handle={selected} onBack={() => setMaps([])} backLabel="Scan changes" example={example}
       onRelated={handle => setMaps(path => [...path, handle])}
@@ -64,12 +90,17 @@ export default function DocumentChanges({ example }: { example: boolean }) {
     <a className="example-map-link" href={example ? "#changes" : "#documents"}>{example ? "← My scan report" : "← Document search"}</a>
     <h2 id="scan-report-title">What changed since the last scan?</h2>
     <p>{example ? "Example report from two scans of a separate sample folder." : "Compare the last two saved document listings on this computer."} Connections show the evidence available today.</p>
+    {!example && report?.can_scan && <button className="scan-action" type="button" disabled={scanning} onClick={scanForChanges}>
+      {scanning ? "Scanning…" : "Scan for changes"}
+    </button>}
+    {(scanning || scanMessage) && <p role="status">{scanning ? "Checking configured folders and verifying the listing…" : scanMessage}</p>}
+    {scanError && <p role="alert">{scanError}</p>}
     {!example && report?.example_available && <p><a className="example-map-link" href="#scan-example">Explore the scan example →</a></p>}
     <div className="scan-tools"><form onSubmit={e => { e.preventDefault(); setOffset(0); setQuery(input.trim()); }}>
       <label>Filter by folder or filename<input type="search" value={input} maxLength={500}
         onChange={e => setInput(e.target.value)} placeholder="All included folders" /></label>
       <button type="submit">Filter</button>
-    </form><button type="button" onClick={() => setReload(n => n + 1)}>Reload report</button></div>
+    </form><button type="button" disabled={scanning} onClick={() => setReload(n => n + 1)}>Reload report</button></div>
     {error && <p role="alert">{error}</p>}
     {!report && !error && <p role="status">Reading the saved comparison…</p>}
     {report && <>
@@ -105,7 +136,7 @@ export default function DocumentChanges({ example }: { example: boolean }) {
       </>}
     </>}
     {!example && <details className="scan-help"><summary>How to update this report</summary>
-      <p>New subfolders are included when their parent is already covered. From the Graphify installation folder, run the command for your machine, then choose <strong>Reload report</strong>.</p>
+      <p>Choose <strong>Scan for changes</strong> on the computer running Graphify. It checks every configured document folder, includes new subfolders and refreshes the report. To run the same scan in a terminal, use the command below from the Graphify installation folder.</p>
       <p>Windows PowerShell<br/><code>.\backend\.venv\Scripts\python.exe -m backend.lookup documents scan --verify</code></p>
       <p>macOS or Linux<br/><code>backend/.venv/bin/python -m backend.lookup documents scan --verify</code></p>
       <p>A changed size or modification time flags a document for review. A move can appear as a missing path and a new path. The scan only reads directory metadata.</p>

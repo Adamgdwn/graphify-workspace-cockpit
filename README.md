@@ -35,7 +35,7 @@ On Windows PowerShell use `npm.cmd` in both commands. Open the [local example](h
 
 ## Your first project
 
-Already have a folder covered by Graphify? Save your new subfolder and documents there, then run the verified document scan below. Open **Documents → What changed since the last scan?** (or **Scan changes** from the example map). The first scan with this feature establishes a baseline. Each later scan shows newly listed folders, including empty ones, newly listed documents, changes to file metadata, and paths that disappeared. Filter by a folder name and choose **View in 3D map** on a document to inspect its current evidence. The report works from the local listing without opening files. [How scan comparisons work](docs/document-search-and-evidence-map.md#what-changed-since-the-last-scan)
+Already have a folder covered by Graphify? Save your new subfolder and documents there. Open **Documents → What changed since the last scan?** and choose **Scan for changes**. The first scan establishes a baseline. Each later scan shows newly listed folders, including empty ones, newly listed documents, changes to file metadata, and paths that disappeared. Filter by a folder name and choose **View in 3D map** on a document to inspect its current evidence. [How scan comparisons work](docs/document-search-and-evidence-map.md#what-changed-since-the-last-scan)
 
 Suppose you have a project plan in a document library and the release note in a Git repository. Start with one filename you recognize. You can use the same Graphify installation for several projects.
 
@@ -52,7 +52,7 @@ Suppose you have a project plan in a document library and the release note in a 
    }
    ```
 
-2. **Build the document listing.** From the Graphify clone root, run the command for your platform. This reads filenames and metadata across **all configured metadata roots**. Check the listed count, unreadable-folder count and verification result. If a drive is unavailable, reconnect it before scanning. If verification reports a change, let the folder settle and retry.
+2. **Build the document listing.** Choose **Scan for changes** in the local scan report. It reads filenames and metadata across **all configured metadata roots**, checks that they stayed stable, and updates the report. If a drive is unavailable, reconnect it before scanning. To run the same scan from the Graphify clone root, use the command for your platform.
 
    | Platform | Command |
    | --- | --- |

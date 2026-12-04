@@ -1845,6 +1845,11 @@ files. The regular Windows browser showed an unlinked file, a proposal and
 the documented website source behind it. The existing listing received its
 first folder baseline. The backend suite passed with 450 tests and two skips.
 
+2026-12-04 20:27 UTC. The owner requested a button for the verified scan.
+**Scan for changes** now runs the same scan as the CLI from the local live
+report and refreshes its comparison. The Windows browser check completed a
+scan against the existing baseline and confirmed the example remained separate.
+
 ## Open questions
 
 1. Does the upstream MCP server on the pinned version cover enough that the
