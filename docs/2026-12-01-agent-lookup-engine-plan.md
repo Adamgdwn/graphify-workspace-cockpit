@@ -1821,6 +1821,15 @@ remains unverified. The local branch has no release or rollout approval.
   document listing and the private catalog. The public-facing review is
   in `docs/document-search-and-evidence-map.md`.
 
+  2026-12-04 20:00 UTC. The regular Windows and Mac installs subsequently
+  passed the signed-in document walkthrough. Linux's signed-in check is
+  deferred. The generic first-project walkthrough uses the fictional Harbor
+  map and the README's additive roots and catalog examples. A Windows
+  rehearsal kept the original twelve example documents searchable after a
+  second root was added, opened the new plan first as a single node, then
+  followed its recorded release reference. Personal evidence stays in local
+  state. The broader cockpit feature pause continues.
+
 ## Open questions
 
 1. Does the upstream MCP server on the pinned version cover enough that the

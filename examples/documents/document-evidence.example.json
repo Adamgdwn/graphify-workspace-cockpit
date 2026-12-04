@@ -1,0 +1,217 @@
+{
+  "libraries": {},
+  "trails": [
+    {
+      "title": "Harbor service plan",
+      "checked": "2026-12-01",
+      "nodes": [
+        {
+          "id": "plan",
+          "title": "Harbor service plan",
+          "kind": "Service plan",
+          "detail": "Move the first North Pier departure to 07:40 in the schedule feed and the passenger board, then check the desk checkout against the release.",
+          "document": "harbor:Plans/Harbor service plan.md"
+        },
+        {
+          "id": "decision",
+          "title": "Departure approval",
+          "kind": "Decision record",
+          "detail": "Operations approved moving the first North Pier departure from 07:10 to 07:40.",
+          "document": "harbor:Decisions/Departure approval.md"
+        },
+        {
+          "id": "change",
+          "title": "Timetable feed update",
+          "kind": "Change record",
+          "detail": "Commit b026e42 changes data/north-pier.json from 07:10 to 07:40 in harbor-feed.",
+          "document": "harbor:Changes/Timetable feed update.md",
+          "repository": "harbor-feed"
+        },
+        {
+          "id": "test",
+          "title": "Departure check",
+          "kind": "Verification record",
+          "detail": "The acceptance check compared the pinned feed and the passenger board at 07:40 before publication.",
+          "document": "harbor:Checks/Departure check.md",
+          "repository": "pier-board"
+        },
+        {
+          "id": "release",
+          "title": "Harbor bulletin 1.0",
+          "kind": "Release note",
+          "detail": "The public bulletin shipped the 07:40 timetable from pier-board. A follow-up comparison checked the kiosk checkout against that release.",
+          "document": "harbor:Releases/Harbor bulletin 1.0.md",
+          "repository": "pier-board"
+        },
+        {
+          "id": "older",
+          "title": "Summer desk sheet",
+          "kind": "Superseded copy",
+          "detail": "The archived desk sheet still lists 07:10. It predates the winter release.",
+          "document": "harbor:Archive/Summer desk sheet.md"
+        },
+        {
+          "id": "proposal",
+          "title": "Rider alert draft",
+          "kind": "Draft proposal",
+          "detail": "The team drafted a rider alert for the new time. Approval and delivery are still pending.",
+          "document": "harbor:Proposals/Rider alert draft.md"
+        },
+        {
+          "id": "feedRelease",
+          "title": "Feed release v2.3",
+          "kind": "Release tag",
+          "detail": "Tag feed-v2.3 identifies harbor-feed commit b026e42. The passenger board can pin this exact revision.",
+          "repository": "harbor-feed",
+          "document": "harbor:Repositories/harbor-feed/Feed release v2.3.md"
+        },
+        {
+          "id": "boardChange",
+          "title": "Board import",
+          "kind": "Downstream commit",
+          "detail": "Commit 271ba86 pins feed-v2.3 at b026e42 and refreshes public/timetable.json to 07:40.",
+          "repository": "pier-board",
+          "document": "harbor:Repositories/pier-board/Board import.md"
+        },
+        {
+          "id": "baseline",
+          "title": "Summer board revision",
+          "kind": "Earlier commit",
+          "detail": "Commit 4287dfb pins feed-v2.2. The kiosk checkout still points to this revision.",
+          "repository": "pier-board",
+          "document": "harbor:Repositories/pier-board/Summer board revision.md"
+        },
+        {
+          "id": "comparison",
+          "title": "Checkout comparison",
+          "kind": "Revision comparison",
+          "detail": "The kiosk is 2 commits behind pier-board/main, 0 ahead, with a clean working tree. Its passenger timetable still shows 07:10.",
+          "repository": "pier-board",
+          "document": "harbor:Repositories/pier-board/Checkout comparison.md"
+        },
+        {
+          "id": "copy",
+          "title": "Kiosk checkout",
+          "kind": "Stale working copy",
+          "detail": "This clean checkout is 2 commits behind main and 0 ahead. Its timetable still lists the 07:10 summer departure.",
+          "repository": "pier-board",
+          "document": "harbor:Repositories/pier-board/Kiosk checkout.md"
+        }
+      ],
+      "edges": [
+        {
+          "source": "plan",
+          "target": "decision",
+          "label": "Sets the winter departure",
+          "evidence": "The plan calls for one departure time. The approval records the change from 07:10 to 07:40.",
+          "status": "recorded"
+        },
+        {
+          "source": "decision",
+          "target": "change",
+          "label": "Implements the decision",
+          "evidence": "The change record cites Departure approval and replaces 07:10 with 07:40 in the feed.",
+          "status": "recorded"
+        },
+        {
+          "source": "change",
+          "target": "test",
+          "label": "Checks the changed feed",
+          "evidence": "Departure check records 07:40 in the updated feed and in the bulletin release candidate.",
+          "status": "recorded"
+        },
+        {
+          "source": "test",
+          "target": "release",
+          "label": "Cleared for release",
+          "evidence": "The check found 07:40 in both places. The release note cites the passing check.",
+          "status": "recorded"
+        },
+        {
+          "source": "change",
+          "target": "release",
+          "label": "Supplies the public timetable",
+          "evidence": "The bulletin names the revised feed as its source for the 07:40 departure.",
+          "status": "recorded"
+        },
+        {
+          "source": "plan",
+          "target": "release",
+          "label": "Fulfils the service plan",
+          "evidence": "The plan names Harbor bulletin 1.0. Its release note confirms the tide timetable shipped.",
+          "status": "recorded"
+        },
+        {
+          "source": "release",
+          "target": "older",
+          "label": "Supersedes the desk sheet",
+          "evidence": "The desk sheet lists 07:10. The published bulletin gives 07:40 and explicitly retires the summer sheet.",
+          "status": "older"
+        },
+        {
+          "source": "release",
+          "target": "proposal",
+          "label": "Would announce the change",
+          "evidence": "The draft cites the published bulletin. Approval and dispatch are both pending.",
+          "status": "proposed"
+        },
+        {
+          "source": "change",
+          "target": "feedRelease",
+          "label": "Tags the feed revision",
+          "evidence": "The feed release record ties feed-v2.3 to harbor-feed commit b026e42.",
+          "status": "recorded"
+        },
+        {
+          "source": "feedRelease",
+          "target": "boardChange",
+          "label": "Pins the feed in the board",
+          "evidence": "In pier-board commit 271ba86, config/feed.lock pins harbor-feed tag feed-v2.3 at b026e42. This is the handoff between repositories.",
+          "status": "recorded"
+        },
+        {
+          "source": "boardChange",
+          "target": "test",
+          "label": "Verifies the board import",
+          "evidence": "The release check reads the public timetable at 271ba86 and compares it with its pinned feed at b026e42. Both say 07:40.",
+          "status": "recorded"
+        },
+        {
+          "source": "release",
+          "target": "comparison",
+          "label": "Checks the desk after release",
+          "evidence": "The bulletin identifies board-v1.0 at 271ba86. The comparison uses that revision to check the kiosk branch.",
+          "status": "recorded"
+        },
+        {
+          "source": "boardChange",
+          "target": "comparison",
+          "label": "Supplies the current revision",
+          "evidence": "The comparison records pier-board/main at 271ba86, the same commit that imported feed-v2.3.",
+          "status": "recorded"
+        },
+        {
+          "source": "baseline",
+          "target": "boardChange",
+          "label": "Precedes the board import",
+          "evidence": "The revision record shows 4287dfb, then beac8fb, then the released board import at 271ba86.",
+          "status": "recorded"
+        },
+        {
+          "source": "baseline",
+          "target": "copy",
+          "label": "Identifies the local revision",
+          "evidence": "The kiosk HEAD matches the summer revision 4287dfb and its feed-v2.2 pin.",
+          "status": "recorded"
+        },
+        {
+          "source": "comparison",
+          "target": "copy",
+          "label": "Finds a stale working copy",
+          "evidence": "The kiosk is 2 commits behind main, 0 ahead, with a clean working tree. Its source pin and rendered timetable both differ from the release.",
+          "status": "older"
+        }
+      ]
+    }
+  ]
+}

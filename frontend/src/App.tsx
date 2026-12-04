@@ -40,7 +40,14 @@ const TABS: { id: Tab; label: string }[] = [
 type ConnStatus = "ok" | "degraded" | "offline";
 
 export default function App() {
-  const [active, setActive] = useState<Tab>(() => window.location.hash === "#documents" ? "documents" : "dashboard");
+  const [active, setActive] = useState<Tab>(() => {
+    switch (window.location.hash) {
+      case "#documents":
+      case "#first-project": return "documents";
+      case "#scope": return "scope";
+      default: return "dashboard";
+    }
+  });
   const [graphConfigured, setGraphConfigured] = useState(true);
   const [graphLoaded, setGraphLoaded] = useState(true);
   const [connStatus, setConnStatus] = useState<ConnStatus>("ok");
@@ -111,6 +118,7 @@ export default function App() {
         <header className="cockpit-header">
           <span className="cockpit-title">Graphify Workspace Cockpit</span>
           <div className="cockpit-header-right">
+            <a className="example-map-link" href="#explore">Explore example map</a>
             <button
               className="help-btn"
               type="button"

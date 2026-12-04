@@ -229,6 +229,8 @@ function Get-NewestSourceTime {
     # decide whether the production bundle in dist\ is stale and needs rebuilding.
     $paths = @(
         (Join-Path $FrontendDir 'src'),
+        (Join-Path $RepoDir 'examples/documents/library'),
+        (Join-Path $RepoDir 'examples/documents/document-evidence.example.json'),
         (Join-Path $FrontendDir 'index.html'),
         (Join-Path $FrontendDir 'vite.config.ts'),
         (Join-Path $FrontendDir 'tsconfig.json'),
@@ -308,8 +310,8 @@ if (-not (Test-Up "$BackendUrl/health")) {
     Install-BackendDeps
     Add-PathPrefix $VenvScripts
     Write-Host '==> Starting backend...'
-    Start-Bg -workdir $BackendDir -filePath $VenvPython `
-        -arguments @('-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', '8000') `
+    Start-Bg -workdir $RepoDir -filePath $VenvPython `
+        -arguments @('-m', 'uvicorn', 'backend.main:app', '--host', '127.0.0.1', '--port', '8000') `
         -stdoutLog $BackendLog -stderrLog $BackendErr
 }
 

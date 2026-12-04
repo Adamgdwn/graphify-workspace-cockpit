@@ -16,28 +16,56 @@
   <img src="https://img.shields.io/badge/license-MIT-2ea44f" alt="License: MIT">
 </p>
 
-A local-first decision cockpit for developers and builders who use [Graphify](https://github.com/safishamsi/graphify) to map their workspace. Point it at one folder, get every repo underneath it as a single, queryable map — then ask questions across all of them, record the calls you make, and let nothing run until you approve it.
+Graphify connects a plan to the files, commits and releases that carry it out. Search your document filenames locally, follow a recorded relationship in the 3D map, or compare working copies before deciding which one to use. The first screen is a fictional project you can explore immediately.
 
-> Show me what I have, explain what it means, recommend what to do next — and wait for permission before acting.
+## Try the example
 
----
+![Fictional Harbor evidence map showing the timetable plan, the two repositories and the stale kiosk checkout.](docs/images/harbor-evidence-map.png)
 
-## The idea (in 30 seconds)
+**Follow the plan** traces a timetable change through `harbor-feed`, `pier-board`, the release check and the published bulletin. **Spot the stale checkout** compares the kiosk’s 07:10 departure with the released 07:40 revision. Click either source to read the fictional record. You can try the map with just Node.js and Git:
 
-AI coding agents are powerful — but they pay tokens to *re-read your code* every time they answer a question. And across a dozen repos, you lose the big picture entirely.
+```console
+git clone https://github.com/Adamgdwn/graphify-workspace-cockpit.git
+cd graphify-workspace-cockpit
+npm --prefix frontend ci
+npm --prefix frontend run dev -- --host 127.0.0.1 --port 5174 --strictPort
+```
 
-**Graphify** solves the first half: it turns a codebase into a semantic graph you can *query* instead of *read*. Ask "where does auth live?" and you get back the handful of nodes that matter — not forty files.
+On Windows PowerShell use `npm.cmd` in both commands. Open the [local example](http://127.0.0.1:5174/#explore). For your own project, stop the example server with Ctrl+C, start the [regular cockpit](#quick-start-one-command), then choose **Use my own project**. The API and its local listing power document search.
 
-**This cockpit** solves the second half. It takes that graph and turns it into a place to actually make decisions:
+## Your first project
 
-- 🗺️ **One map across every repo.** Point Graphify at a parent folder and see all your projects — and the connections *between* them — at once.
-- 💬 **Ask in plain language.** Questions answered straight from the graph, with the evidence nodes you can click into.
-- 🧭 **Decisions that stick.** Mark any area *invest / ship / monitor / archive* — future you, and any AI agent you hand this to, sees the call you already made.
-- 🔒 **Nothing runs without you.** Recommendations are proposals; every action waits behind a dry-run preview and an explicit approval.
+Suppose you have a project plan in a document library and the release note in a Git repository. Start with one filename you recognize. You can use the same Graphify installation for several projects.
 
-Local-first and read-only by default — your graph, your decisions, and your secrets stay on your machine.
+1. **Choose a document folder.** In the Graphify clone, open `workspace/state/working-copy-roots.json` in a text editor. Create the directory and file if they are missing. If you set `STATE_DIR`, use that state directory in both the running API and your scan terminal. For an existing installation, append a new entry to its `roots` array and keep the other roots, exclusions and settings. If a listed folder already covers your project, reuse its label and skip this edit.
 
----
+   For a new installation, start with the following JSON. Replace the placeholder with the absolute path of the folder containing your plan. Use forward slashes in JSON paths on Windows. Keep the cockpit and its state outside the folders you list.
+
+   ```json
+   {
+     "roots": [
+       {"label": "pilot", "path": "<absolute folder containing your project documents>", "mode": "metadata"}
+     ],
+     "agent_logs": []
+   }
+   ```
+
+2. **Build the document listing.** From the Graphify clone root, run the command for your platform. This reads filenames and metadata across **all configured metadata roots**. Check the listed count, unreadable-folder count and verification result. If a drive is unavailable, reconnect it before scanning. If verification reports a change, let the folder settle and retry.
+
+   | Platform | Command |
+   | --- | --- |
+   | Windows PowerShell | `.\backend\.venv\Scripts\python.exe -m backend.lookup documents scan --verify` |
+   | macOS or Linux | `backend/.venv/bin/python -m backend.lookup documents scan --verify` |
+
+3. **Find your plan.** Open [Documents in the regular cockpit](http://localhost:5173/#documents), search part of the filename and choose **View in 3D map**. The result shows its portable handle, for example `pilot:Plans/Station plan.md`. A first map with one document and zero connections is a successful listing.
+
+4. **Connect the plan to work that shipped.** Find the release note or commit you can verify. Open `document-evidence.json` in the same private state directory. Use the [two-node example](#document-evidence-maps) below. Set the first node’s `document` to the exact handle, put the reviewed HTTPS permalink on the second node and describe what the records establish in the edge. Append the trail to any existing `trails` array. Reopen the plan from search, select the release and choose **Open source**. The catalog is read when you open the map. A shared theme can be marked `overlap`; work requested for the future can be marked `proposed`.
+
+5. **Open a cloud document when you need it.** In the catalog’s `libraries`, map the root label to the existing HTTPS address of the corresponding OneDrive for Business or SharePoint folder. Graphify appends the relative path. Select the document and choose **Open document in OneDrive** using your existing Microsoft access. Keep real paths, catalog entries and links in private state. A local-only file can still be listed and mapped.
+
+**Working with code?** Choose **Scope → Inspect Folder** on a local code project or parent folder, select the folders you want and choose **Generate Map**. This updates the active workspace code map. To compare checkouts, add the local parent folder as a separate `full` root, run `python -m backend.lookup copies scan --verify` with the installed backend Python and open **Findings → Working Copies**. Keep synced document libraries in `metadata` mode. Search skips Git folders. Use a versioned source link to connect a plan to work in a repository.
+
+**Want to rehearse search with the Harbor files?** In a fresh clone with the backend installed, run `examples/documents/setup.py` with the backend Python, then the verified document scan above. Expect 12 documents. Search **Harbor service plan** and open its map. The example setup checks for existing configuration before writing.
 
 ## Built on Graphify
 
@@ -56,7 +84,7 @@ The cockpit is a UI layer on top of that graph. All credit for the core extracti
 
 | Surface | What it does |
 |---------|--------------|
-| **Command** | First-screen readiness and attention view for runtime state, pending recommendations, accepted-but-not-queued work, dry-run-ready actions, untriaged overlaps, and graph freshness |
+| **Command** | Readiness and attention view for runtime state, pending recommendations, accepted-but-not-queued work, dry-run-ready actions, untriaged overlaps, and graph freshness |
 | **Ask** | Find a name, what it calls and what calls it, or how two names connect, answered by the same lookup tools your agents use (`search`, `trace`) over the lookup index |
 | **Map** | Interactive project-level relationship map — inspect nodes, trace paths, review overlap, and click semantic links for decision options |
 | **Decisions** | Durable ledger of human decisions about workspace areas: invest, client-ready, monitor, archive, or paused |
@@ -84,8 +112,8 @@ The cockpit is a UI layer on top of that graph. All credit for the core extracti
 
 ## Prerequisites
 
-- Python 3.11.5+ (backend; required by the pinned Graphify)
-- Node.js 18+ and npm (frontend)
+- Python 3.12 with SQLite FTS5 (recommended for the backend)
+- Node.js 24 LTS with npm (frontend)
 - [Graphify](https://github.com/safishamsi/graphify): pinned in `backend/requirements.txt` as `graphifyy[mcp,sql]==0.9.124` (required for workspace graph rebuild and for the per-repository graphs the lookup index is built from). Use the same version and extras on every machine; other versions produce different node IDs and graph content.
 - [Ollama](https://ollama.com) (optional — cockpit works without it, recommendations fall back to graph-only)
 
@@ -95,13 +123,12 @@ The cockpit is a UI layer on top of that graph. All credit for the core extracti
 
 The fastest way to run the cockpit. The launcher sets up the backend and frontend
 on first run, starts both, and opens your browser at `http://localhost:5173`.
-Assumes Python 3.10+ and Node 18+ are installed (see Prerequisites); the Docker
-path below needs neither.
+Install the prerequisites above before the first launch.
 
 **Linux / macOS**
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/Adamgdwn/graphify-workspace-cockpit.git
 cd graphify-workspace-cockpit
 ./launcher/launch-cockpit.sh
 ```
@@ -117,7 +144,7 @@ Then start the cockpit any time from your app menu — no terminal needed.
 **Windows**
 
 ```bat
-git clone <repo-url>
+git clone https://github.com/Adamgdwn/graphify-workspace-cockpit.git
 cd graphify-workspace-cockpit
 launcher\launch-cockpit.bat
 ```
@@ -163,7 +190,7 @@ required.
 **1. Clone and install**
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/Adamgdwn/graphify-workspace-cockpit.git
 cd graphify-workspace-cockpit
 ```
 
@@ -231,7 +258,7 @@ Use this when you want to run the cockpit on a server or access it from multiple
 **1. Clone**
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/Adamgdwn/graphify-workspace-cockpit.git
 cd graphify-workspace-cockpit
 ```
 
@@ -321,12 +348,12 @@ can reference that document to offer navigation to its map. For example:
 
 ```json
 {
-  "libraries": {"org": "https://example.sharepoint.com/sites/team/Documents/"},
+  "libraries": {"pilot": "https://example.sharepoint.com/sites/team/Documents/"},
   "trails": [{
     "title": "Service update", "checked": "2026-12-04",
     "nodes": [
-      {"id": "plan", "title": "Service plan", "kind": "Document",
-       "detail": "Section 2 identifies the release record.", "document": "org:Plans/Service plan.md"},
+      {"id": "plan", "title": "Station plan", "kind": "Document",
+       "detail": "Section 2 identifies the release record.", "document": "pilot:Plans/Station plan.md"},
       {"id": "release", "title": "Release record", "kind": "Repository document",
        "detail": "Versioned execution record.", "url": "https://example.org/releases/1"}
     ],

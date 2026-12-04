@@ -1,4 +1,6 @@
-fastapi>=0.111.0
+# This pair supports the ASGI logging call exercised by the health endpoint.
+fastapi==0.165.1
+opentelemetry-api==1.45.3
 uvicorn[standard]>=0.29.0
 python-multipart>=0.0.9
 supabase>=2.0.0

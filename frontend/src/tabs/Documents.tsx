@@ -94,6 +94,16 @@ export function Documents() {
       <p className="documents-description" id="documents-description">
         Search document names and folders in this computer's last listing. File contents are not read or downloaded.
       </p>
+      <details className="first-project-help" open={window.location.hash === "#first-project" || undefined}>
+        <summary>Set up my project</summary>
+        <p>Start with the folder that holds one plan you know by name.</p>
+        <ol>
+          <li>Open <code>workspace/state/working-copy-roots.json</code> in your Graphify install. Add the folder to <code>roots</code> with a unique label and mode <code>metadata</code>. Keep existing entries.</li>
+          <li>From the Graphify folder, use its backend Python to run <code>python -m backend.lookup documents scan --verify</code>.</li>
+          <li>Search for the filename below and choose <strong>View in 3D map</strong>. Add a checked reference to your local <code>document-evidence.json</code> to connect the plan to a release.</li>
+        </ol>
+        <p><a href="https://github.com/Adamgdwn/graphify-workspace-cockpit#your-first-project" target="_blank" rel="noopener noreferrer">Your first project in the README</a> has examples and commands for each platform. To map code folders, open <a href="#scope">Workspace Scope</a>.</p>
+      </details>
       <form onSubmit={submit} aria-describedby="documents-description">
         <fieldset className="documents-form" disabled={loading}>
           <legend className="documents-legend">Search documents</legend>
@@ -125,7 +135,7 @@ export function Documents() {
       <section className="documents-results" aria-label="Document search results" aria-busy={loading}>
         {loading && <WorkingStatus label="Searching document names" detail="Reading the last listing on this computer" />}
         {error && <p className="documents-error" role="alert">{error}</p>}
-        {!search && <p className="documents-state">Enter a document name or folder to search this computer's listing.</p>}
+        {!search && <p className="documents-state">Enter a document name or folder, or <a className="example-map-link" href="#explore">explore the Harbor example map</a>.</p>}
         {response && search && !selected && <DocumentResults response={response} search={search} onMap={handle => setTrailPath([handle])} />}
         {selected && <Suspense fallback={<p role="status">Loading evidence map…</p>}>
           <DocumentEvidence key={selected} handle={selected} onBack={() => setTrailPath([])}
@@ -151,7 +161,7 @@ function DocumentResults({ response, search, onMap }: {
         {response.status === "ok" && <p className="documents-state">Showing {response.items.length} of {response.total} returned matches.</p>}
         {response.status === "nothing_found" && <p className="documents-state">No matching documents in the listing. Try another name, folder or root label.</p>}
         {noListing && (
-          <p className="documents-state">No document listing yet: run <code>python -m backend.lookup documents scan</code> on this computer</p>
+          <p className="documents-state">No document listing yet. Open <strong>Set up my project</strong> above to configure a folder and run its verified scan.</p>
         )}
         {response.status === "not_indexed" && !noListing && (
           <p className="documents-state">Document listing unavailable for this search. Check the root label and the notes below.</p>
