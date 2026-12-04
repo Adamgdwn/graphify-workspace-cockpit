@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { apiErrorMessage, apiFetch } from "../api/client";
 import { WorkingStatus } from "../components/WorkingStatus";
+
+const DocumentEvidence = lazy(() => import("../components/DocumentEvidence"));
 
 interface DocumentItem {
   handle: string;
@@ -51,6 +53,8 @@ export function Documents() {
   const [error, setError] = useState<string | null>(null);
   const [response, setResponse] = useState<DocumentsResponse | null>(null);
   const [search, setSearch] = useState<DocumentSearch | null>(null);
+  const [trailPath, setTrailPath] = useState<string[]>([]);
+  const selected = trailPath[trailPath.length - 1];
   const requestRef = useRef<AbortController | null>(null);
 
   useEffect(() => () => requestRef.current?.abort(), []);
@@ -65,6 +69,7 @@ export function Documents() {
     setLoading(true);
     setError(null);
     setResponse(null);
+    setTrailPath([]);
     try {
       const result = await apiFetch("/api/graph/query", {
         method: "POST",
@@ -121,13 +126,20 @@ export function Documents() {
         {loading && <WorkingStatus label="Searching document names" detail="Reading the last listing on this computer" />}
         {error && <p className="documents-error" role="alert">{error}</p>}
         {!search && <p className="documents-state">Enter a document name or folder to search this computer's listing.</p>}
-        {response && search && <DocumentResults response={response} search={search} />}
+        {response && search && !selected && <DocumentResults response={response} search={search} onMap={handle => setTrailPath([handle])} />}
+        {selected && <Suspense fallback={<p role="status">Loading evidence map…</p>}>
+          <DocumentEvidence key={selected} handle={selected} onBack={() => setTrailPath([])}
+            onRelated={handle => setTrailPath(path => [...path, handle])}
+            onPrevious={trailPath.length > 1 ? () => setTrailPath(path => path.slice(0, -1)) : undefined} />
+        </Suspense>}
       </section>
     </div>
   );
 }
 
-function DocumentResults({ response, search }: { response: DocumentsResponse; search: DocumentSearch }) {
+function DocumentResults({ response, search, onMap }: {
+  response: DocumentsResponse; search: DocumentSearch; onMap: (handle: string) => void;
+}) {
   // not_indexed also means an unknown root; keep that distinct from a missing listing.
   const noListing = response.status === "not_indexed"
     && response.notes.some((note) => note.startsWith("no business document listing yet"));
@@ -154,6 +166,9 @@ function DocumentResults({ response, search }: { response: DocumentsResponse; se
               <code className="documents-handle">{item.handle}</code>
               {item.note?.includes("cloud-only") && <span className="documents-cloud">Cloud-only · not on this computer</span>}
               {item.note && <p className="documents-note">{item.note}</p>}
+              <button type="button" className="documents-map-button" onClick={() => onMap(item.handle)}>
+                View in 3D map
+              </button>
             </li>
           ))}
         </ul>

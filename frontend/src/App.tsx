@@ -40,7 +40,7 @@ const TABS: { id: Tab; label: string }[] = [
 type ConnStatus = "ok" | "degraded" | "offline";
 
 export default function App() {
-  const [active, setActive] = useState<Tab>("dashboard");
+  const [active, setActive] = useState<Tab>(() => window.location.hash === "#documents" ? "documents" : "dashboard");
   const [graphConfigured, setGraphConfigured] = useState(true);
   const [graphLoaded, setGraphLoaded] = useState(true);
   const [connStatus, setConnStatus] = useState<ConnStatus>("ok");
@@ -124,7 +124,7 @@ export default function App() {
           </div>
         </header>
         <HelpModal open={showHelp} onClose={() => setShowHelp(false)} />
-        {showSetupBanner && (
+        {showSetupBanner && active !== "documents" && (
           <div className="setup-banner">
             <span>
               {!graphConfigured

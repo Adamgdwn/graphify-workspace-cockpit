@@ -1774,6 +1774,53 @@ Findings to carry forward:
   applied facts and one edge. Relationship first yielded two applied facts,
   one skipped relationship and zero edges. Explicit replay created the edge.
 
+### Local development branch — document evidence navigation
+
+The owner approved a local branch for one workflow on 4 December 2026.
+Documents keeps using the existing name and folder search. Selecting a
+result loads a 3D view of its privately recorded connections. A listed
+document can open in the owner's existing signed-in business library.
+Separate source links identify release records or earlier revisions.
+The supported catalog format and setup are in the README under
+“Document evidence maps”. Broader cockpit development remains paused.
+
+Local validation on 2026-12-04 at 14:55 UTC included 446 passing backend
+tests, 2 skipped, and a successful frontend typecheck and build. Edge
+followed two real document searches through the map, a related release,
+an older checkout and the library sign-in redirect. The same read-only
+routes resolved the two documents on Mac and Linux using disposable
+four-document listings. Authenticated browser viewing on those machines
+remains unverified. The local branch has no release or rollout approval.
+
+  Windows signed-in verification on 2026-12-04 at 15:44 UTC found a 404
+  when a personal OneDrive library used the SharePoint team library view.
+  The branch now uses the personal library's My files viewer. A fresh
+  document search and map click displayed the maintained Word document in
+  the signed-in viewer. The title and first section matched the Word file.
+  Backend validation passed 447 tests with 2 skipped.
+
+  On 2026-12-04 at 16:12 UTC the owner reported seeing the directory
+  after Mac sign-in. The preview now links personal-library Word files
+  directly to Word for the web. The signed-in Windows browser displayed
+  the document title and first section using the direct link. A fresh
+  browser reached Microsoft sign-in. Linux's signed-in check is deferred
+  at the owner's request.
+
+  On 2026-12-04 at 16:31 UTC the owner confirmed that clicking the Word
+  link in the Mac preview's 3D map opened the expected document in Safari.
+  The owner recognized the title and first section on page one. Signed-in
+  viewing is verified on Windows and Mac. Linux reached Microsoft sign-in
+  in the earlier preview test and its signed-in check is still deferred.
+
+  2026-12-04 16:40 UTC. Isolated checkouts exercised the regular Windows
+  launcher and documented macOS startup command with installed dependencies,
+  disposable state and a fictional plan. Both browser runs passed search,
+  3D navigation, evidence inspection and the outgoing file target. The
+  backend suite passed on each platform with 447 passed and 2 skipped.
+  The ordinary installs still need the feature revision, a current local
+  document listing and the private catalog. The public-facing review is
+  in `docs/document-search-and-evidence-map.md`.
+
 ## Open questions
 
 1. Does the upstream MCP server on the pinned version cover enough that the

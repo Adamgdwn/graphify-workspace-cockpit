@@ -15,6 +15,11 @@ body {
   height: 100vh;
 }
 
+.documents-map-button {
+  cursor: pointer; color: #b7e9e3; background: #1b2934; border: 1px solid #425964;
+  border-radius: 5px; padding: .4rem .65rem; margin-top: .4rem;
+}
+
 .cockpit-header {
   padding: 12px 20px;
   background: #1a1d27;

@@ -7,6 +7,7 @@ import io
 import json
 import os
 import sys
+from urllib.parse import parse_qs, unquote, urlsplit
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,58 @@ from test_working_copies import _offline, _settled, _write
 PROPOSAL = "org:Clients/Harbour Works/2026 Pump Station Proposal.docx"
 BUDGET = "org:Finance/Budget 2027.xlsx"
 LISTED = {PROPOSAL, BUDGET, "org:Clients/Harbour Works/Site photos/pump-01.jpg", "org:Templates/Proposal template.dotx"}
+
+
+@pytest.mark.parametrize(("host", "folder", "viewer"), [
+    ("example.sharepoint.com", "/sites/team/Shared Documents", "/sites/team/Shared%20Documents/Forms/AllItems.aspx"),
+    ("example-my.sharepoint.com", "/personal/owner/Documents", "/my"),
+])
+def test_search_into_private_evidence_and_open(planted, monkeypatch, host, folder, viewer):
+    lookup.main(["--index", str(planted["db"]), "documents", "scan"])
+    monkeypatch.setattr(main, "LOOKUP_INDEX_FILE", planted["db"])
+    monkeypatch.setattr(main, "API_KEY", "test-key")
+    client = TestClient(main.app)
+    endpoint = "/api/documents/evidence"
+    assert client.post(endpoint, json={"handle": PROPOSAL}).status_code == 401
+    client.headers["X-API-Key"] = "test-key"
+    answer = client.post("/api/graph/query", json={"tool": "search", "kind": "business", "text": "pump station"}).json()
+    handle = answer["items"][0]["handle"]
+    assert handle == PROPOSAL
+    first = client.post(endpoint, json={"handle": handle}).json()
+    assert first["edges"] == [] and first["nodes"][0]["url"] is None
+    catalog = planted["db"].with_name("document-evidence.json")
+    catalog.write_text(json.dumps({
+        "libraries": {"org": f"https://{host}{folder}"},
+        "trails": [{"title": "Proposal", "checked": "review date", "nodes": [
+            {"id": "p", "title": "Proposal", "kind": "Brief", "detail": "", "document": PROPOSAL},
+            {"id": "b", "title": "Budget", "kind": "Budget", "detail": "", "document": BUDGET},
+            {"id": "x", "title": "Moved", "kind": "Document", "detail": "", "document": "org:missing.docx"},
+        ], "edges": [{"source": "p", "target": "b", "status": "proposed", "label": "Requests", "evidence": "Section 1"}]},
+            {"title": "Budget trail", "checked": "review date", "nodes": [
+                {"id": "budget", "title": "Budget", "kind": "Budget", "detail": "", "document": BUDGET}
+            ], "edges": []}],
+    }))
+    evidence = client.post(endpoint, json={"handle": handle}).json()
+    opened = urlsplit(evidence["nodes"][0]["url"])
+    item_path = folder + "/" + PROPOSAL.split(":", 1)[1]
+    assert opened.hostname == host
+    if viewer == "/my":
+        assert unquote(opened.path) == "/:w:/r" + item_path
+        assert parse_qs(opened.query) == {"web": ["1"]}
+    else:
+        assert opened.path == viewer
+        assert parse_qs(opened.query) == {"id": [item_path], "parent": [item_path.rsplit("/", 1)[0]]}
+    budget_url = urlsplit(evidence["nodes"][1]["url"])
+    assert budget_url.path == viewer
+    assert parse_qs(budget_url.query)["id"] == [folder + "/" + BUDGET.split(":", 1)[1]]
+    assert evidence["edges"][0]["status"] == "proposed" and evidence["focus"] == "p"
+    assert evidence["nodes"][1]["has_related_map"]
+    assert client.post(endpoint, json={"handle": BUDGET}).json()["focus"] == "budget"
+    assert evidence["nodes"][2]["url"] is None and not evidence["nodes"][2]["listed"]
+    assert client.post(endpoint, json={"handle": "org:missing.docx"}).status_code == 404
+    catalog.write_text("{")
+    assert client.post(endpoint, json={"handle": PROPOSAL}).status_code == 503
+    assert client.post("/api/graph/query", json={"tool": "search", "kind": "business", "text": "pump station"}).json() == answer
 
 
 @pytest.fixture
