@@ -1806,6 +1806,12 @@ remains unverified. The local branch has no release or rollout approval.
   browser reached Microsoft sign-in. Linux's signed-in check is deferred
   at the owner's request.
 
+  On 2026-12-04 at 16:31 UTC the owner confirmed that clicking the Word
+  link in the Mac preview's 3D map opened the expected document in Safari.
+  The owner recognized the title and first section on page one. Signed-in
+  viewing is verified on Windows and Mac. Linux reached Microsoft sign-in
+  in the earlier preview test and its signed-in check is still deferred.
+
 ## Open questions
 
 1. Does the upstream MCP server on the pinned version cover enough that the
