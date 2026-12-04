@@ -22,7 +22,7 @@ if [ ! -d ".venv" ]; then
   python3 -m venv .venv
   .venv/bin/pip install -q -r requirements.txt
 fi
-.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000 --reload &
+.venv/bin/python -m uvicorn --app-dir "$REPO_DIR" backend.main:app --host 127.0.0.1 --port 8000 --reload &
 BACKEND_PID=$!
 
 echo "==> Starting frontend (localhost:5173)…"

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { apiErrorMessage, apiFetch } from "../api/client";
+import HarborAtlas from "../example/HarborAtlas";
+import { isHarborExample } from "../example/harbor";
 import "./documentEvidence.css";
 
 interface EvidenceNode {
@@ -94,6 +96,7 @@ export default function DocumentEvidence({ handle, onBack, onRelated, onPrevious
   }, [handle]);
   const node = trail?.nodes.find(n => n.id === selected);
   const edges = trail?.edges.filter(e => e.source === selected || e.target === selected) ?? [];
+  if (trail && isHarborExample(trail)) return <HarborAtlas initial={trail.focus} onBack={onBack}/>;
   return <section className="document-evidence" aria-label="Document evidence map">
     <button type="button" onClick={onBack}>← Search results</button>
     {onPrevious && <button type="button" onClick={onPrevious}>← Previous map</button>}

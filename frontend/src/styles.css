@@ -36,6 +36,13 @@ body {
   letter-spacing: 0.03em;
 }
 
+.first-project-help { margin: 0 0 1rem; max-width: 78ch; }
+.first-project-help summary { cursor: pointer; color: var(--accent, #87a9ff); }
+.first-project-help li { margin-block: .5rem; }
+.first-project-help code { overflow-wrap: anywhere; }
+.first-project-help a { color: inherit; }
+.example-map-link { color: #a4e8de; font-size: .85rem; text-underline-offset: 3px; }
+
 .setup-banner {
   display: flex;
   align-items: center;

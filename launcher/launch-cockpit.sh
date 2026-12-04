@@ -28,6 +28,10 @@ notify() {
 
 open_browser() {
   local url="$1"
+  if [[ "$(uname -s)" == Darwin ]]; then
+    open "$url"
+    return
+  fi
   # Try multiple methods in order — xdg-open can be unreliable on COSMIC/Wayland
   if command -v xdg-open &>/dev/null; then
     xdg-open "$url" 2>/dev/null &
@@ -91,7 +95,7 @@ if ! backend_running; then
     python3 -m venv .venv
     .venv/bin/pip install -q -r requirements.txt
   fi
-  nohup .venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000 >> "$BACKEND_LOG" 2>&1 &
+  nohup .venv/bin/python -m uvicorn --app-dir "$REPO_DIR" backend.main:app --host 127.0.0.1 --port 8000 >> "$BACKEND_LOG" 2>&1 &
   disown
 fi
 
@@ -102,7 +106,7 @@ if ! frontend_running; then
   cd "$FRONTEND_DIR"
   load_node_env
   if [ ! -d "node_modules" ]; then
-    npm install --silent
+    npm ci --silent
   fi
   nohup npm run dev >> "$FRONTEND_LOG" 2>&1 &
   disown
