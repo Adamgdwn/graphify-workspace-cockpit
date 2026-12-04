@@ -297,6 +297,50 @@ Then follow `docs/2026-06-24 - demo-path-checklist.md` for the manual click path
 
 ---
 
+## Document evidence maps
+
+Open Documents or use `/#documents` on the cockpit. Search a document
+name, choose **View in 3D map**, then select a point or use the keyboard
+picker. The inspector shows the evidence for each connection. A document
+with a configured location has an **Open document in OneDrive** link.
+That opens the library's viewer in the user's browser under their existing
+Microsoft account. A missing listing, a moved file, or a sign-in requirement
+can affect access. Re-run `python -m backend.lookup documents scan --verify`
+on the approved metadata roots to pick up new names.
+
+The optional `document-evidence.json` file lives beside the business
+document listing in private machine state. Use the local root label as the
+library key and the synced document library's HTTPS address as its value.
+The first node identifies the primary document in each trail. Other trails
+can reference that document to offer navigation to its map. For example:
+
+```json
+{
+  "libraries": {"org": "https://example.sharepoint.com/sites/team/Documents/"},
+  "trails": [{
+    "title": "Service update", "checked": "2026-12-04",
+    "nodes": [
+      {"id": "plan", "title": "Service plan", "kind": "Document",
+       "detail": "Section 2 identifies the release record.", "document": "org:Plans/Service plan.md"},
+      {"id": "release", "title": "Release record", "kind": "Repository document",
+       "detail": "Versioned execution record.", "url": "https://example.org/releases/1"}
+    ],
+    "edges": [{"source": "plan", "target": "release", "label": "References the release",
+               "evidence": "Section 2 links to the release record.", "status": "recorded"}]
+  }]
+}
+```
+
+Connection statuses are `recorded`, `overlap`, `proposed` and `older`.
+Use a dated observation for a working-copy comparison and a versioned
+source for a release. Relationships are curated in this branch.
+Document handles use the root label and relative path from plain search.
+Matching labels and paths resolve across machines, including a mounted
+business library. After a rename, refresh the listing and update its
+catalog reference. Opening a document uses an existing-access library
+address and creates no sharing permission. The catalog and map load only
+when requested. Plain search requires neither the catalog nor a model.
+
 ## Configuration Reference
 
 **Backend** (see `.env.example` for Docker/project defaults, or

@@ -207,6 +207,19 @@ def _open(path: Path) -> sqlite3.Connection | None:
 _COLUMNS = "d.root, d.path, d.size, d.mtime_ns, d.cloud_only"
 
 
+def listed_handles(path: Path, handles: set[str]) -> set[str]:
+    """Resolve exact handles against this machine's listing without touching the files."""
+    conn = _open(path)
+    if conn is None:
+        return set()
+    try:
+        return {handle for handle in handles if ":" in handle and conn.execute(
+            "SELECT 1 FROM documents WHERE root=? AND path=?", handle.split(":", 1)
+        ).fetchone()}
+    finally:
+        conn.close()
+
+
 def search(path: Path, text: str, *, root: str | None = None, limit: int = 20,
            budget: int = lq.DEFAULT_BUDGET) -> lq.Answer:
     """Business documents whose name or folder matches: exact names first, then every word, then any word."""

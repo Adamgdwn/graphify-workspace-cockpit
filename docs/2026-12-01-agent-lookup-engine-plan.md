@@ -1774,6 +1774,24 @@ Findings to carry forward:
   applied facts and one edge. Relationship first yielded two applied facts,
   one skipped relationship and zero edges. Explicit replay created the edge.
 
+### Local development branch — document evidence navigation
+
+The owner approved a local branch for one workflow on 4 December 2026.
+Documents keeps using the existing name and folder search. Selecting a
+result loads a 3D view of its privately recorded connections. A listed
+document can open in the owner's existing signed-in business library.
+Separate source links identify release records or earlier revisions.
+The supported catalog format and setup are in the README under
+“Document evidence maps”. Broader cockpit development remains paused.
+
+Local validation on 2026-12-04 at 14:55 UTC included 446 passing backend
+tests, 2 skipped, and a successful frontend typecheck and build. Edge
+followed two real document searches through the map, a related release,
+an older checkout and the library sign-in redirect. The same read-only
+routes resolved the two documents on Mac and Linux using disposable
+four-document listings. Authenticated browser viewing on those machines
+remains unverified. The local branch has no release or rollout approval.
+
 ## Open questions
 
 1. Does the upstream MCP server on the pinned version cover enough that the
