@@ -1799,6 +1799,13 @@ remains unverified. The local branch has no release or rollout approval.
   the signed-in viewer. The title and first section matched the Word file.
   Backend validation passed 447 tests with 2 skipped.
 
+  On 2026-12-04 at 16:12 UTC the owner reported seeing the directory
+  after Mac sign-in. The preview now links personal-library Word files
+  directly to Word for the web. The signed-in Windows browser displayed
+  the document title and first section using the direct link. A fresh
+  browser reached Microsoft sign-in. Linux's signed-in check is deferred
+  at the owner's request.
+
 ## Open questions
 
 1. Does the upstream MCP server on the pinned version cover enough that the

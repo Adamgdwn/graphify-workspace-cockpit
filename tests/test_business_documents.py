@@ -7,7 +7,7 @@ import io
 import json
 import os
 import sys
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 from pathlib import Path
 
 import pytest
@@ -57,9 +57,17 @@ def test_search_into_private_evidence_and_open(planted, monkeypatch, host, folde
     }))
     evidence = client.post(endpoint, json={"handle": handle}).json()
     opened = urlsplit(evidence["nodes"][0]["url"])
-    assert opened.hostname == host and opened.path == viewer
     item_path = folder + "/" + PROPOSAL.split(":", 1)[1]
-    assert parse_qs(opened.query) == {"id": [item_path], "parent": [item_path.rsplit("/", 1)[0]]}
+    assert opened.hostname == host
+    if viewer == "/my":
+        assert unquote(opened.path) == "/:w:/r" + item_path
+        assert parse_qs(opened.query) == {"web": ["1"]}
+    else:
+        assert opened.path == viewer
+        assert parse_qs(opened.query) == {"id": [item_path], "parent": [item_path.rsplit("/", 1)[0]]}
+    budget_url = urlsplit(evidence["nodes"][1]["url"])
+    assert budget_url.path == viewer
+    assert parse_qs(budget_url.query)["id"] == [folder + "/" + BUDGET.split(":", 1)[1]]
     assert evidence["edges"][0]["status"] == "proposed" and evidence["focus"] == "p"
     assert evidence["nodes"][1]["has_related_map"]
     assert client.post(endpoint, json={"handle": BUDGET}).json()["focus"] == "budget"
