@@ -65,6 +65,13 @@ class Catalog(BaseModel):
         return by_handle
 
 
+def saved_document_maps(index_file: Path) -> list[dict[str, str]]:
+    """List the catalog's primary documents in display order, restricted to the saved listing."""
+    titles = {t.nodes[0].document: t.title for t in Catalog.load(index_file).trails if t.nodes[0].document}
+    listed = docs.listed_handles(docs.listing_path(index_file), set(titles))
+    return [{"handle": handle, "title": title} for handle, title in titles.items() if handle in listed]
+
+
 def library_link(libraries: dict[str, HttpUrl], handle: str) -> str | None:
     root, _, relative = handle.partition(":")
     library = libraries.get(root)

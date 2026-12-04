@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { apiFetch } from "./api/client";
+import { personalWorkspace } from "./config";
 import { AICopilot } from "./components/AICopilot";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { DataSource, GuideNav, workspaceTools } from "./components/GuideNav";
@@ -102,6 +103,10 @@ export default function App({ route }: { route: string }) {
           <span className={connDotClass} title={connTitle} aria-label={connTitle} />
         </GuideNav>
         <HelpModal open={showHelp} onClose={() => setShowHelp(false)} />
+        {personalWorkspace && (active === "documents" || active === "search") && <nav className="guide-toolbar guide-source" aria-label="Search in">
+          <a href="#documents" aria-current={active === "documents" ? "page" : undefined}>Document names and folders</a>
+          <a href="#search" aria-current={active === "search" ? "page" : undefined}>Decisions and recommendations</a>
+        </nav>}
         {showSetupBanner && ["dashboard", "ask", "settings"].includes(active) && (
           <div className="setup-banner">
             <span>

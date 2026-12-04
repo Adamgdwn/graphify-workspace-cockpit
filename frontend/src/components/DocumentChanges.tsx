@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { apiErrorMessage, apiFetch } from "../api/client";
+import { personalWorkspace } from "../config";
 import "./documentChanges.css";
 
 const DocumentEvidence = lazy(() => import("./DocumentEvidence"));
@@ -95,7 +96,7 @@ export default function DocumentChanges({ example }: { example: boolean }) {
     </button>}
     {(scanning || scanMessage) && <p role="status">{scanning ? "Checking configured folders and verifying the listing…" : scanMessage}</p>}
     {scanError && <p role="alert">{scanError}</p>}
-    {!example && report?.example_available && <p><a className="example-map-link" href="#scan-example">Explore the scan example →</a></p>}
+    {!personalWorkspace && !example && report?.example_available && <p><a className="example-map-link" href="#scan-example">Explore the scan example →</a></p>}
     <div className="scan-tools"><form onSubmit={e => { e.preventDefault(); setOffset(0); setQuery(input.trim()); }}>
       <label>Filter by folder or filename<input type="search" value={input} maxLength={500}
         onChange={e => setInput(e.target.value)} placeholder="All included folders" /></label>

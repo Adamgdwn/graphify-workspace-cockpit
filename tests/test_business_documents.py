@@ -41,8 +41,11 @@ def test_search_into_private_evidence_and_open(planted, monkeypatch, host, folde
     monkeypatch.setattr(main, "API_KEY", "test-key")
     client = TestClient(main.app)
     endpoint = "/api/documents/evidence"
+    maps = "/api/documents/maps"
+    assert client.get(maps).status_code == 401
     assert client.post(endpoint, json={"handle": PROPOSAL}).status_code == 401
     client.headers["X-API-Key"] = "test-key"
+    assert client.get(maps).json() == []
     answer = client.post("/api/graph/query", json={"tool": "search", "kind": "business", "text": "pump station"}).json()
     handle = answer["items"][0]["handle"]
     assert handle == PROPOSAL
@@ -58,9 +61,12 @@ def test_search_into_private_evidence_and_open(planted, monkeypatch, host, folde
         ], "edges": [{"source": "p", "target": "b", "status": "proposed", "label": "Requests", "evidence": "Section 1"}]},
             {"title": "Budget trail", "checked": "review date", "nodes": [
                 {"id": "budget", "title": "Budget", "kind": "Budget", "detail": "", "document": BUDGET}
+            ], "edges": []}, {"title": "No longer listed", "checked": "", "nodes": [
+                {"id": "archived", "title": "Old plan", "kind": "Plan", "detail": "", "document": "org:missing.docx"}
             ], "edges": []}],
     }))
     evidence = client.post(endpoint, json={"handle": handle}).json()
+    assert client.get(maps).json() == [{"title": "Proposal", "handle": PROPOSAL}, {"title": "Budget trail", "handle": BUDGET}]
     opened = urlsplit(evidence["nodes"][0]["url"])
     item_path = folder + "/" + PROPOSAL.split(":", 1)[1]
     assert opened.hostname == host
@@ -79,6 +85,7 @@ def test_search_into_private_evidence_and_open(planted, monkeypatch, host, folde
     assert evidence["nodes"][2]["url"] is None and not evidence["nodes"][2]["listed"]
     assert client.post(endpoint, json={"handle": "org:missing.docx"}).status_code == 404
     catalog.write_text("{")
+    assert client.get(maps).status_code == 503
     assert client.post(endpoint, json={"handle": PROPOSAL}).status_code == 503
     assert client.post("/api/graph/query", json={"tool": "search", "kind": "business", "text": "pump station"}).json() == answer
 

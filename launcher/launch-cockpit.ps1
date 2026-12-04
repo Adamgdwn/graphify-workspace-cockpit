@@ -136,6 +136,7 @@ function Get-DefaultBrowserExe {
 
 function Open-Cockpit {
     if ($NoBrowser) { return }
+    $openingUrl = "$FrontendUrl/?workspace#start"
 
     # Prefer an app-mode window in the user's DEFAULT browser. A Chromium "--app="
     # window is a standalone window that the browser does not background-discard
@@ -148,7 +149,7 @@ function Open-Cockpit {
         $leaf = (Split-Path -Leaf $browserExe).ToLower()
         if ($chromiumBrowsers -contains $leaf) {
             try {
-                Start-Process -FilePath $browserExe -ArgumentList "--app=$FrontendUrl" | Out-Null
+                Start-Process -FilePath $browserExe -ArgumentList "--app=$openingUrl" | Out-Null
                 return
             } catch {
                 # Fall through to the default-tab path below.
@@ -156,7 +157,7 @@ function Open-Cockpit {
         }
     }
 
-    Start-Process -FilePath 'explorer.exe' -ArgumentList $FrontendUrl | Out-Null
+    Start-Process -FilePath 'explorer.exe' -ArgumentList $openingUrl | Out-Null
 }
 
 function Start-Bg([string]$workdir, [string]$filePath, [string[]]$arguments, [string]$stdoutLog, [string]$stderrLog) {
@@ -232,6 +233,7 @@ function Get-NewestSourceTime {
         (Join-Path $RepoDir 'examples/documents/library'),
         (Join-Path $RepoDir 'examples/documents/document-evidence.example.json'),
         (Join-Path $FrontendDir 'index.html'),
+        (Join-Path $FrontendDir '.env.production.local'),
         (Join-Path $FrontendDir 'vite.config.ts'),
         (Join-Path $FrontendDir 'tsconfig.json'),
         (Join-Path $FrontendDir 'package.json'),

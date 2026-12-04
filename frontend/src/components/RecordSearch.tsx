@@ -5,6 +5,7 @@ import type { DecisionRecord } from "../tabs/Decisions";
 import type { Recommendation } from "../tabs/Recommendations";
 import type { ActiveCockpitContext } from "../domain/cockpitContext";
 import { DataSource } from "./GuideNav";
+import { personalWorkspace } from "../config";
 
 type Kind = "Decision" | "Recommendation";
 interface SearchRecord {
@@ -87,7 +88,8 @@ export default function RecordSearch({ example, onEvidenceNavigate }: {
     <p role="status" className="record-count">{loading ? "Reading saved records…" : matches.length ? matches.length + (matches.length === 1 ? " record" : " records") :
       errors.length ? "No matches in the available records." : records.length ? "No matches. Try another word or record type." : "No decisions or recommendations saved yet."}</p>
     {!example && !loading && !errors.length && !records.length && <p>
-      <a href="#decisions">Open Decisions</a> to record a choice, or <a href="#harbor-search">try the Harbor example</a> to see a decision and its source.
+      <a href="#decisions">Open Decisions</a> to record a choice.
+      {!personalWorkspace && <> See a decision and its source in <a href="#harbor-search">the Harbor example</a>.</>}
     </p>}
     {!loading && <ul>{matches.map(record => <li key={record.kind + record.id}>
       <small>{record.kind} · {record.status}</small><h2>{record.title}</h2><p>{record.summary}</p>

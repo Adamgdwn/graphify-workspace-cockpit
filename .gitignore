@@ -37,6 +37,7 @@ config/connectors.json
 .env
 backend/.env
 frontend/.env
+frontend/.env.production.local
 
 # Private graph output — only workspace/demo/graph.json is committed
 workspace/out/

@@ -22,13 +22,13 @@ try:
     from backend.config import CORS_ORIGINS
     from backend.services.business_documents import refresh_listing
     from backend.services.lookup_tools import QueryRequest, answer_payload, run_query
-    from backend.services.document_evidence import document_map
+    from backend.services.document_evidence import document_map, saved_document_maps
     from backend.services.document_changes import change_report, example_index, listing_path
 except ModuleNotFoundError:  # launched from inside backend/ (uvicorn main:app)
     from config import CORS_ORIGINS
     from services.business_documents import refresh_listing
     from services.lookup_tools import QueryRequest, answer_payload, run_query
-    from services.document_evidence import document_map
+    from services.document_evidence import document_map, saved_document_maps
     from services.document_changes import change_report, example_index, listing_path
 
 
@@ -92,6 +92,13 @@ def create_graph_query_router(index_file: Callable[[], Path]) -> APIRouter:
     @router.post("/api/graph/query")
     def graph_query(request: Annotated[QueryRequest, Body()]) -> dict:
         return answer_payload(run_query(request, index_file()))
+
+    @router.get("/api/documents/maps")
+    def document_maps() -> list[dict[str, str]]:
+        try:
+            return saved_document_maps(index_file())
+        except (OSError, sqlite3.Error, ValidationError) as exc:
+            raise HTTPException(503, "The saved document maps could not be read.") from exc
 
     @router.post("/api/documents/evidence")
     def evidence(request: DocumentSelection, example: bool = False) -> dict:

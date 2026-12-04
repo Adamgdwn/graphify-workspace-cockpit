@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { apiErrorMessage, apiFetch } from "../api/client";
 import { WorkingStatus } from "../components/WorkingStatus";
+import { personalWorkspace } from "../config";
 
 const DocumentEvidence = lazy(() => import("../components/DocumentEvidence"));
 const DocumentChanges = lazy(() => import("../components/DocumentChanges"));
@@ -147,7 +148,8 @@ function DocumentSearchPane() {
       <section className="documents-results" aria-label="Document search results" aria-busy={loading}>
         {loading && <WorkingStatus label="Searching document names" detail="Reading the last listing on this computer" />}
         {error && <p className="documents-error" role="alert">{error}</p>}
-        {!search && <p className="documents-state">Enter a document name or folder, or <a className="example-map-link" href="#explore">explore the Harbor example map</a>.</p>}
+        {!search && <p className="documents-state">Enter a document name or folder, or <a className="example-map-link" href={personalWorkspace ? "#evidence" : "#explore"}>
+          {personalWorkspace ? "open your saved evidence maps" : "explore the Harbor example map"}</a>.</p>}
         {response && search && !selected && <DocumentResults response={response} search={search} onMap={handle => setTrailPath([handle])} />}
         {selected && <Suspense fallback={<p role="status">Loading evidence map…</p>}>
           <DocumentEvidence key={selected} handle={selected} onBack={() => setTrailPath([])}

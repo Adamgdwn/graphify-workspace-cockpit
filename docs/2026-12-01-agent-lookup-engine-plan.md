@@ -1868,6 +1868,22 @@ way to see those items. Edge verified the installed entry points and the
 example. A disposable local workspace exercised folder selection, a nested
 exclusion, two real graph builds and reopening the saved map.
 
+### Personal cockpit takes priority
+
+2026-12-04 21:14 UTC. The owner prioritized the regular install and its own
+evidence. Sharing and publication are on hold. The Windows shortcut opens a
+workspace home with the first locally listed, catalogued document map. The
+map selector, document and record search, scan comparison, Working Copies
+and code-folder controls use the existing machine state. Old bookmarks can
+use the same home through a local frontend preference.
+
+Windows integration checks covered the plan, a proposed website change, a
+separately documented release, and the recorded older copy. The selected
+OneDrive target matched the maintained Word document. The code map was
+rebuilt locally for the saved scope. The decision and recommendation lists
+were empty. The next cross-machine check is the same daily workflow on Mac.
+Linux's interactive document check remains deferred.
+
 ## Open questions
 
 1. Does the upstream MCP server on the pinned version cover enough that the

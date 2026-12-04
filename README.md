@@ -33,7 +33,11 @@ npm --prefix frontend run dev -- --host 127.0.0.1 --port 5174 --strictPort
 
 On Windows PowerShell use `npm.cmd` in both commands. Open [Start here](http://127.0.0.1:5174/) and try the fictional North Pier map. Uncheck **pier-board** to see the remaining records and connections, then check it again. **Explore the example map** opens the plan trace. **Search example records** finds the departure approval under **Decisions** and the rider alert draft under **Recommendations**. **View source on map** opens the matching record. The example works with the frontend alone.
 
-For your own data, stop the example server with Ctrl+C and start the [regular cockpit](#quick-start-one-command). On **Start here**, choose **Choose workspace folders**, select a suggested parent folder or paste a local code folder path, then choose **Inspect Folder**. Check the folders to include and choose **Generate Map**. Graphify saves the selection and opens the code map. On your next visit use **Open my map** or reopen the picker to revise your saved selection. **Search saved records** finds decisions and recommendations. For document libraries, **Find a document** and **Review scan changes** use the document listing described below.
+For your own data, start the [regular cockpit](#quick-start-one-command). The Windows desktop shortcut opens [My workspace](http://localhost:5173/?workspace#start). Its evidence map opens the first primary document in the local evidence catalog that is still listed. Use **Saved map** to switch trails, select an item to see its sources, or choose **Find a document** to search the full listing. The same page links to scan changes, working copies and saved decisions. A new installation offers document setup until a map is available.
+
+For the separate code map, choose **Choose code folders**, select a suggested parent folder or paste a local code folder path, then choose **Inspect Folder**. Check the folders to include and choose **Generate Map**. Graphify saves the selection. Use **Open code map** to revisit it.
+
+To use My workspace for existing bookmarks to the regular install, set `VITE_WORKSPACE_HOME=true` in `frontend/.env.production.local` and rebuild the frontend. Only the display preference goes in this file. The backend reads personal evidence from local state when you open a map.
 
 ## Your first project
 

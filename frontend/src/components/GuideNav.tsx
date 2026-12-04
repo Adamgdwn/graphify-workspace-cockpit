@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { personalWorkspace } from "../config";
 import "./guide.css";
 
 export const workspaceTools = [
@@ -22,11 +23,14 @@ export function GuideNav({ page, example = false, children }: { page: string; ex
   }, [page, example]);
   const tabs = [
     { label: "Start here", target: "#start", active: page === "start" },
-    { label: "Map", target: example ? "#explore" : "#map", active: page === "map" },
-    { label: "Search", target: example ? "#harbor-search" : "#search", active: page === "search" },
+    { label: "Map", target: example ? "#explore" : personalWorkspace ? "#evidence" : "#map", active: page === "map" },
+    { label: "Search", target: example ? "#harbor-search" : personalWorkspace ? "#documents" : "#search",
+      active: page === "search" || (personalWorkspace && page === "documents") },
   ];
   return <header className="guide-header">
-    <a className="ha-brand guide-brand" href="#start" aria-label="Graphify home"><i aria-hidden="true"/>Graphify</a>
+    <a className="ha-brand guide-brand" href="#start" aria-label="Graphify home"><i aria-hidden="true"/>Graphify
+      {personalWorkspace && !example && <small>My workspace</small>}
+    </a>
     <nav className="guide-tabs" aria-label="Main navigation">{tabs.map(tab =>
       <a key={tab.label} href={tab.target} aria-current={tab.active ? "page" : undefined}>{tab.label}</a>
     )}</nav>
@@ -48,6 +52,7 @@ export function GuideNav({ page, example = false, children }: { page: string; ex
 }
 
 export function DataSource({ example, view }: { example: boolean; view: "map" | "search" }) {
+  if (personalWorkspace && !example) return null;
   return <nav className="guide-source" aria-label="Data source">
     <span>Viewing</span>
     <a href={view === "map" ? "#explore" : "#harbor-search"} aria-current={example ? "true" : undefined}>Harbor example</a>
