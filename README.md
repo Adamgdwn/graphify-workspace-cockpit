@@ -303,8 +303,9 @@ Open Documents or use `/#documents` on the cockpit. Search a document
 name, choose **View in 3D map**, then select a point or use the keyboard
 picker. The inspector shows the evidence for each connection. A document
 with a configured location has an **Open document in OneDrive** link.
-That opens the library's viewer in the user's browser under their existing
-Microsoft account. A missing listing, a moved file, or a sign-in requirement
+That opens the file in the user's browser under their existing Microsoft
+account. Personal OneDrive for Business libraries use the My files viewer.
+SharePoint team libraries use their library view. A missing listing, a moved file, or a sign-in requirement
 can affect access. Re-run `python -m backend.lookup documents scan --verify`
 on the approved metadata roots to pick up new names.
 

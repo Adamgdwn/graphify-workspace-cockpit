@@ -1792,6 +1792,13 @@ routes resolved the two documents on Mac and Linux using disposable
 four-document listings. Authenticated browser viewing on those machines
 remains unverified. The local branch has no release or rollout approval.
 
+  Windows signed-in verification on 2026-12-04 at 15:44 UTC found a 404
+  when a personal OneDrive library used the SharePoint team library view.
+  The branch now uses the personal library's My files viewer. A fresh
+  document search and map click displayed the maintained Word document in
+  the signed-in viewer. The title and first section matched the Word file.
+  Backend validation passed 447 tests with 2 skipped.
+
 ## Open questions
 
 1. Does the upstream MCP server on the pinned version cover enough that the

@@ -26,7 +26,11 @@ BUDGET = "org:Finance/Budget 2027.xlsx"
 LISTED = {PROPOSAL, BUDGET, "org:Clients/Harbour Works/Site photos/pump-01.jpg", "org:Templates/Proposal template.dotx"}
 
 
-def test_search_into_private_evidence_and_open(planted, monkeypatch):
+@pytest.mark.parametrize(("host", "folder", "viewer"), [
+    ("example.sharepoint.com", "/sites/team/Shared Documents", "/sites/team/Shared%20Documents/Forms/AllItems.aspx"),
+    ("example-my.sharepoint.com", "/personal/owner/Documents", "/my"),
+])
+def test_search_into_private_evidence_and_open(planted, monkeypatch, host, folder, viewer):
     lookup.main(["--index", str(planted["db"]), "documents", "scan"])
     monkeypatch.setattr(main, "LOOKUP_INDEX_FILE", planted["db"])
     monkeypatch.setattr(main, "API_KEY", "test-key")
@@ -41,7 +45,7 @@ def test_search_into_private_evidence_and_open(planted, monkeypatch):
     assert first["edges"] == [] and first["nodes"][0]["url"] is None
     catalog = planted["db"].with_name("document-evidence.json")
     catalog.write_text(json.dumps({
-        "libraries": {"org": "https://example.sharepoint.com/sites/team/Shared%20Documents"},
+        "libraries": {"org": f"https://{host}{folder}"},
         "trails": [{"title": "Proposal", "checked": "review date", "nodes": [
             {"id": "p", "title": "Proposal", "kind": "Brief", "detail": "", "document": PROPOSAL},
             {"id": "b", "title": "Budget", "kind": "Budget", "detail": "", "document": BUDGET},
@@ -53,9 +57,9 @@ def test_search_into_private_evidence_and_open(planted, monkeypatch):
     }))
     evidence = client.post(endpoint, json={"handle": handle}).json()
     opened = urlsplit(evidence["nodes"][0]["url"])
-    assert opened.hostname == "example.sharepoint.com"
-    assert opened.path == "/sites/team/Shared%20Documents/Forms/AllItems.aspx"
-    assert parse_qs(opened.query)["id"] == ["/sites/team/Shared Documents/" + PROPOSAL.split(":", 1)[1]]
+    assert opened.hostname == host and opened.path == viewer
+    item_path = folder + "/" + PROPOSAL.split(":", 1)[1]
+    assert parse_qs(opened.query) == {"id": [item_path], "parent": [item_path.rsplit("/", 1)[0]]}
     assert evidence["edges"][0]["status"] == "proposed" and evidence["focus"] == "p"
     assert evidence["nodes"][1]["has_related_map"]
     assert client.post(endpoint, json={"handle": BUDGET}).json()["focus"] == "budget"

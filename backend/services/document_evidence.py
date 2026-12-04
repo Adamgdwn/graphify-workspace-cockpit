@@ -59,7 +59,11 @@ def library_link(libraries: dict[str, HttpUrl], handle: str) -> str | None:
     folder = unquote(uri.path).rstrip("/")
     item = folder + "/" + relative
     query = urlencode({"id": item, "parent": item.rsplit("/", 1)[0]}, quote_via=quote)
-    return f"https://{uri.netloc}{quote(folder)}/Forms/AllItems.aspx?{query}"
+    # OneDrive for Business serves personal libraries through My files.
+    # A personal library can authenticate a Forms URL and still return 404.
+    personal = uri.hostname.endswith("-my.sharepoint.com") and folder.startswith("/personal/")
+    viewer = "/my" if personal else f"{quote(folder)}/Forms/AllItems.aspx"
+    return f"https://{uri.netloc}{viewer}?{query}"
 
 
 def document_map(index_file: Path, handle: str) -> dict | None:
