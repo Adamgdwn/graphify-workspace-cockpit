@@ -78,6 +78,26 @@ def test_inspect_workspace_scope_stops_expansion_at_child_repo_boundary(tmp_path
     assert flat["Applications/demo-app"]["estimated_file_count"] == 2
 
 
+def test_inspect_workspace_scope_adds_up_counts_through_the_tree(tmp_path: Path) -> None:
+    root = tmp_path / "code"
+    _touch(root / "top.py")
+    _touch(root / "a" / "one.py")
+    _touch(root / "a" / "b" / "two.py")
+    _touch(root / "a" / "b" / "c" / "d" / "deep.py")
+    _touch(root / "a" / "b" / "logo.png")
+    _touch(root / "a" / "node_modules" / "pkg" / "index.js")
+
+    summary = inspect_workspace_scope(root, max_depth=2)
+    flat = _flatten(summary["tree"])
+
+    assert summary["root"]["estimated_file_count"] == 4
+    assert summary["root"]["estimated_excluded_count"] == 2
+    assert flat["a"]["estimated_file_count"] == 3
+    assert flat["a/b"]["estimated_file_count"] == 2
+    assert flat["a/b"]["children"] == []
+    assert flat["a/node_modules"]["estimated_excluded_count"] == 1
+
+
 def test_workspace_scope_inspect_endpoint_returns_safe_tree(monkeypatch, tmp_path: Path) -> None:
     root = tmp_path / "workspace"
     _touch(root / ".env.local", "PRIVATE_TOKEN=do-not-leak")

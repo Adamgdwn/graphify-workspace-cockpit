@@ -6,6 +6,16 @@ changed, or fixed in that chunk.
 
 ---
 
+## Faster folder inspection on Scope (2026-12-07)
+
+- **Inspect folder** walks each folder once. Before, every row in the tree
+  recounted all the files beneath it, and the OneDrive check listed the
+  home folder again for every folder visited. A parent folder holding about
+  40 projects took 107 seconds and now takes about 3; a whole home folder
+  that did not finish in 5 minutes now takes about 35 seconds.
+- Folder totals add up from the rows below them, so a large parent folder
+  shows its real file count instead of stopping at 10,000.
+
 ## Scope on the new look (2026-12-07)
 
 - The Scope screen uses the design guide: one-line folder rows with the

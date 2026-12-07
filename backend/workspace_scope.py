@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import json
 from collections import Counter
+from contextvars import ContextVar
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -240,6 +241,11 @@ PROJECT_MARKERS = {
 }
 
 
+# Set for the length of one inspection so the OneDrive check does not list the
+# home folder again for every directory it visits.
+_ONEDRIVE_ROOT_KEYS: ContextVar[frozenset[str] | None] = ContextVar("onedrive_root_keys", default=None)
+
+
 class WorkspaceScopeError(ValueError):
     """Raised when a workspace scope request cannot be safely inspected."""
 
@@ -274,34 +280,34 @@ def _path_parts(path: Path, root: Path) -> list[str]:
     return [part.lower() for part in rel.split("/") if part]
 
 
-def _contains_workspace_state(path: Path, root: Path) -> bool:
-    parts = _path_parts(path, root)
+def _has_workspace_state(parts: list[str]) -> bool:
     return any(left == "workspace" and right == "state" for left, right in zip(parts, parts[1:]))
 
 
-def _is_secret_like(path: Path, root: Path) -> bool:
-    rel = _relative_path(path, root).lower()
-    name = path.name.lower()
-    if name.startswith(".env") or name.endswith((".pem", ".key")):
+def _secret_like(name_lower: str, parts: list[str]) -> bool:
+    if name_lower.startswith(".env") or name_lower.endswith((".pem", ".key")):
         return True
-    parts = _path_parts(path, root)
+    rel = "/".join(parts)
     markers = tuple(marker.lower() for marker in _config.SECRET_PATH_MARKERS)
     return any(marker in parts or marker in rel for marker in markers)
 
 
-def _basic_exclusion_reasons(path: Path, root: Path) -> list[str]:
-    name = path.name
+def _is_secret_like(path: Path, root: Path) -> bool:
+    return _secret_like(path.name.lower(), _path_parts(path, root))
+
+
+def _exclusion_reasons(path: Path, name: str, kind: EntryKind, parts: list[str]) -> list[str]:
+    """The default exclusion rules. `parts` is the lowercased path relative to the scope root."""
     reasons: list[str] = []
-    kind = _entry_kind(path)
 
     if kind == "symlink":
         reasons.append("Symlinks are excluded from inspection to avoid recursive or surprising paths.")
         return reasons
 
-    if _is_secret_like(path, root):
+    if _secret_like(name.lower(), parts):
         reasons.append("Secret-like path detected; presence is reported but contents are never read.")
 
-    if _contains_workspace_state(path, root):
+    if _has_workspace_state(parts):
         reasons.append("Cockpit local state is excluded before indexing.")
 
     if kind == "directory" and _is_onedrive_account_root(path):
@@ -317,6 +323,10 @@ def _basic_exclusion_reasons(path: Path, root: Path) -> list[str]:
         reasons.append("Binary or media bulk is excluded unless explicitly included.")
 
     return reasons
+
+
+def _basic_exclusion_reasons(path: Path, root: Path) -> list[str]:
+    return _exclusion_reasons(path, path.name, _entry_kind(path), _path_parts(path, root))
 
 
 def _path_is_within(path: Path, parent: Path) -> bool:
@@ -376,13 +386,30 @@ def _candidate_onedrive_account_roots() -> list[Path]:
     return roots
 
 
+def _onedrive_root_keys() -> frozenset[str]:
+    cached = _ONEDRIVE_ROOT_KEYS.get()
+    if cached is not None:
+        return cached
+    return frozenset(os.path.normcase(str(root)) for root in _candidate_onedrive_account_roots())
+
+
+def _is_plain_absolute(path: Path) -> bool:
+    """True when the path can be compared without resolving it first."""
+    if not path.is_absolute() or ".." in path.parts:
+        return False
+    is_junction = getattr(path, "is_junction", None)
+    return not path.is_symlink() and not (is_junction and is_junction())
+
+
 def _is_onedrive_account_root(path: Path) -> bool:
+    keys = _onedrive_root_keys()
+    if _is_plain_absolute(path):
+        return os.path.normcase(str(path)) in keys
     try:
         resolved = path.expanduser().resolve()
     except Exception:
         return False
-    key = os.path.normcase(str(resolved))
-    return any(os.path.normcase(str(root)) == key for root in _candidate_onedrive_account_roots())
+    return os.path.normcase(str(resolved)) in keys
 
 
 def _path_matches_default_exclusion(
@@ -433,26 +460,22 @@ def _detect_project_type(path: Path) -> str | None:
     return None
 
 
-def _count_files(path: Path, root: Path, *, excluded: bool, budget: CountBudget) -> tuple[int, int]:
-    """Return considered source-file count and default-ignored path count."""
-    if budget.files_remaining <= 0 or budget.dirs_remaining <= 0:
-        budget.truncated = True
-        return 0, 0
+def _dir_entry_kind(entry: os.DirEntry) -> EntryKind:
+    """Same answer as _entry_kind, using the type the directory listing already returned."""
+    try:
+        if entry.is_symlink():
+            return "symlink"
+        if entry.is_dir():
+            return "directory"
+        if entry.is_file():
+            return "file"
+    except OSError:
+        pass
+    return "other"
 
-    kind = _entry_kind(path)
-    reasons = _basic_exclusion_reasons(path, root)
-    if kind == "file":
-        budget.files_remaining -= 1
-        if excluded or reasons:
-            return 0, 1
-        return 1, 0
-    if kind != "directory":
-        return 0, 0
 
-    budget.dirs_remaining -= 1
-    if excluded or reasons:
-        return 0, 1
-
+def _count_tree(path: Path, parts: list[str], budget: CountBudget) -> tuple[int, int]:
+    """Count source files and default-ignored paths under an included directory, once."""
     included_count = 0
     excluded_count = 0
     try:
@@ -461,13 +484,7 @@ def _count_files(path: Path, root: Path, *, excluded: bool, budget: CountBudget)
                 if budget.files_remaining <= 0 or budget.dirs_remaining <= 0:
                     budget.truncated = True
                     break
-                child = Path(entry.path)
-                child_included, child_excluded = _count_files(
-                    child,
-                    root,
-                    excluded=False,
-                    budget=budget,
-                )
+                child_included, child_excluded = _count_entry(entry, parts, budget)
                 included_count += child_included
                 excluded_count += child_excluded
     except OSError:
@@ -475,19 +492,28 @@ def _count_files(path: Path, root: Path, *, excluded: bool, budget: CountBudget)
     return included_count, excluded_count
 
 
-def _child_entries(path: Path) -> list[Path]:
+def _count_entry(entry: os.DirEntry, parent_parts: list[str], budget: CountBudget) -> tuple[int, int]:
+    kind = _dir_entry_kind(entry)
+    parts = [*parent_parts, entry.name.lower()]
+    if kind == "file":
+        budget.files_remaining -= 1
+        return (0, 1) if _exclusion_reasons(Path(entry.path), entry.name, kind, parts) else (1, 0)
+    if kind != "directory":
+        return 0, 0
+    budget.dirs_remaining -= 1
+    path = Path(entry.path)
+    if _exclusion_reasons(path, entry.name, kind, parts):
+        return 0, 1
+    return _count_tree(path, parts, budget)
+
+
+def _child_entries(path: Path) -> list[os.DirEntry]:
     try:
-        children = [Path(entry.path) for entry in os.scandir(path)]
+        with os.scandir(path) as entries:
+            children = list(entries)
     except OSError:
         return []
-    return sorted(children, key=lambda item: (not item.is_dir(), item.name.lower()))
-
-
-def _include_tree_entry(path: Path, root: Path) -> bool:
-    kind = _entry_kind(path)
-    if kind == "directory":
-        return True
-    return bool(_basic_exclusion_reasons(path, root))
+    return sorted(children, key=lambda entry: (_dir_entry_kind(entry) != "directory", entry.name.lower()))
 
 
 def _build_node(
@@ -497,48 +523,70 @@ def _build_node(
     depth: int,
     max_depth: int,
     child_limit: int,
+    kind: EntryKind | None = None,
 ) -> dict:
-    kind = _entry_kind(path)
-    reasons = _basic_exclusion_reasons(path, root)
+    kind = kind or _entry_kind(path)
+    parts = _path_parts(path, root)
+    reasons = _exclusion_reasons(path, path.name, kind, parts)
     project_type = _detect_project_type(path)
     is_root = path == root
     should_stop_at_project = bool(project_type) and not is_root
-    count_budget = CountBudget()
     skip_count = kind == "directory" and _is_onedrive_account_root(path)
-    if skip_count:
-        included_count = 0
-        excluded_count = 0
-        count_budget.truncated = True
-    else:
-        included_count, excluded_count = _count_files(
-            path,
-            root,
-            excluded=bool(reasons),
-            budget=count_budget,
-        )
-
-    children: list[dict] = []
-    children_truncated = False
-    if (
+    expand = (
         kind == "directory"
         and not reasons
         and depth < max_depth
         and not should_stop_at_project
-    ):
-        visible_children = [child for child in _child_entries(path) if _include_tree_entry(child, root)]
-        if len(visible_children) > child_limit:
-            children_truncated = True
-            visible_children = visible_children[:child_limit]
-        children = [
-            _build_node(
-                child,
-                root,
-                depth=depth + 1,
-                max_depth=max_depth,
-                child_limit=child_limit,
+    )
+
+    # Each directory is listed once: a row shown in the tree adds up its own
+    # children's counts instead of walking their files again.
+    budget = CountBudget()
+    included_count = 0
+    excluded_count = 0
+    children: list[dict] = []
+    children_truncated = False
+    if skip_count:
+        budget.truncated = True
+    elif kind == "file":
+        included_count, excluded_count = (0, 1) if reasons else (1, 0)
+    elif kind == "directory" and reasons:
+        excluded_count = 1
+    elif kind == "directory" and not expand:
+        included_count, excluded_count = _count_tree(path, parts, budget)
+    elif expand:
+        shown = 0
+        for entry in _child_entries(path):
+            entry_kind = _dir_entry_kind(entry)
+            child_parts = [*parts, entry.name.lower()]
+            in_tree = entry_kind == "directory" or (
+                entry_kind != "other"
+                and bool(_exclusion_reasons(Path(entry.path), entry.name, entry_kind, child_parts))
             )
-            for child in visible_children
-        ]
+            if in_tree and shown < child_limit:
+                shown += 1
+                child = _build_node(
+                    Path(entry.path),
+                    root,
+                    depth=depth + 1,
+                    max_depth=max_depth,
+                    child_limit=child_limit,
+                    kind=entry_kind,
+                )
+                children.append(child)
+                included_count += child["estimated_included_count"]
+                excluded_count += child["estimated_excluded_count"]
+                if child["count_truncated"]:
+                    budget.truncated = True
+                continue
+            if in_tree:
+                children_truncated = True
+            if budget.files_remaining <= 0 or budget.dirs_remaining <= 0:
+                budget.truncated = True
+                continue
+            child_included, child_excluded = _count_entry(entry, parts, budget)
+            included_count += child_included
+            excluded_count += child_excluded
 
     if reasons:
         state: ScopeState = "excluded"
@@ -550,7 +598,7 @@ def _build_node(
     warnings: list[str] = []
     if skip_count:
         warnings.append("OneDrive account root was not expanded.")
-    elif count_budget.truncated or children_truncated:
+    elif (budget.truncated and not children) or children_truncated:
         warnings.append("Inspection was truncated to keep the summary bounded.")
     if included_count > 1_000:
         warnings.append("Large folder; review scope before rebuilding.")
@@ -568,6 +616,7 @@ def _build_node(
         "estimated_file_count": included_count,
         "estimated_included_count": included_count,
         "estimated_excluded_count": excluded_count,
+        "count_truncated": budget.truncated,
         "children": children,
     }
 
@@ -590,7 +639,11 @@ def inspect_workspace_scope(
     if not root_path.is_dir():
         raise WorkspaceScopeError(f"Root is not a directory: {root_path}")
 
-    tree = _build_node(root_path, root_path, depth=0, max_depth=max_depth, child_limit=child_limit)
+    token = _ONEDRIVE_ROOT_KEYS.set(_onedrive_root_keys())
+    try:
+        tree = _build_node(root_path, root_path, depth=0, max_depth=max_depth, child_limit=child_limit)
+    finally:
+        _ONEDRIVE_ROOT_KEYS.reset(token)
     return {
         "root": {
             "name": root_path.name,
