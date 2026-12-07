@@ -325,7 +325,7 @@ def test_local_scan_button_verifies_and_preserves_report_on_failure(planted, mon
     assert client.post(scan_url, json={}).status_code == 200
     saved = client.get(report_url).json()
     assert saved["counts"] == {"folder_added": 1}
-    monkeypatch.setattr(wc, "verify_metadata", lambda *args: False)
+    monkeypatch.setattr(wc, "verification_problem", lambda *args: "org: still moving.")
     failed = client.post(scan_url, json={})
     assert failed.status_code == 409 and "verification failed" in failed.json()["detail"]
     assert client.get(report_url).json() == saved

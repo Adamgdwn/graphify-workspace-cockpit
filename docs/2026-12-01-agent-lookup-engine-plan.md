@@ -1926,6 +1926,29 @@ Built and integrated on Windows on 2026-12-07.
   (backup kept beside it). The rescan took 27 seconds: 71 projects, 8 copy
   groups (3 diverged, 5 stale), and the metadata root unchanged.
 
+### Verified scans tolerate sync activity
+
+Owner decision and build, 2026-12-07.
+
+- The Mac's first daily-workflow scan was discarded because one cloud-only
+  entry disappeared between the before and after snapshots (5,762 entries
+  became 5,761). That is ordinary OneDrive sync, not something the scan did.
+  The owner-approved retry a few minutes later passed with 0 changes and
+  listed 4,573 documents (22 added, 10 changed since the 4 December listing).
+- The verification now sorts what changed in each metadata root into added,
+  removed, modified and downloaded entries. A download is a file that was
+  cloud-only before and is held locally after, which is what opening a
+  placeholder does. Folders are left out of that count, because OneDrive
+  changes their placeholder state itself.
+- A scan is still discarded when any file was downloaded (the scan promises
+  never to open one, and cannot tell what did) or when more than 50 entries
+  in one root changed (a move or bulk sync is in progress). Otherwise it is
+  kept: the listing holds what the walk saw, the report names the accepted
+  changes, and the next scan picks them up.
+- This applies to the document scan (cockpit **Scan for changes** and
+  `documents scan --verify`) and to the copy scan's metadata check, which
+  includes the session-start refresh.
+
 ### Reading business document text: sizing
 
 Sized on 2026-12-07 from the Windows listing (metadata only, nothing
@@ -2127,3 +2150,8 @@ opened). The owner decides whether to build it, and how much.
   a session's JSON and printed the DirectLink copy group. A folder without
   copies printed nothing. Ruff is not installed in the backend environment,
   so lint was not run.
+- 2026-12-07: Verified scans tolerate sync activity. The Mac's daily
+  workflow passed (460 tests passed, 2 skipped; its retry scan verified 4,573
+  documents) after one scan was discarded for a single synced entry. The
+  Windows backend suite passed with 466 tests (4 new); the publication test
+  now discards on a bulk change of 51 entries instead of one.

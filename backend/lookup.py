@@ -409,8 +409,8 @@ def _store_copy_inventory(path: Path, result: copies.CopyScan, sources: Sequence
         if path.is_file():
             copies.backup_inventory(path, staged)
         compared = _compare_copies(staged, result, sources)
-        if not copies.verify_metadata(metadata, before, print):
-            print("Copy scan discarded after verification failed.", file=sys.stderr)
+        if problem := copies.verification_problem(metadata, before, print):
+            print(f"Copy scan discarded after verification failed. {problem}", file=sys.stderr)
             return None
         copies.backup_inventory(staged, path)
         return compared

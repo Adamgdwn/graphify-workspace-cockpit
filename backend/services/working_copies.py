@@ -73,6 +73,8 @@ BOILERPLATE_FOLDERS = 8  # a path and size found in more folders than this is ig
 _HIDDEN, _SYSTEM, _OFFLINE, _REPARSE = 0x2, 0x4, 0x1000, 0x400
 _RECALL_ON_OPEN, _RECALL_ON_DATA_ACCESS = 0x40000, 0x400000
 CLOUD_ONLY = _OFFLINE | _RECALL_ON_OPEN | _RECALL_ON_DATA_ACCESS
+_DIRECTORY = 0x10  # FILE_ATTRIBUTE_DIRECTORY; snapshots set it on every system
+SYNC_TOLERANCE = 50  # entries a sync may change in one root during a verified scan
 # macOS file flags (os.stat_result.st_flags): hidden in Finder, and a dataless file-provider placeholder
 # (OneDrive, iCloud) whose contents download when it is opened.
 _UF_HIDDEN, _SF_DATALESS = 0x8000, 0x40000000
@@ -746,14 +748,34 @@ def metadata_snapshot(root: Path) -> Snapshot:
         for entry in _scandir(path, counts):
             child = f"{rel}/{entry.name}" if rel else entry.name
             stat = entry.stat(follow_symlinks=False)
-            snap[child] = (int(stat.st_size), int(stat.st_mtime_ns), stat_attrs(stat))
-            if entry.is_dir(follow_symlinks=False) and not _link(entry):
+            folder = entry.is_dir(follow_symlinks=False)
+            snap[child] = (int(stat.st_size), int(stat.st_mtime_ns), stat_attrs(stat) | (_DIRECTORY if folder else 0))
+            if folder and not _link(entry):
                 stack.append((Path(entry.path), child))
     return snap
 
 
+@dataclass(frozen=True)
+class SnapshotDiff:
+    added: int
+    removed: int
+    modified: int
+    downloaded: int  # files cloud-only before and held locally after: what opening a placeholder does
+
+    @property
+    def total(self) -> int:
+        return self.added + self.removed + self.modified
+
+
+def compare_snapshots(before: Snapshot, after: Snapshot) -> SnapshotDiff:
+    modified = [key for key in before.keys() & after.keys() if before[key] != after[key]]
+    downloaded = sum(1 for key in modified if not before[key][2] & _DIRECTORY
+                     and before[key][2] & CLOUD_ONLY and not after[key][2] & CLOUD_ONLY)
+    return SnapshotDiff(len(after.keys() - before.keys()), len(before.keys() - after.keys()), len(modified), downloaded)
+
+
 def snapshot_changes(before: Snapshot, after: Snapshot) -> int:
-    return len(set(before) ^ set(after)) + sum(1 for key in before.keys() & after.keys() if before[key] != after[key])
+    return compare_snapshots(before, after).total
 
 
 def protected_output_root(metadata: Sequence[Root], *outputs: Path) -> Root | None:
@@ -765,16 +787,33 @@ def protected_output_root(metadata: Sequence[Root], *outputs: Path) -> Root | No
     return None
 
 
-def verify_metadata(metadata: Sequence[Root], before: dict[str, Snapshot], report: Callable[[str], None]) -> bool:
-    """Return true if all roots stayed stable throughout the scan."""
-    changed = 0
+def verification_problem(metadata: Sequence[Root], before: dict[str, Snapshot],
+                         report: Callable[[str], None]) -> str | None:
+    """Why the scan must be discarded, or None when every metadata root held still enough.
+
+    Synced folders (OneDrive, SharePoint) keep changing while a scan runs, so a few added, removed or
+    touched entries are accepted: the listing keeps what it saw and the next scan picks them up. Two
+    things still discard the scan: a cloud-only file becoming local, because that is what opening a
+    placeholder does and the scan promises not to, and more change than a background sync makes.
+    """
+    problems = []
     for root in metadata:
         after = metadata_snapshot(root.path)
-        changes = snapshot_changes(before[root.label], after)
-        changed += changes
+        diff = compare_snapshots(before[root.label], after)
         report(f"{root.label}: {len(after)} entries, cloud-only files {cloud_only_count(before[root.label])} "
-               f"before and {cloud_only_count(after)} after; {changes} changed")
-    return changed == 0
+               f"before and {cloud_only_count(after)} after; {diff.total} changed ({diff.added} added, "
+               f"{diff.removed} removed, {diff.modified} modified, {diff.downloaded} downloaded)")
+        if diff.downloaded:
+            problems.append(f"{root.label}: {diff.downloaded} cloud-only files became local during the scan. "
+                            "The scan never opens files, but it cannot tell what did; scan again once nothing is "
+                            "being opened there.")
+        elif diff.total > SYNC_TOLERANCE:
+            problems.append(f"{root.label}: {diff.total} entries changed during the scan, more than the "
+                            f"{SYNC_TOLERANCE} a background sync usually touches. Scan again when it settles.")
+        elif diff.total:
+            report(f"{root.label}: accepted {diff.total} changes made while the scan ran, as a sync does; "
+                   "the next scan picks them up")
+    return " ".join(problems) or None
 
 
 def cloud_only_count(snap: Snapshot) -> int:

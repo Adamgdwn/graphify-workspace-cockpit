@@ -6,6 +6,16 @@ changed, or fixed in that chunk.
 
 ---
 
+## Verified scans tolerate sync activity (2026-12-07)
+
+- A verified document or copy scan no longer fails because a synced folder
+  changed a few entries while it ran. It is still discarded when a
+  cloud-only file became local, or when more than 50 entries in one root
+  changed. The scan report counts added, removed, modified and downloaded
+  entries.
+
+---
+
 ## Session-start light check (2026-12-07)
 
 - `copies check [FOLDER]` lists the folder's copies from the stored scan,

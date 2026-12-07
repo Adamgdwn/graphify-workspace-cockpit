@@ -289,3 +289,35 @@ def test_the_cli_scan_writes_findings_the_file_scan_keeps(planted: dict, tmp_pat
     inventory.close()
     assert fingerprint == report["working_copies"][0]["fingerprint"] and status == "diverged"
     assert {pair["basis"] for pair in json.loads(detail)["pairs"]} == {"commits", "files"}
+
+
+def test_compare_snapshots_tells_a_download_from_sync_changes():
+    cloud, local = wc.CLOUD_ONLY | 0x20, 0x20
+    folder = wc._DIRECTORY | wc.CLOUD_ONLY
+    before = {"a.docx": (10, 1, cloud), "b.docx": (10, 1, local), "c.docx": (5, 1, local), "Shared": (0, 1, folder)}
+    after = {"a.docx": (10, 2, local), "b.docx": (12, 2, local), "d.docx": (3, 1, cloud), "Shared": (0, 2, wc._DIRECTORY)}
+    diff = wc.compare_snapshots(before, after)
+    # A folder that stops being a placeholder is OneDrive's business; only a file becoming local counts as a download.
+    assert (diff.added, diff.removed, diff.modified, diff.downloaded) == (1, 1, 3, 1)
+    assert diff.total == wc.snapshot_changes(before, after) == 5
+
+
+def test_verified_scan_accepts_a_sync_but_not_a_download_or_a_flood(tmp_path, monkeypatch):
+    org = tmp_path / "org"
+    org.mkdir()
+    root = wc.Root("org", org, "metadata")
+    before = {"org": {"kept.docx": (1, 1, 0x20)}}
+    lines: list[str] = []
+    afters = iter([
+        {"kept.docx": (1, 1, 0x20), "synced.docx": (2, 2, wc.CLOUD_ONLY)},  # one file arrived from the cloud
+        {"kept.docx": (1, 2, 0x20)},  # nothing moved
+        {f"moved-{n}.docx": (1, 1, 0x20) for n in range(wc.SYNC_TOLERANCE + 1)},  # a mass move mid-scan
+    ])
+    monkeypatch.setattr(wc, "metadata_snapshot", lambda path: next(afters))
+    assert wc.verification_problem([root], before, lines.append) is None
+    assert any("accepted 1 changes" in line for line in lines)
+    assert wc.verification_problem([root], before, lines.append) is None
+    assert "more than the" in wc.verification_problem([root], before, lines.append)
+    downloaded = {"org": {"kept.docx": (1, 1, wc.CLOUD_ONLY)}}
+    monkeypatch.setattr(wc, "metadata_snapshot", lambda path: {"kept.docx": (1, 1, 0x20)})
+    assert "became local" in wc.verification_problem([root], downloaded, lines.append)

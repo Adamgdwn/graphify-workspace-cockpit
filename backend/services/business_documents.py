@@ -135,8 +135,8 @@ def refresh_listing(index_file: Path, *, verify: bool, report: Callable[[str], N
            f"walked {counts.folders} folders ({counts.unreadable} unreadable, {counts.git_folders_skipped} git "
            f"folders skipped); {counts.cloud_only_files} cloud-only, never opened; {counts.secret_names_skipped} "
            f"secret-like names and {counts.hidden_skipped} hidden or lock files skipped")
-    if verify and not wc.verify_metadata(metadata, before, report):
-        raise ValueError("Document scan discarded after verification failed. A folder changed during the scan. Try again when it settles.")
+    if verify and (problem := wc.verification_problem(metadata, before, report)):
+        raise ValueError(f"Document scan discarded after verification failed. {problem}")
     with closing(connect_listing(output)) as conn:
         write_listing(conn, result)
     return result
