@@ -1,0 +1,71 @@
+/* Cockpit design tokens. The rules for using them are in
+   docs/2026-12-07-cockpit-design-guide.md. New and restyled CSS takes its
+   colours, type sizes, spacing and radii from here instead of raw values. */
+:root {
+  /* Surfaces, from back to front */
+  --gf-bg: #09131c;
+  --gf-bg-glow: #102431;
+  --gf-header: #0b1921;
+  --gf-strip: #0d1c25;
+  --gf-surface: #0d1d28;
+  --gf-surface-raised: #142732;
+  --gf-input: #10212b;
+  --gf-menu: #132630;
+  --gf-hover: #25404a;
+
+  /* Lines */
+  --gf-line: #2a404e;
+  --gf-line-strong: #42606c;
+
+  /* Text */
+  --gf-ink: #e5f1f5;
+  --gf-ink-soft: #b7cbd2;
+  --gf-muted: #a7bac4;
+  --gf-faint: #7f98a3;
+
+  /* Action and selection */
+  --gf-accent: #96e6d9;
+  --gf-accent-ink: #082428;
+  --gf-link: #9ce3d9;
+  --gf-selected-bg: #18373c;
+  --gf-selected-line: #3c6365;
+  --gf-selected-ink: #bdf8ed;
+  --gf-focus: #b4eee4;
+
+  /* Status and evidence tones */
+  --gf-documented: #84eee4;
+  --gf-good: #8fe3a8;
+  --gf-warn: #ffbf75;
+  --gf-danger: #ff9a8f;
+  --gf-info: #96c8ff;
+  --gf-proposed: #c1a6ff;
+
+  /* Type */
+  --gf-font: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --gf-font-mono: ui-monospace, Consolas, "SF Mono", monospace;
+  --gf-text-xs: 12px;
+  --gf-text-sm: 14px;
+  --gf-text-base: 15px;
+  --gf-text-md: 17px;
+  --gf-text-lg: 22px;
+  --gf-text-xl: clamp(26px, 2.4vw, 34px);
+  --gf-text-display: clamp(32px, 3.3vw, 52px);
+
+  /* Space */
+  --gf-space-1: 4px;
+  --gf-space-2: 8px;
+  --gf-space-3: 12px;
+  --gf-space-4: 16px;
+  --gf-space-5: 24px;
+  --gf-space-6: 32px;
+  --gf-space-7: 48px;
+
+  /* Shape and layout */
+  --gf-radius-control: 5px;
+  --gf-radius-menu: 8px;
+  --gf-radius-panel: 12px;
+  --gf-page-max: 1560px;
+  --gf-page-pad: clamp(16px, 3.6vw, 68px);
+  --gf-reading: 75ch;
+  --gf-shadow-menu: 0 10px 30px #02090dbf;
+}

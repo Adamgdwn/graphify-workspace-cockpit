@@ -25,6 +25,7 @@ Risk-triggering work includes production, deployment, authentication, authorizat
 ## Working Rules
 
 - Follow the repository standards. Prefer small diffs; do not move or rename core files unless asked; update docs in the same task as behavior changes.
+- For any cockpit screen or style change, follow `docs/2026-12-07-cockpit-design-guide.md`: use the tokens in `frontend/src/tokens.css`, check the screen in a browser, and update the guide's screen table.
 - Confirm the work matches the project's `use_case.primary` classification. Build the smallest useful thing in the safest durable way; Definition of Shipped is a separate evidence gate.
 - Use `docs/standards/context-hygiene-standard.md` for long sessions, scoped reads, compaction, and handoffs. Keep always-on checks short; trigger heavy governance, Graphify, plugin, MCP, and release checks by task risk or scope.
 - Do not silently skip required documentation or controls; record justified deviations as exceptions. Reassess governance when risk, autonomy, data sensitivity, or money movement changes.

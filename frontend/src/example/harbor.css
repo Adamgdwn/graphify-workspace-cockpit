@@ -1,5 +1,5 @@
 .harbor-atlas {
-  --ink:#e5f1f5; --muted:#a7bac4; --line:#2a404e; --aqua:#83e5da; --paper:#0c1922;
+  --ink:var(--gf-ink); --muted:var(--gf-muted); --line:var(--gf-line); --aqua:#83e5da; --paper:#0c1922;
   color-scheme:dark; color:var(--ink); background:radial-gradient(ellipse at 9% 4%,#102431 0,transparent 39%),#09131c;
   min-height:100vh; font-family:"Segoe UI",system-ui,sans-serif;
 }

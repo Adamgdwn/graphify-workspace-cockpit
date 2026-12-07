@@ -4,6 +4,7 @@ For ordinary scoped work, start with `git status --short`, this file, and the sp
 
 Additional rules:
 - Do not move or rename core files unless explicitly asked.
+- For any cockpit screen or style change, follow `docs/2026-12-07-cockpit-design-guide.md` (the same rule as in `AGENTS.md`).
 - Prefer small diffs over large rewrites.
 - When changing behavior, update docs in the same task.
 

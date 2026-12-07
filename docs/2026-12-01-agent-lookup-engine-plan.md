@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-03T16:34:00-06:00
-Status: Active. Plain search and reading remain the agent default. New cockpit features are paused by owner decision on 2026-12-03.
+Last updated: 2026-12-07T10:36:52-06:00
+Status: Active. Plain search and reading remain the agent default. New cockpit features are paused by owner decision on 2026-12-03. The cockpit's look and feel is being unified (owner decision 2026-12-07; see "Cockpit look and feel").
 Progress: Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) integration complete on 2026-12-03; Chunk 14 (retained, verified inventories) integration complete on 2026-12-03; Chunk 15 (Working Copies release comparisons) delivered from retained inventory
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
@@ -1976,6 +1976,31 @@ opened). The owner decides whether to build it, and how much.
   Reading text means opening local files in the business folder (read-only,
   never cloud-only ones). Document text would live in local state and could
   appear in agent answers as snippets. It never goes into git.
+
+### Cockpit look and feel
+
+Owner decision, 2026-12-07T10:36:52-06:00. Work on the cockpit moves to its
+look and feel, then to finishing its functions. The Mac has nothing to do for
+this. The owner will also use Codex for this work, so the rules live in the
+repository, not in any one agent's settings.
+
+- Screenshots of all 17 screens showed two looks: the navy and teal look of
+  Start here, My workspace, the Harbor example and Search, and an older grey
+  and blue-purple look on most Workspace tools. The main stylesheet had 827
+  hard-coded colours and no shared values. Scope's folder tree is visibly
+  misaligned, and the AI button covers content on every screen.
+- The owner chose direction A: one look for every screen, based on the newer
+  one. The alternatives were a light theme for documents and a denser dark
+  console look.
+- Step one is done: `docs/2026-12-07-cockpit-design-guide.md` (principles,
+  tokens, components, how to check a screen, and the order and status of
+  each screen) and `frontend/src/tokens.css` (shared values, loaded first).
+  `AGENTS.md` and `CLAUDE.md` both point to the guide. No screen changed
+  yet. The Harbor map stylesheet now takes its text and line colours from
+  the tokens, with the same values.
+- Next: Scope, then the AI button and connection status, then Command
+  Center, one screen per change, each checked in a browser and shown to the
+  owner.
 
 ## Open questions
 

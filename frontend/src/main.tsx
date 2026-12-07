@@ -2,6 +2,7 @@ import { lazy, StrictMode, Suspense, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { GuideNav } from "./components/GuideNav";
 import { personalWorkspace } from "./config";
+import "./tokens.css";
 import "./styles.css";
 
 const HarborAtlas = lazy(() => import("./example/HarborAtlas"));

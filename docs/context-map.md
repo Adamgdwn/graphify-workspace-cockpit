@@ -30,9 +30,10 @@ Keep these files compact. They should route to durable docs, not duplicate them.
 | Architectural convergence, system layer decisions, GAIL OS status, or Verandi | `docs/2026-07-08 - Architectural Convergence Handover.md` |
 | GAIL OS GraphFact extraction pipeline spec (SUPERSEDED — GAIL OS eliminated 2026-07-08) | `docs/specs/2026-06-28 - GAIL Graph Fact Import Boundary.md` (20E) — archive only, do not implement |
 | CNS endpoint list, query patterns, or SLA table | `docs/specs/2026-06-28 - Graphify Endpoint Family Map.md` |
-| Current plan, chunking, validation, or handoff | `docs/2026-12-01-agent-lookup-engine-plan.md` for the active scope and decisions. New cockpit features are paused. CNS work follows its separate plan above. |
+| Current plan, chunking, validation, or handoff | `docs/2026-12-01-agent-lookup-engine-plan.md` for the active scope and decisions. New cockpit features are paused; the cockpit's look is being unified screen by screen. CNS work follows its separate plan above. |
 | History of the paused relationship-map plan, including physical connections, gaps, and the decision overlay | `docs/relationship-map-plan.md` |
 | Workspace scope, folder tree selection, repo inclusion/exclusion, low-signal filtering, token-saving graph context | `docs/workspace-scope-and-signal-plan.md` |
+| Cockpit look and feel: colours, type, layout, components, screen-by-screen restyle status | `docs/2026-12-07-cockpit-design-guide.md` and `frontend/src/tokens.css` |
 | Fast restart after clearing or compaction | `AGENT_QUICKSTART.md` |
 | Source routing without generated output | `docs/ARCHITECTURE_MAP.md`, then `docs/FILE_SUMMARIES.md` |
 | Known issues or owner-review gates | `docs/KNOWN_ISSUES.md`, then relevant sections of `docs/stabilization-plan.md` |

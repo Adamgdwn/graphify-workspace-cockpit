@@ -6,6 +6,17 @@ changed, or fixed in that chunk.
 
 ---
 
+## Cockpit design guide (2026-12-07)
+
+- Added `docs/2026-12-07-cockpit-design-guide.md`, the rules for one cockpit
+  look: principles, colour and type tokens with checked contrast, page
+  structure, components, how to check a screen, and the order in which the
+  remaining screens move to the new look.
+- Added `frontend/src/tokens.css` with the shared values, loaded before all
+  other styles. The Harbor map uses it for text and line colours. No screen
+  looks different yet.
+- `AGENTS.md` and `CLAUDE.md` point every agent to the guide.
+
 ## Verified scans tolerate sync activity (2026-12-07)
 
 - A verified document or copy scan no longer fails because a synced folder
