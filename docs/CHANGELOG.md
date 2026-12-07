@@ -6,6 +6,15 @@ changed, or fixed in that chunk.
 
 ---
 
+## Session-start light check (2026-12-07)
+
+- `copies check [FOLDER]` lists the folder's copies from the stored scan,
+  with each copy's live branch, unpushed commits and uncommitted changes.
+  `--refresh-after HOURS` refreshes an old scan first; `--hook` is for agent
+  session start and never blocks it. It only reports.
+
+---
+
 ## GraphFact import outcomes (2026-12-03)
 
 - GraphFact batches count applied, skipped and rejected records separately.

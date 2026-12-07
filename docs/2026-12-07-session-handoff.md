@@ -25,9 +25,12 @@ publication are on hold. Plain search and reading stay the agent default.
   work is done, so nothing is left unpushed on one computer. This replaces
   the 2026-12-03 rule that other machines use task branches and only Windows
   merges.
-- **Light check at agent session start: approved.** A refresh when a
-  session starts is enough; nothing runs in the background. See the plan
-  section "Session-start light check" for what was built.
+- **Light check at agent session start: approved and built.** A refresh
+  when a session starts is enough; nothing runs in the background. Every
+  Claude Code session on Windows now runs `copies check --hook
+  --refresh-after 24` (user settings). The copy scan now skips the Codex
+  work area, which had buried the 8 real copy groups under 160 from test
+  leftovers. See the plan section "Session-start light check".
 - **Document text: size it before deciding.** The sizing is in the plan
   section "Reading business document text: sizing".
 - **Linux:** off for the day; its items wait.

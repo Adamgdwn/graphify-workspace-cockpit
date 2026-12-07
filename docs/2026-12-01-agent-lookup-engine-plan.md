@@ -1900,6 +1900,32 @@ Linux's interactive document check remains deferred.
 - History is not rewritten for the old mention of the coordination project's
   name. The owner asked what it removed; the recommendation is to leave it.
 
+### Session-start light check
+
+Built and integrated on Windows on 2026-12-07.
+
+- `python -m backend.lookup copies check [FOLDER]` finds the folder, or the
+  project folder containing it, in the stored copy inventory. It then reads
+  the live git state of only that group's copies: branch, unpushed commits
+  and uncommitted changes. Metadata roots are never opened. A folder with no
+  recorded copies prints nothing.
+- `--refresh-after HOURS` first runs the verified copy scan
+  (`copies scan --verify`) when the stored scan is older than that. A lock
+  file beside the inventory stops two sessions refreshing at once. Nothing
+  runs in the background.
+- `--hook` reads the folder from the session hook's JSON, sends scan output
+  to stderr and always exits 0, so a session never fails to start.
+- The Windows user settings run it for every Claude Code session that starts
+  or resumes, with `--refresh-after 24`: the first session of the day pays
+  for the refresh, and later ones take 1 to 3 seconds. The Mac's Codex agent
+  and Linux have no hook yet.
+- The first real refresh took 4.5 minutes and found 168 copy groups. 160 of
+  them came from 3,458 leftover test and scratch folders under
+  `Documents/Codex`, the Codex agent's work area. That folder is now
+  excluded from the profile root in the local `working-copy-roots.json`
+  (backup kept beside it). The rescan took 27 seconds: 71 projects, 8 copy
+  groups (3 diverged, 5 stale), and the metadata root unchanged.
+
 ### Reading business document text: sizing
 
 Sized on 2026-12-07 from the Windows listing (metadata only, nothing
@@ -2096,3 +2122,8 @@ opened). The owner decides whether to build it, and how much.
 - 2026-12-07: Before the 4 December branch was fast-forwarded into `main`,
   the backend suite passed with 454 tests (`STATE_DIR` in a scratch
   folder). The document-text sizing read only the local listing database.
+- 2026-12-07: Session-start light check. The backend suite passed with 462
+  tests (8 new). The hook command was pipe-tested from the home folder with
+  a session's JSON and printed the DirectLink copy group. A folder without
+  copies printed nothing. Ruff is not installed in the backend environment,
+  so lint was not run.

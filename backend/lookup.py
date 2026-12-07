@@ -8,7 +8,7 @@ Run from the repository root with the backend environment's Python:
     python -m backend.lookup findings overlap|gap [--all]
     python -m backend.lookup index add ROOT [--name NAME] | refresh [NAME ...] | remove NAME | list
     python -m backend.lookup index scan [--semantic [--model NAME]] | baseline
-    python -m backend.lookup copies scan [--verify] | roots
+    python -m backend.lookup copies scan [--verify] | roots | check [FOLDER] [--refresh-after HOURS] [--hook]
     python -m backend.lookup documents scan [--verify]
     python -m backend.lookup search "proposal" --kind business [--repo ROOT]
     python -m backend.lookup mcp
@@ -22,12 +22,14 @@ document listing can be refreshed here or from the local cockpit scan button.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import sys
 import tempfile
 import time
 from collections import Counter
+from datetime import timedelta
 from pathlib import Path
 from typing import Literal, Sequence
 
@@ -36,6 +38,7 @@ from pydantic import ValidationError
 from backend.config import LOOKUP_INDEX_FILE
 from backend.services import business_documents as documents
 from backend.services import findings as findings_store
+from backend.services import light_check
 from backend.services import lookup_index as index
 from backend.services import semantic_findings
 from backend.services import working_copies as copies
@@ -171,6 +174,14 @@ def build_parser() -> argparse.ArgumentParser:
     copy_scan.add_argument("--verify", action="store_true",
                            help="save results only if the metadata roots match their pre-scan snapshots")
     copy_actions.add_parser("roots", help="show the configured roots and their modes")
+    copy_check = copy_actions.add_parser(
+        "check", help="the light check: list this folder's copies from the stored scan with their live git state")
+    copy_check.add_argument("folder", nargs="?", type=Path, help="default: the current folder")
+    copy_check.add_argument("--refresh-after", type=float, metavar="HOURS",
+                            help="first run the verified scan when the stored one is older than this")
+    copy_check.add_argument("--hook", action="store_true",
+                            help="agent session start: read the folder from the hook's JSON on stdin, send scan "
+                                 "output to stderr and always exit 0")
 
     docs = commands.add_parser("documents", help="list business documents by name from the metadata roots in "
                                                  "working-copy-roots.json (no file is opened)")
@@ -199,6 +210,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "index":
         return _manage_index(args)
     if args.command == "copies":
+        if args.action == "check" and args.hook:
+            try:
+                _copies(args)
+            except Exception as error:  # a session start must never fail on the light check
+                print(f"light check skipped: {error}", file=sys.stderr)
+            return 0
         return _copies(args)
     if args.command == "documents":
         return _documents(args)
@@ -299,6 +316,8 @@ def _copies(args: argparse.Namespace) -> int:
     except (OSError, ValueError) as error:
         print(f"{roots_file.name}: {error}", file=sys.stderr)
         return 2
+    if args.action == "check":
+        return _light_check(args, roots)
     if args.action == "roots":
         for root in roots:
             print(f"{root.label}: {root.mode}, {len(root.exclude)} excluded folders  {root.path}")
@@ -327,6 +346,51 @@ def _copies(args: argparse.Namespace) -> int:
         print("\n".join(copy_status.describe(result.folders, statuses[position])
                         + copy_authors.who_lines(result.folders, authors[position])))
     return 0
+
+
+REFRESH_LOCK_STALE_S = 15 * 60
+
+
+def _light_check(args: argparse.Namespace, roots: Sequence[copies.Root]) -> int:
+    folder = args.folder or (_hook_folder() if args.hook else None) or Path.cwd()
+    inventory_path = copies.inventory_path(args.index)
+    now = light_check.utc_now()
+    if args.refresh_after is not None and light_check.needs_refresh(
+            inventory_path, now, timedelta(hours=args.refresh_after)):
+        _refresh_copies(args, quiet=args.hook)
+    for line in light_check.check(roots, inventory_path, folder, light_check.utc_now()):
+        print(line)
+    return 0
+
+
+def _hook_folder() -> Path | None:
+    """The session's folder from a hook's JSON on stdin (Claude Code sends ``cwd``)."""
+    try:
+        data = json.loads(sys.stdin.read() or "{}")
+    except (OSError, ValueError):
+        return None
+    cwd = data.get("cwd") if isinstance(data, dict) else None
+    return Path(cwd) if isinstance(cwd, str) and cwd else None
+
+
+def _refresh_copies(args: argparse.Namespace, *, quiet: bool) -> None:
+    """The verified copy scan, once at a time: a second session starting meanwhile skips it."""
+    lock = copies.inventory_path(args.index).with_name("working-copies.refresh.lock")
+    try:
+        if lock.exists() and time.time() - lock.stat().st_mtime > REFRESH_LOCK_STALE_S:
+            lock.unlink()
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+    except OSError:
+        return
+    scan = argparse.Namespace(index=args.index, action="scan", verify=True)
+    try:
+        with contextlib.redirect_stdout(sys.stderr) if quiet else contextlib.nullcontext():
+            status = _copies(scan)
+        if status and quiet:
+            print("Light check: the copy scan refresh did not complete; results are from the last scan.")
+    finally:
+        lock.unlink(missing_ok=True)
 
 
 CopyComparison = tuple[list[copy_status.GroupStatus], list[dict[int, copy_authors.CopyAuthors]]]
