@@ -135,7 +135,7 @@ export default function App({ route }: { route: string }) {
         {active === "map" ? <div className="guide-toolbar">
           <DataSource example={false} view="map"/>
           <p>Select a group to see the files and connections in your workspace graph.</p>
-        </div> : tool && active !== "scope" && <div className="guide-toolbar"><p><strong>{tool.label}</strong> · {tool.guide}</p></div>}
+        </div> : tool && <div className="guide-toolbar"><p><strong>{tool.label}</strong> · {tool.guide}</p></div>}
         <main className="cockpit-content">
           <Suspense fallback={<div className="tab-loading">Loading…</div>}>
             {active === "dashboard" && <ErrorBoundary tabName="Command Center"><Dashboard onNavigate={navigate} onNavigateMapContext={navigateToMapContext} /></ErrorBoundary>}

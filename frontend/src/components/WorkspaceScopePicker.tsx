@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { apiErrorMessage, apiFetch } from "../api/client";
 import { useToast } from "./Toast";
 import { WorkingStatus } from "./WorkingStatus";
+import "./workspaceScope.css";
 
 type WorkspaceScopeState = "included" | "excluded" | "partial";
 
@@ -231,7 +232,7 @@ export function WorkspaceScopePicker({
   mode = "settings",
   title = "Workspace Scope",
   intro = "Choose a parent folder, inspect the bounded repo tree, select included folders, and generate a scoped map.",
-  generateLabel = "Generate Map",
+  generateLabel = "Generate map",
   autoInspectSavedProfile,
   restoreSavedSelection,
   initialRoot,
@@ -275,12 +276,25 @@ export function WorkspaceScopePicker({
     && !selectionEstimateExceedsEvidenceLimit
   );
   const draftRoot = scope?.root.path ?? rootInput.trim();
+  // Folders ignored by default (caches, .git, generated output) are not the
+  // owner's choice, so they do not make the selection differ from the saved one.
+  const defaultExcluded = useMemo(
+    () => new Set(scope ? collectScopePaths(scope.tree, isDefaultExcludedNode) : []),
+    [scope],
+  );
+  const sameChoices = useCallback(
+    (current: Iterable<string>, saved: Iterable<string>) => samePathList(
+      Array.from(current).filter((path) => !defaultExcluded.has(path)),
+      Array.from(saved).filter((path) => !defaultExcluded.has(path)),
+    ),
+    [defaultExcluded],
+  );
   const hasUnsavedScopeChanges = Boolean(
     profile
     && (
       draftRoot !== profile.root
       || !samePathList(included, profile.included_paths)
-      || !samePathList(excluded, profile.excluded_paths)
+      || !sameChoices(excluded, profile.excluded_paths)
       || profileName.trim() !== profile.profile_name
     ),
   );
@@ -311,13 +325,13 @@ export function WorkspaceScopePicker({
       profile
       && draftRoot === profile.root
       && samePathList(included, profile.included_paths)
-      && samePathList(excluded, profile.excluded_paths)
+      && sameChoices(excluded, profile.excluded_paths)
     ) {
       setProfileName(profile.profile_name);
       return;
     }
     setProfileName(draftProfileNameForSelection(included));
-  }, [draftRoot, excluded, included, profile, profileNameTouched]);
+  }, [draftRoot, excluded, included, profile, profileNameTouched, sameChoices]);
 
   const inspectRoot = useCallback(async (root: string, nextProfile: WorkspaceScopeProfile | null = null) => {
     const path = root.trim();
@@ -539,231 +553,202 @@ export function WorkspaceScopePicker({
     const checked = !isExcluded && (included.has(node.path) || parentChecked);
     const state = isExcluded ? "excluded" : checked ? "included" : "available";
     const isOpen = expanded.has(node.path);
+    const hasChildren = node.children.length > 0;
     const label = scopePathLabel(node);
     const meta = [
       node.project_type,
-      `${node.estimated_file_count.toLocaleString()} files`,
+      `${node.estimated_file_count.toLocaleString()} ${node.estimated_file_count === 1 ? "file" : "files"}`,
       node.estimated_excluded_count > 0 ? `${node.estimated_excluded_count.toLocaleString()} ignored` : null,
-    ].filter(Boolean).join(" - ");
+    ].filter(Boolean).join(" · ");
 
     return (
-      <div key={node.path} className={`scope-node scope-node-${state}${disabled ? " scope-node-disabled" : ""}`} style={{ "--scope-depth": depth } as CSSProperties}>
-        <div className="scope-node-main">
+      <div key={node.path}>
+        <div
+          className="scope-row"
+          data-state={state}
+          data-disabled={disabled || undefined}
+          style={{ "--scope-depth": depth } as CSSProperties}
+        >
           <button
             type="button"
-            className="scope-expand-btn"
+            className="scope-expand"
             onClick={() => toggleExpanded(node.path)}
-            disabled={node.children.length === 0}
-            aria-label={isOpen ? "Collapse folder" : "Expand folder"}
+            disabled={!hasChildren}
+            aria-expanded={hasChildren ? isOpen : undefined}
+            aria-label={`${isOpen ? "Collapse" : "Expand"} ${label}`}
           >
-            {node.children.length > 0 ? (isOpen ? "v" : ">") : ""}
+            <span aria-hidden="true">›</span>
           </button>
-          <label className="scope-node-toggle">
+          <label className="scope-toggle">
             <input
               type="checkbox"
               checked={checked}
               disabled={disabled}
               onChange={(event) => togglePath(node, event.target.checked)}
             />
-            <span className="scope-node-label">{label}</span>
+            <span className="scope-name">{label}</span>
+            <span className="scope-meta">{meta || node.kind}</span>
+            {disabled ? (
+              <span className="gf-chip" data-tone="muted">Ignored</span>
+            ) : isExcluded ? (
+              <span className="gf-chip" data-tone="warn">Left out</span>
+            ) : null}
+            {(node.reasons.length > 0 || node.warnings.length > 0) && (
+              <span className="scope-why">
+                {node.reasons.join(" ")}
+                {node.warnings.map((warning) => <span key={warning} data-tone="warn"> {warning}</span>)}
+              </span>
+            )}
           </label>
-          <span className={`scope-state-badge scope-state-${state}`}>{disabled ? "ignored" : state}</span>
         </div>
-        <div className="scope-node-meta">
-          {meta || node.kind}
-          {node.warnings.map((warning) => (
-            <span key={warning} className="scope-node-warning">{warning}</span>
-          ))}
-        </div>
-        {node.reasons.length > 0 && (
-          <div className="scope-node-reasons">
-            {node.reasons.map((reason) => (
-              <span key={reason}>{reason}</span>
-            ))}
-          </div>
-        )}
-        {node.children.length > 0 && isOpen && (
-          <div className="scope-node-children">
-            {node.children.map((child) => renderNode(child, depth + 1, checked, isExcluded))}
-          </div>
-        )}
+        {hasChildren && isOpen && node.children.map((child) => renderNode(child, depth + 1, checked, isExcluded))}
       </div>
     );
   }
 
-  const treePanel = (
-    <div className="scope-tree-panel">
-      <div className="scope-tree-panel-head">
-        <span>Workspace folders</span>
-        <span className="settings-mono">
-          {inspecting
-            ? "Loading tree..."
-            : scope
-            ? `${includedCount.toLocaleString()} selected`
-            : "No tree loaded"}
-        </span>
-      </div>
-      {scope ? (
-        <div className="scope-tree">
-          {renderNode(scope.tree)}
-        </div>
-      ) : (
-        <div className="scope-empty-tree">
-          {inspecting ? (
-            <WorkingStatus label="Inspecting folders" detail={rootInput || suggestedInitialRoot} />
-          ) : (
-            <div className="scope-empty-row">
-              <span>Inspect a parent folder to see its folders here.</span>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-
   return (
-    <section className={mode === "startup" ? "scope-picker scope-picker-startup" : "settings-section scope-picker"}>
-      <div className="settings-section-title">
-        {title}
+    <div className="gf-page">
+      <header className="gf-page-head">
+        <div>
+          <h1>{title}</h1>
+          <p>{intro}</p>
+        </div>
         {hasDraftSelection ? (
-          <span className="scope-draft-pill">Draft</span>
+          <span className="gf-chip" data-tone="warn">Unsaved changes</span>
         ) : profile ? (
-          <span className="scope-saved-pill">Saved</span>
+          <span className="gf-chip" data-tone="good">Saved</span>
         ) : null}
-      </div>
-      <p className="settings-dim" style={{ marginBottom: 10 }}>{intro}</p>
+      </header>
 
-      <form className="settings-upload-form scope-root-form" onSubmit={handleInspect}>
-        <select
-          className="settings-mono-input scope-root-select"
-          value={rootOptions.includes(selectedRootOption) ? selectedRootOption : ""}
-          onChange={(event) => handleRootOption(event.target.value)}
-          aria-label="Suggested workspace roots"
-        >
-          <option value="">Choose a parent folder…</option>
-          {rootOptions.map((option) => (
-            <option key={option} value={option}>{option}</option>
-          ))}
-        </select>
-        <input
-          className="settings-mono-input scope-root-input"
-          value={rootInput}
-          onChange={(event) => { setRootInput(event.target.value); setSelectedRootOption(""); }}
-          placeholder={suggestedInitialRoot || "Choose a local folder path"}
-          type="text"
-          aria-label="Exact workspace path"
-        />
-        <button type="submit" className="settings-upload-btn" disabled={inspecting || !rootInput.trim()}>
-          {inspecting ? "Inspecting..." : "Inspect Folder"}
-        </button>
+      <form onSubmit={handleInspect}>
+        <label className="gf-label" htmlFor={`workspace-root-${mode}`}>Parent folder</label>
+        <div className="scope-root-form">
+          <select
+            className="gf-input"
+            value={rootOptions.includes(selectedRootOption) ? selectedRootOption : ""}
+            onChange={(event) => handleRootOption(event.target.value)}
+            aria-label="Suggested parent folders"
+          >
+            <option value="">Choose a suggested folder…</option>
+            {rootOptions.map((option) => (
+              <option key={option} value={option}>{option}</option>
+            ))}
+          </select>
+          <input
+            id={`workspace-root-${mode}`}
+            className="gf-input gf-mono"
+            value={rootInput}
+            onChange={(event) => { setRootInput(event.target.value); setSelectedRootOption(""); }}
+            placeholder={suggestedInitialRoot || "Paste a local folder path"}
+            type="text"
+          />
+          <button type="submit" className="gf-btn" disabled={inspecting || !rootInput.trim()}>
+            {inspecting ? "Inspecting…" : "Inspect folder"}
+          </button>
+        </div>
       </form>
 
-      {treePanel}
+      <section className="gf-panel" aria-label="Folders">
+        <div className="gf-panel-head">
+          <span className="gf-panel-title">Folders</span>
+          <span className="scope-meta">
+            {inspecting
+              ? "Loading folders…"
+              : scope
+              ? `${includedCount.toLocaleString()} selected · ${excludedCount.toLocaleString()} ignored`
+              : "Nothing inspected yet"}
+          </span>
+        </div>
+        {scope ? (
+          <div className="scope-tree">{renderNode(scope.tree)}</div>
+        ) : (
+          <div className="scope-tree-empty">
+            {inspecting
+              ? <WorkingStatus label="Inspecting folders" detail={rootInput || suggestedInitialRoot} />
+              : "Choose a parent folder above, then select Inspect folder to list the folders inside it."}
+          </div>
+        )}
+      </section>
 
-      {(scope || profile) && (
-        <div className="scope-summary">
-          <span className="settings-mono settings-break">{draftRoot || profile?.root}</span>
-          <span>{includedCount.toLocaleString()} selected paths</span>
-          <span>{excludedCount.toLocaleString()} ignored paths</span>
-          <span>{hasDraftSelection ? "unsaved draft" : profile ? "saved profile" : "no folders selected"}</span>
+      {scope && (
+        <div className="gf-stats">
+          <div className="gf-stat">
+            <strong>{selectedTotals.estimatedFiles.toLocaleString()}</strong>
+            <span>source files, estimated</span>
+          </div>
+          <div className="gf-stat">
+            <strong>{includedCount.toLocaleString()}</strong>
+            <span>{includedCount === 1 ? "folder selected" : "folders selected"}</span>
+          </div>
+          <div className="gf-stat">
+            <strong>{selectedTotals.ignoredByDefault.toLocaleString()}</strong>
+            <span>paths ignored by default</span>
+          </div>
         </div>
       )}
+      {scope && selectedTotals.missingSelected > 0 && (
+        <p className="gf-message" data-tone="info">
+          {selectedTotals.missingSelected.toLocaleString()} selected folder{selectedTotals.missingSelected === 1 ? " is" : "s are"} deeper than this list shows, so {selectedTotals.missingSelected === 1 ? "its" : "their"} files are not in the estimate.
+        </p>
+      )}
+      {scope && (selectionEstimateExceedsEvidenceLimit || selectionEstimateApproachesEvidenceLimit) && (
+        <p className="gf-message" data-tone={selectionEstimateExceedsEvidenceLimit ? "danger" : "warn"}>
+          This selection has about {selectedTotals.estimatedFiles.toLocaleString()} source files. The evidence view shows at most {EVIDENCE_NODE_LIMIT.toLocaleString()} items, so choose fewer folders if you need every file on the map at once.
+        </p>
+      )}
 
-      <div className="scope-profile-row">
-        <label className="settings-label" htmlFor={`workspace-profile-name-${mode}`}>Profile</label>
-        <input
-          id={`workspace-profile-name-${mode}`}
-          className="settings-mono-input"
-          value={profileName}
-          onChange={(event) => {
-            setProfileNameTouched(true);
-            setProfileName(event.target.value);
-          }}
-          placeholder="Workspace Scope"
-        />
+      <div className="scope-finish">
+        <div>
+          <label className="gf-label" htmlFor={`workspace-profile-name-${mode}`}>Scope name</label>
+          <input
+            id={`workspace-profile-name-${mode}`}
+            className="gf-input"
+            value={profileName}
+            onChange={(event) => {
+              setProfileNameTouched(true);
+              setProfileName(event.target.value);
+            }}
+            placeholder="Workspace Scope"
+          />
+        </div>
+        <div className="scope-finish-actions">
+          {generateDisabledReason && <p className="gf-help">{generateDisabledReason}</p>}
+          {mode === "settings" && (
+            <button
+              type="button"
+              className="gf-btn"
+              onClick={handleSaveOnly}
+              disabled={saving || generating || Boolean(generateDisabledReason)}
+            >
+              {saving ? "Saving…" : "Save scope"}
+            </button>
+          )}
+          <button
+            type="button"
+            className="gf-btn gf-btn-primary"
+            onClick={handleGenerate}
+            disabled={saving || generating || Boolean(generateDisabledReason)}
+          >
+            {generating ? "Generating…" : generateLabel}
+          </button>
+        </div>
       </div>
 
       {scope && (
-        <>
-          <div className="scope-count-grid">
-            <div>
-              <span className="scope-count-value">{selectedTotals.estimatedFiles.toLocaleString()}</span>
-              <span className="scope-count-label">estimated source files</span>
-            </div>
-            <div>
-              <span className="scope-count-value">{includedCount.toLocaleString()}</span>
-              <span className="scope-count-label">selected folders</span>
-            </div>
-            <div>
-              <span className="scope-count-value">{selectedTotals.ignoredByDefault.toLocaleString()}</span>
-              <span className="scope-count-label">default-ignored paths</span>
-            </div>
-          </div>
-          {selectedTotals.missingSelected > 0 && (
-            <p className="settings-dim scope-count-note">
-              {selectedTotals.missingSelected.toLocaleString()} selected path{selectedTotals.missingSelected === 1 ? "" : "s"} are outside the inspected summary depth, so their file estimates are not included here.
-            </p>
-          )}
-          {(selectionEstimateExceedsEvidenceLimit || selectionEstimateApproachesEvidenceLimit) && (
-            <p className={`${selectionEstimateExceedsEvidenceLimit ? "settings-err" : "settings-warn-box"} scope-count-note`}>
-              This selection has about {selectedTotals.estimatedFiles.toLocaleString()} source files before graph generation. Evidence view is capped at {EVIDENCE_NODE_LIMIT.toLocaleString()} visible nodes; choose fewer folders before generating if you need the full file-level map at once.
-            </p>
-          )}
-          <div className="scope-toolbar">
-            <span className="settings-dim">
-              Current selection: {includedCount.toLocaleString()} selected, {excludedCount.toLocaleString()} ignored
-              {generateDisabledReason ? ` - ${generateDisabledReason}` : ""}
-            </span>
-            <div className="scope-actions">
-              {mode === "settings" && (
-                <button
-                  type="button"
-                  className="settings-upload-btn settings-secondary-btn"
-                  onClick={handleSaveOnly}
-                  disabled={saving || generating || Boolean(generateDisabledReason)}
-                >
-                  {saving ? "Saving..." : "Save Scope"}
-                </button>
-              )}
-              <button
-                type="button"
-                className="settings-upload-btn"
-                onClick={handleGenerate}
-                disabled={saving || generating || Boolean(generateDisabledReason)}
-              >
-                {generating ? "Generating..." : generateLabel}
-              </button>
-            </div>
-          </div>
-          <div className="scope-patterns">
-            <span className="settings-label">Default ignores</span>
-            <span>{scope.exclude_patterns.join(", ")}</span>
-          </div>
-        </>
+        <details className="gf-details">
+          <summary>Always ignored</summary>
+          <p className="gf-mono">{scope.exclude_patterns.join(", ")}</p>
+        </details>
       )}
 
-      {!scope && (
-        <div className="scope-toolbar">
-          <span className="settings-dim">{generateDisabledReason}</span>
-          <div className="scope-actions">
-            <button type="button" className="settings-upload-btn" disabled>
-              {generateLabel}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {!scope && !error && (
-        <p className="settings-dim">No folder inspected yet.</p>
-      )}
-      {message && <p className="settings-ok">{message}</p>}
+      {message && <p className="gf-message" data-tone="good" role="status">{message}</p>}
       {generating && (
         <WorkingStatus
           label="Generating workspace map"
           detail={message || "Watching the scoped rebuild"}
         />
       )}
-      {error && <p className="settings-err">{error}</p>}
-    </section>
+      {error && <p className="gf-message" data-tone="danger" role="alert">{error}</p>}
+    </div>
   );
 }

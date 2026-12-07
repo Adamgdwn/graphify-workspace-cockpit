@@ -6,6 +6,18 @@ changed, or fixed in that chunk.
 
 ---
 
+## Scope on the new look (2026-12-07)
+
+- The Scope screen uses the design guide: one-line folder rows with the
+  name, file counts and an "Ignored" or "Left out" label together, no inner
+  scrolling, larger text, the guide strip, and **Generate map** as the one
+  primary button.
+- "Unsaved changes" no longer shows when nothing was changed. Folders that
+  every scan ignores (caches, `.git`, generated output) are left out of the
+  comparison with the saved scope.
+- Added `frontend/src/ui.css` with the shared component classes from the
+  guide, and removed Scope's old rules from the main stylesheet.
+
 ## Cockpit design guide (2026-12-07)
 
 - Added `docs/2026-12-07-cockpit-design-guide.md`, the rules for one cockpit

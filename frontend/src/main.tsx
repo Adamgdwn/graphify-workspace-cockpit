@@ -4,6 +4,7 @@ import { GuideNav } from "./components/GuideNav";
 import { personalWorkspace } from "./config";
 import "./tokens.css";
 import "./styles.css";
+import "./ui.css";
 
 const HarborAtlas = lazy(() => import("./example/HarborAtlas"));
 const StartHere = lazy(() => import("./example/StartHere"));

@@ -125,6 +125,17 @@ empty state inside the page flow, not in a full-height dark box.
 
 ## Components
 
+The shared classes for these live in `frontend/src/ui.css`, loaded after the
+old stylesheet: `gf-page` and `gf-page-head` (the tool screen container and
+its title), `gf-btn` and `gf-btn-primary`, `gf-label`, `gf-input`, `gf-help`,
+`gf-panel` with `gf-panel-head`, `gf-panel-title` and `gf-panel-body`,
+`gf-chip` (tone through `data-tone="good|warn|danger|info|muted"`),
+`gf-stats` and `gf-stat`, `gf-message` (also toned) and `gf-details`. A
+screen-specific stylesheet sits beside its component (for example
+`components/workspaceScope.css`) and holds only what the shared classes do
+not cover. When a screen moves over, delete its old rules from
+`frontend/src/styles.css`.
+
 - **Primary button.** One per view, for the main action. `--gf-accent`
   fill, `--gf-accent-ink` text, weight 650, 10 by 15 px padding, 5 px
   corners. Example: **Choose workspace folders →** on Start here.
@@ -185,7 +196,9 @@ README come only from the Harbor example pages (`#start`, `#explore`,
 `#harbor-search`).
 
 Stop the servers when finished; nothing should keep running in the
-background.
+background. On Windows, stopping the shell that started them can leave the
+`node` (port 5173) or `python` (port 8000) process running: check the ports
+and end those processes too.
 
 ## Moving screens to the new look
 
@@ -202,7 +215,7 @@ the same screen.
 | — | My workspace | `?workspace#start` | Done | — |
 | — | Harbor example map | `#explore` | Done | — |
 | — | Search records | `#search`, `#harbor-search` | Done | — |
-| 1 | Scope | `#scope` | In progress (Claude Code, Windows, 2026-12-07) | Tree checkboxes float away from their folders; the list scrolls inside the page; no guide strip; full Windows paths |
+| 1 | Scope | `#scope` | Built 2026-12-07, waiting for the owner's look | Tree checkboxes float away from their folders; the list scrolls inside the page; no guide strip; full Windows paths |
 | 2 | AI button and connection status | all screens | To do | Button covers content mid-screen; status is an unlabelled dot |
 | 3 | Command Center | `#dashboard` | To do | Narrow, left-aligned; title-case labels; older colours |
 | 4 | Findings and Working copies | `#findings` | To do | Tiny text; content in a small scrolling box; long paths repeated in next steps |

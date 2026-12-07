@@ -1998,9 +1998,16 @@ repository, not in any one agent's settings.
   `AGENTS.md` and `CLAUDE.md` both point to the guide. No screen changed
   yet. The Harbor map stylesheet now takes its text and line colours from
   the tokens, with the same values.
-- Next: Scope, then the AI button and connection status, then Command
-  Center, one screen per change, each checked in a browser and shown to the
-  owner.
+- Scope was rebuilt on the new look the same day. Its folder rows were
+  misaligned because each row spread three parts across the full width, so
+  the folder name sat mid-page; the tree also scrolled inside the page. Rows
+  are now one line with the name, file counts and an "Ignored" or "Left out"
+  label together, and the page scrolls as a whole. "Unsaved changes" used to
+  show on every visit, because folders ignored by default (such as a new
+  cache folder) counted as a change; they no longer do. Shared component
+  classes are in `frontend/src/ui.css`.
+- Next: the AI button and connection status, then Command Center, one
+  screen per change, each checked in a browser and shown to the owner.
 
 ## Open questions
 

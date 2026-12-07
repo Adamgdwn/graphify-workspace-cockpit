@@ -1,0 +1,46 @@
+/* Scope screen: choosing the code folders on the workspace map.
+   Shared parts come from ui.css; this file holds only the folder form and tree. */
+
+.scope-root-form { display: grid; grid-template-columns: minmax(180px, 300px) minmax(0, 1fr) auto; gap: var(--gf-space-2); align-items: center; }
+
+.scope-tree { padding: var(--gf-space-2) 0; }
+.scope-tree-empty { padding: var(--gf-space-5) var(--gf-space-4); color: var(--gf-muted); font-size: var(--gf-text-sm); }
+
+.scope-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--gf-space-2);
+  min-height: 36px;
+  padding: 2px var(--gf-space-4) 2px calc(var(--gf-space-3) + var(--scope-depth, 0) * 22px);
+  border-top: 1px solid transparent;
+}
+.scope-row:hover { background: var(--gf-surface-raised); }
+.scope-expand {
+  width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px;
+  background: none; color: var(--gf-ink-soft); font-size: 20px; font-weight: 600; line-height: 1; cursor: pointer;
+}
+.scope-expand:hover { color: var(--gf-ink); background: var(--gf-hover); }
+.scope-expand:disabled { visibility: hidden; }
+.scope-expand span { display: inline-block; transition: transform 0.12s; }
+.scope-expand[aria-expanded="true"] span { transform: rotate(90deg); }
+
+.scope-toggle { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px var(--gf-space-3); min-width: 0; cursor: pointer; }
+.scope-toggle .gf-chip { align-self: center; }
+.scope-toggle input { align-self: center; width: 16px; height: 16px; margin: 0; accent-color: var(--gf-accent); }
+.scope-name { font-weight: 600; color: var(--gf-ink); overflow-wrap: anywhere; }
+.scope-meta { color: var(--gf-muted); font-size: var(--gf-text-sm); }
+.scope-why { flex-basis: 100%; padding-left: 28px; color: var(--gf-muted); font-size: var(--gf-text-xs); }
+.scope-why [data-tone="warn"] { color: var(--gf-warn); }
+
+.scope-row[data-state="excluded"] .scope-name { color: var(--gf-muted); font-weight: 400; }
+.scope-row[data-disabled="true"] .scope-toggle { cursor: not-allowed; }
+
+.scope-finish { display: grid; grid-template-columns: minmax(0, 420px) 1fr; align-items: end; gap: var(--gf-space-4); }
+.scope-finish-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--gf-space-3); }
+.scope-finish-actions .gf-help { margin: 0; }
+
+@media (max-width: 760px) {
+  .scope-root-form, .scope-finish { grid-template-columns: minmax(0, 1fr); }
+  .scope-finish-actions { justify-content: flex-start; }
+}

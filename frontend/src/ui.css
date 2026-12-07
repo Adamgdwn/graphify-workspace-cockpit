@@ -1,0 +1,89 @@
+/* Shared cockpit components. Rules: docs/2026-12-07-cockpit-design-guide.md.
+   Values come from tokens.css. A screen moved to the new look uses these
+   classes instead of its own copies. */
+
+/* Page: the tool screen container. The app shell's padding is dropped so the
+   content lines up with the header. */
+.cockpit-content:has(.gf-page) {
+  padding: 0;
+  background: radial-gradient(ellipse at 9% 0%, var(--gf-bg-glow) 0, transparent 39%), var(--gf-bg);
+}
+.gf-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gf-space-5);
+  max-width: var(--gf-page-max);
+  margin: 0 auto;
+  padding: var(--gf-space-6) var(--gf-page-pad) var(--gf-space-7);
+  color: var(--gf-ink);
+  font-family: var(--gf-font);
+  font-size: var(--gf-text-base);
+  line-height: 1.5;
+}
+.gf-page :focus-visible { outline: 2px solid var(--gf-focus); outline-offset: 2px; }
+.gf-page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--gf-space-4); }
+.gf-page-head h1 { margin: 0; font-size: var(--gf-text-xl); font-weight: 650; letter-spacing: -0.035em; line-height: 1.15; }
+.gf-page-head p { margin: var(--gf-space-2) 0 0; max-width: var(--gf-reading); color: var(--gf-ink-soft); }
+
+/* Buttons */
+.gf-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--gf-space-2);
+  padding: 6px 12px; border: 1px solid var(--gf-line-strong); border-radius: var(--gf-radius-control);
+  background: var(--gf-surface-raised); color: var(--gf-ink);
+  font: inherit; font-size: var(--gf-text-sm); white-space: nowrap; cursor: pointer;
+}
+.gf-btn:enabled:hover { filter: brightness(1.15); }
+.gf-btn:disabled { opacity: 0.45; cursor: default; }
+.gf-btn-primary { padding: 10px 15px; border-color: transparent; background: var(--gf-accent); color: var(--gf-accent-ink); font-weight: 650; font-size: var(--gf-text-base); }
+
+/* Form fields */
+.gf-label { display: block; margin-bottom: 6px; font-size: var(--gf-text-sm); font-weight: 600; color: var(--gf-ink); }
+.gf-help { margin: 6px 0 0; font-size: var(--gf-text-sm); color: var(--gf-muted); }
+.gf-input {
+  width: 100%; min-width: 0; padding: 8px 12px;
+  border: 1px solid var(--gf-line-strong); border-radius: 6px;
+  background: var(--gf-input); color: var(--gf-ink);
+  font: inherit; font-size: var(--gf-text-sm);
+}
+.gf-input::placeholder { color: var(--gf-faint); }
+.gf-mono { font-family: var(--gf-font-mono); }
+
+/* Panels */
+.gf-panel { border: 1px solid var(--gf-line); border-radius: var(--gf-radius-panel); background: var(--gf-surface); overflow: hidden; }
+.gf-panel-head {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--gf-space-3);
+  min-height: 44px; padding: var(--gf-space-2) var(--gf-space-4); border-bottom: 1px solid var(--gf-line);
+}
+.gf-panel-title { font: 600 12px/1.4 var(--gf-font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--gf-ink-soft); }
+.gf-panel-body { padding: var(--gf-space-4); }
+
+/* Status chips: tone via data-tone */
+.gf-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px;
+  border: 1px solid var(--gf-line); border-radius: 999px; background: var(--gf-surface-raised);
+  color: var(--gf-chip-tone, var(--gf-muted)); font-size: var(--gf-text-xs); font-weight: 600; white-space: nowrap;
+}
+.gf-chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+[data-tone="good"] { --gf-chip-tone: var(--gf-good); }
+[data-tone="warn"] { --gf-chip-tone: var(--gf-warn); }
+[data-tone="danger"] { --gf-chip-tone: var(--gf-danger); }
+[data-tone="info"] { --gf-chip-tone: var(--gf-info); }
+[data-tone="muted"] { --gf-chip-tone: var(--gf-muted); }
+
+/* Count cards */
+.gf-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--gf-space-3); }
+.gf-stat { padding: var(--gf-space-3) var(--gf-space-4); border: 1px solid var(--gf-line); border-radius: var(--gf-radius-panel); background: var(--gf-surface); }
+.gf-stat strong { display: block; font-size: var(--gf-text-lg); font-weight: 650; font-variant-numeric: tabular-nums; }
+.gf-stat span { color: var(--gf-muted); font-size: var(--gf-text-sm); }
+
+/* Messages under an action */
+.gf-message { margin: 0; padding: var(--gf-space-2) var(--gf-space-3); border-left: 3px solid var(--gf-chip-tone, var(--gf-info)); background: var(--gf-surface); color: var(--gf-ink-soft); font-size: var(--gf-text-sm); }
+
+/* Collapsible detail */
+.gf-details summary { cursor: pointer; color: var(--gf-link); font-size: var(--gf-text-sm); }
+.gf-details[open] summary { margin-bottom: var(--gf-space-2); }
+.gf-details p { margin: 0; color: var(--gf-muted); font-size: var(--gf-text-sm); }
+
+@media (max-width: 760px) {
+  .gf-page-head { flex-direction: column; }
+}
