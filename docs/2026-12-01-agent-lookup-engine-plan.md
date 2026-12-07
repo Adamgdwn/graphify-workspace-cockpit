@@ -1884,6 +1884,50 @@ rebuilt locally for the saved scope. The decision and recommendation lists
 were empty. The next cross-machine check is the same daily workflow on Mac.
 Linux's interactive document check remains deferred.
 
+### Owner decisions, 2026-12-07
+
+- Work directly on `main` on every machine. One person works on this
+  repository. Pull with `git pull --ff-only` before starting and push when a
+  piece of work is done. This replaces the Chunk 13 rule that other machines
+  push task branches for Windows to merge. Windows still edits this plan,
+  `START_HERE.md` and `docs/CHANGELOG.md`, so the machines never edit the
+  same file at once.
+- The five unpushed commits from 4 December were fast-forwarded into `main`.
+  The backend suite passed first (see the validation log).
+- The light check runs automatically when an agent session starts, with a
+  refresh at the same time and nothing in the background. This approves the
+  agent-configuration change that Chunk 11 held back.
+- History is not rewritten for the old mention of the coordination project's
+  name. The owner asked what it removed; the recommendation is to leave it.
+
+### Reading business document text: sizing
+
+Sized on 2026-12-07 from the Windows listing (metadata only, nothing
+opened). The owner decides whether to build it, and how much.
+
+- The listing has 4,564 documents (3.1 GB) under one metadata root; 649 are
+  cloud-only. Opening a cloud-only file downloads it, so every option below
+  skips them.
+- Locally available files by group:
+
+  | Group | Types | Local files | Extraction |
+  |---|---|---:|---|
+  | A | `.md`, `.txt`, `.csv`, `.html` | about 1,670 | plain read, no new dependency |
+  | A | `.docx`, `.xlsx`, `.pptx` | about 460 | the files are zipped XML, read with the standard library |
+  | B | `.pdf` | 542 (225 more are cloud-only) | needs a PDF library (`pypdf`, BSD licence) |
+  | C | `.msg` (Outlook mail) | 312 (237 more are cloud-only) | needs an Outlook library; the common one (`extract-msg`) is GPL-3.0, so check the licence first |
+
+- About 1.7 GB of the 3.1 GB is text-bearing; images, JSON and YAML make up
+  most of the rest. The extracted text is likely 100 to 200 MB, plus a
+  full-text index of similar size, in local state only.
+- Group A is about one working session: extraction, an incremental rescan
+  keyed by size and modified time, search results with short snippets, and
+  tests. Groups B and C each add a dependency and roughly half a session.
+- What changes: metadata roots are currently "listed only, no file opened".
+  Reading text means opening local files in the business folder (read-only,
+  never cloud-only ones). Document text would live in local state and could
+  appear in agent answers as snippets. It never goes into git.
+
 ## Open questions
 
 1. Does the upstream MCP server on the pinned version cover enough that the
@@ -2049,3 +2093,6 @@ Linux's interactive document check remains deferred.
   default. Startup routes point back to this plan. The frontend build passed,
   and Edge checks covered the dashboard and Settings with populated, empty
   and unavailable graph statistics.
+- 2026-12-07: Before the 4 December branch was fast-forwarded into `main`,
+  the backend suite passed with 454 tests (`STATE_DIR` in a scratch
+  folder). The document-text sizing read only the local listing database.
