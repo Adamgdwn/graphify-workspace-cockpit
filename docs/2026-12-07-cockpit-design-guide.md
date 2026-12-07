@@ -202,7 +202,7 @@ the same screen.
 | — | My workspace | `?workspace#start` | Done | — |
 | — | Harbor example map | `#explore` | Done | — |
 | — | Search records | `#search`, `#harbor-search` | Done | — |
-| 1 | Scope | `#scope` | To do | Tree checkboxes float away from their folders; the list scrolls inside the page; no guide strip; full Windows paths |
+| 1 | Scope | `#scope` | In progress (Claude Code, Windows, 2026-12-07) | Tree checkboxes float away from their folders; the list scrolls inside the page; no guide strip; full Windows paths |
 | 2 | AI button and connection status | all screens | To do | Button covers content mid-screen; status is an unlabelled dot |
 | 3 | Command Center | `#dashboard` | To do | Narrow, left-aligned; title-case labels; older colours |
 | 4 | Findings and Working copies | `#findings` | To do | Tiny text; content in a small scrolling box; long paths repeated in next steps |
