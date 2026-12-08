@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import os
 import string
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -48,6 +49,8 @@ class WorkspaceScopeDeps:
     scope_file: Callable[[], Path]
     write_json_atomic: Callable[[Path, Any], None]
     suggested_roots: Callable[[], dict]
+    outside_connections: Callable[[Mapping], dict]
+    outside_connections_file: Callable[[], Path]
 
 
 def _append_existing_dir(paths: list[str], seen: set[str], path: Path) -> None:
@@ -164,6 +167,29 @@ def get_suggested_roots(deps: WorkspaceScopeDeps) -> dict:
     return deps.suggested_roots()
 
 
+def get_outside_connections(deps: WorkspaceScopeDeps, *, refresh: bool = False) -> dict:
+    """Outside connections of the saved scope, kept until the scope changes or a refresh is asked for."""
+    try:
+        profile = load_workspace_scope_profile(deps.scope_file())
+    except WorkspaceScopeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not profile:
+        raise HTTPException(status_code=404, detail="No workspace folders are saved yet. Choose them on Scope first.")
+
+    cache_file = deps.outside_connections_file()
+    if not refresh:
+        try:
+            cached = json.loads(cache_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            cached = None
+        if isinstance(cached, dict) and cached.get("profile") == profile and isinstance(cached.get("result"), dict):
+            return cached["result"]
+
+    result = deps.outside_connections(profile)
+    deps.write_json_atomic(cache_file, {"profile": profile, "result": result})
+    return result
+
+
 def create_workspace_scope_router(deps_factory: Callable[[], WorkspaceScopeDeps]) -> APIRouter:
     router = APIRouter()
 
@@ -178,6 +204,10 @@ def create_workspace_scope_router(deps_factory: Callable[[], WorkspaceScopeDeps]
     @router.get("/workspace-scope/suggested-roots")
     def get_workspace_scope_suggested_roots_endpoint() -> dict:
         return get_suggested_roots(deps_factory())
+
+    @router.get("/workspace-scope/outside-connections")
+    def get_outside_connections_endpoint(refresh: bool = False) -> dict:
+        return get_outside_connections(deps_factory(), refresh=refresh)
 
     @router.post("/workspace-scope/inspect")
     def inspect_workspace_scope_endpoint(body: WorkspaceScopeInspectBody) -> dict:

@@ -1,0 +1,170 @@
+"""Outside connections: what a chosen project touches beyond its own folder.
+
+Synthetic repositories only. Real project names stay out of this public repo.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from backend import main
+from backend.services.outside_connections import find_projects, outside_connections
+
+
+def _repo(path: Path, files: dict[str, str], remote: str | None = None) -> Path:
+    path.mkdir(parents=True, exist_ok=True)
+    for name, text in files.items():
+        target = path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(path)], check=True)
+    if remote:
+        subprocess.run(["git", "-C", str(path), "remote", "add", "origin", remote], check=True)
+    subprocess.run(["git", "-C", str(path), "add", "-A"], check=True)
+    return path
+
+
+def _workspace(tmp_path: Path) -> Path:
+    code = tmp_path / "code"
+    _repo(
+        code / "Bridge Tool",
+        {
+            "README.md": (
+                "# Bridge Tool\n"
+                "Runs on the Mac and Linux.\n"
+                "Plans live in code/notes/plan.md.\n"
+                "Take notes as you go.\n"
+                "Pages come from https://github.com/example/site-builder.\n"
+                "Synced copies sit in OneDrive.\n"
+                "Workflow help: https://docs.github.com/en/actions\n"
+            ),
+            "tool.py": 'if platform == "Windows":\n    pass\n',
+            "archive/old-setup.md": "Windows only. OneDrive held the files.\n",
+            ".env.example": "OneDrive=1\n",
+            "untracked-later.md": "",
+        },
+        remote="https://github.com/example/bridge-tool.git",
+    )
+    (code / "Bridge Tool" / "scratch.md").write_text("Site Builder and OneDrive\n", encoding="utf-8")
+    _repo(code / "notes", {"plan.md": "Nothing about other projects.\n"})
+    _repo(
+        code / "Websites" / "Site Builder",
+        {"docs/links.md": "Deploys through the Bridge Tool.\nAlso bridge-tool.\n"},
+        remote="git@github.com:example/site-builder.git",
+    )
+    _repo(code / "99. Archive - Old Site", {"README.md": "Used Bridge Tool once.\n"})
+    _repo(code / "agents", {"README.md": "Unrelated.\n"})
+    (code / "loose folder").mkdir()
+    return code
+
+
+def _profile(code: Path, *included: str) -> dict:
+    return {
+        "root": str(code),
+        "profile_name": "Bridge Tool Scope",
+        "included_paths": [str(code / name) for name in included],
+        "excluded_paths": [],
+    }
+
+
+def _by_key(project: dict) -> dict[tuple[str, str, str], dict]:
+    return {(c["kind"], c["target"], c["direction"]): c for c in project["connections"]}
+
+
+def test_find_projects_lists_git_repositories_without_entering_them(tmp_path: Path) -> None:
+    code = _workspace(tmp_path)
+
+    projects = {project.name: project for project in find_projects(code)}
+
+    assert set(projects) == {"Bridge Tool", "notes", "Site Builder", "99. Archive - Old Site", "agents"}
+    assert projects["Bridge Tool"].github == ("example/bridge-tool",)
+    assert projects["Site Builder"].github == ("example/site-builder",)
+
+
+def test_outside_connections_reads_both_directions_and_hides_archive(tmp_path: Path) -> None:
+    code = _workspace(tmp_path)
+
+    result = outside_connections(_profile(code, "Bridge Tool"))
+
+    assert result["projects_found"] == 5
+    [project] = result["projects"]
+    links = _by_key(project)
+
+    assert links[("github", "example/bridge-tool", "mentions")]["from_remote"] is True
+    site_link = links[("github", "example/site-builder", "mentions")]
+    assert site_link["local_project"] == "Site Builder"
+    assert site_link["evidence"] == [{"file": "README.md", "line": 5}]
+    assert not [key for key in links if key[0] == "github" and key[1].startswith("en/")]
+
+    # Machines come from documentation, not from code that checks the system.
+    assert links[("machine", "Mac", "mentions")]["evidence"] == [{"file": "README.md", "line": 2}]
+    assert ("machine", "Linux", "mentions") in links
+    assert ("machine", "Windows", "mentions") not in links
+
+    # A one-word ordinary name matches only as a path under the parent folder.
+    notes = links[("project", "notes", "mentions")]
+    assert notes["mentions"] == 1
+    assert notes["evidence"] == [{"file": "README.md", "line": 3}]
+    assert ("project", "agents", "mentions") not in links
+
+    # Other projects that mention this one, by folder name or GitHub name.
+    incoming = links[("project", "Site Builder", "mentioned_by")]
+    assert incoming["mentions"] == 2
+    assert incoming["evidence"][0] == {"file": "docs/links.md", "line": 1, "project": "Site Builder"}
+
+    # OneDrive from tracked, non-secret files only.
+    assert links[("onedrive", "OneDrive", "mentions")]["evidence"] == [{"file": "README.md", "line": 6}]
+
+    # Archive folders and archived projects are hidden and counted.
+    assert ("project", "99. Archive - Old Site", "mentioned_by") not in links
+    assert project["hidden_archive"] == {"connections": 2, "mentions": 3}
+    assert project["errors"] == []
+    assert "held the files" not in json.dumps(result)
+
+
+def test_outside_connections_covers_projects_inside_a_chosen_folder(tmp_path: Path) -> None:
+    code = _workspace(tmp_path)
+
+    result = outside_connections(_profile(code, "Websites", "loose folder"))
+
+    assert [project["name"] for project in result["projects"]] == ["Site Builder"]
+    assert result["not_git"] == [str((code / "loose folder").resolve())]
+    links = _by_key(result["projects"][0])
+    assert links[("project", "Bridge Tool", "mentions")]["mentions"] == 2
+    assert links[("project", "Bridge Tool", "mentioned_by")]["evidence"][0]["project"] == "Bridge Tool"
+
+
+def test_outside_connections_endpoint_keeps_the_result_until_the_scope_changes(
+    monkeypatch, tmp_path: Path
+) -> None:
+    code = _workspace(tmp_path)
+    scope_file = tmp_path / "state" / "workspace-scope.json"
+    cache_file = tmp_path / "state" / "outside-connections.json"
+    monkeypatch.setattr(main, "API_KEY", "")
+    monkeypatch.setattr(main, "WORKSPACE_SCOPE_FILE", scope_file)
+    monkeypatch.setattr(main, "OUTSIDE_CONNECTIONS_FILE", cache_file)
+    client = TestClient(main.app)
+
+    assert client.get("/workspace-scope/outside-connections").status_code == 404
+
+    assert client.put("/workspace-scope", json=_profile(code, "Bridge Tool")).status_code == 200
+    first = client.get("/workspace-scope/outside-connections")
+    assert first.status_code == 200
+    assert [project["name"] for project in first.json()["projects"]] == ["Bridge Tool"]
+    assert cache_file.exists()
+
+    calls: list[dict] = []
+    monkeypatch.setattr(main, "_outside_connections", lambda profile: calls.append(profile) or {"projects": []})
+    assert client.get("/workspace-scope/outside-connections").json() == first.json()
+    assert calls == []
+
+    assert client.get("/workspace-scope/outside-connections?refresh=true").json() == {"projects": []}
+    assert len(calls) == 1
+
+    assert client.put("/workspace-scope", json=_profile(code, "Websites")).status_code == 200
+    client.get("/workspace-scope/outside-connections")
+    assert len(calls) == 2

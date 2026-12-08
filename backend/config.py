@@ -50,6 +50,8 @@ CHAT_CONFIG_FILE = WORKSPACE_STATE / "chat-config.json"
 CHAT_SESSIONS_DIR = WORKSPACE_STATE / "chat-sessions"
 SCAN_DIRS_FILE = WORKSPACE_STATE / "scan-dirs.json"
 WORKSPACE_SCOPE_FILE = WORKSPACE_STATE / "workspace-scope.json"
+# Derived from the saved scope (backend/services/outside_connections.py); safe to delete.
+OUTSIDE_CONNECTIONS_FILE = WORKSPACE_STATE / "outside-connections.json"
 OVERLAP_STATUS_FILE = WORKSPACE_STATE / "overlap-status.json"
 # Derived lookup index (backend/services/lookup_index.py); safe to delete and rebuild.
 LOOKUP_INDEX_FILE = WORKSPACE_STATE / "lookup-index.sqlite3"

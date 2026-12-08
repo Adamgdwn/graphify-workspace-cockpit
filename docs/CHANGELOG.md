@@ -6,6 +6,16 @@ changed, or fixed in that chunk.
 
 ---
 
+## Outside connections, server side (2026-12-08)
+
+- New `GET /workspace-scope/outside-connections`: for each project in the
+  saved scope, the other projects it mentions and that mention it, the
+  machines its documentation names, its GitHub repositories and OneDrive.
+  Read from git-tracked text files; each connection lists the files and
+  line numbers it came from. Archive folders are hidden and counted. The
+  result is kept until the scope changes or `?refresh=true` is used.
+- The code map will show these in step 2 (see the plan).
+
 ## Faster folder inspection on Scope (2026-12-07)
 
 - **Inspect folder** walks each folder once. Before, every row in the tree

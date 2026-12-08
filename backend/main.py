@@ -45,6 +45,7 @@ try:
     from backend.services import lookup_query as _lookup_query
     from backend.services import lookup_tools as _lookup_tools
     from backend.services import working_copy_report as _copy_report
+    from backend.services.outside_connections import outside_connections as _outside_connections
     from backend.routes import runtime as _runtime_routes
     from backend.routes import workspace_scope as _workspace_scope_routes
     from backend.services.graphify_service import (
@@ -92,6 +93,7 @@ except ModuleNotFoundError:
     from services import lookup_query as _lookup_query
     from services import lookup_tools as _lookup_tools
     from services import working_copy_report as _copy_report
+    from services.outside_connections import outside_connections as _outside_connections
     from routes import runtime as _runtime_routes
     from routes import workspace_scope as _workspace_scope_routes
     from services.graphify_service import (
@@ -190,6 +192,7 @@ LOOKUP_INDEX_FILE = _config.LOOKUP_INDEX_FILE
 SCAN_DIRS_FILE = _config.SCAN_DIRS_FILE
 WORKSPACE_SCOPE_FILE = _config.WORKSPACE_SCOPE_FILE
 OVERLAP_STATUS_FILE = _config.OVERLAP_STATUS_FILE
+OUTSIDE_CONNECTIONS_FILE = _config.OUTSIDE_CONNECTIONS_FILE
 _CHAT_DEFAULT_SYSTEM_PROMPT = _config.CHAT_DEFAULT_SYSTEM_PROMPT
 _USERS_FILE = _config.USERS_FILE
 
@@ -823,6 +826,8 @@ def _workspace_scope_deps() -> WorkspaceScopeDeps:
         inspect_scope=inspect_workspace_scope,
         scope_file=lambda: WORKSPACE_SCOPE_FILE,
         write_json_atomic=write_json_atomic,
+        outside_connections=_outside_connections,
+        outside_connections_file=lambda: OUTSIDE_CONNECTIONS_FILE,
         suggested_roots=lambda: _workspace_scope_routes.suggested_workspace_roots(
             repo_root=_REPO_ROOT,
             workspace_state=WORKSPACE_STATE,

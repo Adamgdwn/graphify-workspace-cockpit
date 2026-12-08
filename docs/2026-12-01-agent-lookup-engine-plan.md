@@ -2015,8 +2015,8 @@ repository, not in any one agent's settings.
   the chosen folders. Both are taken up in "Outside connections on the code
   map", and the code map moves to the new look next, ahead of the other
   tool screens.
-- Next: outside connections (server side), then the code map on the new
-  look, then the AI button and connection status and Command Center. One
+- Next: the code map on the new look (outside connections step 2; step 1
+  is done), then the AI button and connection status and Command Center. One
   screen per change, each checked in a browser and shown to the owner.
 
 ### Outside connections on the code map
@@ -2064,6 +2064,39 @@ Steps:
 2. The code map on the new look: the scope's name and parent folder at
    the top with a "Change folders" link, and outside connections as
    labelled points around the edge of the map.
+
+Step 1 is task complete (2026-12-08):
+
+- `backend/services/outside_connections.py` finds the git repositories
+  under the scope's parent folder (three levels deep, not entering a
+  repository) and, for each chosen project, returns connections of four
+  kinds (`project`, `machine`, `github`, `onedrive`), each with a direction
+  (`mentions` or `mentioned_by`), a mention and file count, and up to 20
+  evidence items (`file`, `line`, and `project` for mentions found in
+  another project). A GitHub link to a repository that is also a local
+  project names it in `local_project`. Folders whose name contains the word
+  "archive", and projects inside one, are hidden and counted in
+  `hidden_archive`. Included folders that hold no git project are listed in
+  `not_git`. Each git call has a timeout, and a project git cannot read is
+  reported in `errors` instead of failing the whole result.
+- `GET /workspace-scope/outside-connections` returns it for the saved
+  scope and keeps the result in `workspace/state/outside-connections.json`
+  until the scope changes; `?refresh=true` reads the files again. It
+  returns 404 when no scope is saved.
+- `tests/test_outside_connections.py` covers both directions, path-only
+  matching of ordinary words, machines from documentation only, GitHub
+  remotes and links (including a full stop after a link and GitHub's own
+  documentation site), skipped secret-like and untracked files, archive
+  hiding, projects inside a chosen folder, and the saved result.
+- Check on the measured project: 33 projects found and 14 other projects
+  mention it; the three machines come from 17 to 19 documentation files
+  each; its own GitHub repository is found from the remote; 8 archive-only
+  connections (2,630 mentions) are hidden, including a whole archived
+  project. Reading takes about 8 to 16 seconds, which is why the result is
+  kept. Spot-checked evidence lines all named the project or machine.
+- Known limits: other spellings of a name (for example with a space where
+  the folder name has none) are not matched; machines are named by
+  operating system only.
 
 ## Open questions
 
