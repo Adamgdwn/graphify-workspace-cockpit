@@ -2868,7 +2868,7 @@ def activate_graph(name: str) -> dict:
     global _graph_cache, _summary_cache
     candidate = _graph_activation_candidate(name)
     try:
-        normalize_graph(json.loads(candidate.read_text()), require_link_targets=True)
+        normalize_graph(json.loads(candidate.read_text(encoding="utf-8")), require_link_targets=True)
     except json.JSONDecodeError as exc:
         raise HTTPException(status_code=422, detail=f"Invalid JSON: {exc}") from exc
     except GraphValidationError as exc:
@@ -3192,7 +3192,7 @@ def _filtered_scoped_graph_path(
     profile: dict,
     scan_root: Path,
 ) -> tuple[Path, dict]:
-    raw_graph = _dedupe_raw_graphify_node_ids(json.loads(source_graph_path.read_text()))
+    raw_graph = _dedupe_raw_graphify_node_ids(json.loads(source_graph_path.read_text(encoding="utf-8")))
     graph = normalize_graph(raw_graph)
     filtered_graph, stats = filter_workspace_scope_graph(graph, profile, scan_root)
     normalized = normalize_graph(filtered_graph, require_link_targets=True)
@@ -3208,7 +3208,7 @@ def _write_scoped_graph_metadata(
     scanned_root_count: int,
     removed_node_count: int,
 ) -> None:
-    graph = normalize_graph(json.loads(graph_path.read_text()), require_link_targets=True)
+    graph = normalize_graph(json.loads(graph_path.read_text(encoding="utf-8")), require_link_targets=True)
     meta = graph.get("_meta")
     if not isinstance(meta, dict):
         meta = {}
@@ -3232,7 +3232,7 @@ def _merge_normalized_graphs(graph_paths: list[str]) -> dict:
     seen_counts: Counter[str] = Counter()
 
     for graph_path in graph_paths:
-        graph = normalize_graph(json.loads(Path(graph_path).read_text()), require_link_targets=True)
+        graph = normalize_graph(json.loads(Path(graph_path).read_text(encoding="utf-8")), require_link_targets=True)
         id_map: dict[str, str] = {}
         for raw_node in graph["nodes"]:
             node = dict(raw_node)
@@ -3271,7 +3271,8 @@ def _merge_graph_outputs(graph_paths: list[str], out_path: Path) -> None:
     write_json_atomic(out_path, _merge_normalized_graphs(graph_paths))
 
 
-def _run_scoped_rebuild(profile: dict, repo_root: Path, route: dict) -> None:
+def _run_scoped_rebuild(profile: dict, repo_root: Path, route: dict) -> list[str]:
+    """Build each chosen folder's graph and merge them; return the folders skipped, with why."""
     scan_roots = workspace_scope_scan_roots(profile)
     if not scan_roots:
         raise GraphifyServiceError(
@@ -3317,6 +3318,7 @@ def _run_scoped_rebuild(profile: dict, repo_root: Path, route: dict) -> None:
         removed_node_count=removed_node_count,
     )
     _activate_rebuild_graph(out_path)
+    return scan_errors
 
 
 def _run_rebuild() -> None:
@@ -3328,7 +3330,9 @@ def _run_rebuild() -> None:
         "detail": None,
         "route": "evaluating",
         "escalation": None,
+        "skipped": [],
     })
+    skipped: list[str] = []
     try:
         repo_root = _REPO_ROOT
         workspace_scope_profile = _load_workspace_scope_for_rebuild()
@@ -3343,7 +3347,7 @@ def _run_rebuild() -> None:
         _REBUILD_STATUS.update({"route": route["route"], "escalation": route})
 
         if workspace_scope_profile is not None:
-            _run_scoped_rebuild(workspace_scope_profile, repo_root, route)
+            skipped = _run_scoped_rebuild(workspace_scope_profile, repo_root, route)
         elif not scan_dirs:
             # Default: scan just this repo
             result = _run_graphify_rebuild_command(".", cwd=repo_root, route=route)
@@ -3405,6 +3409,7 @@ def _run_rebuild() -> None:
             "detail": None,
             "route": route["route"],
             "escalation": route,
+            "skipped": skipped,
         })
     except GraphifyServiceError as exc:
         _set_rebuild_error(exc)
@@ -3449,6 +3454,7 @@ def rebuild_status() -> dict:
         "detail": _REBUILD_STATUS.get("detail"),
         "route": _REBUILD_STATUS.get("route"),
         "escalation": _REBUILD_STATUS.get("escalation"),
+        "skipped": _REBUILD_STATUS.get("skipped") or [],
     }
 
 

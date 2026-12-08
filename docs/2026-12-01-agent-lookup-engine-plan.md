@@ -2185,7 +2185,11 @@ then the map. Sizes are working sessions, rough.
 2. M2, folder sets that are not git projects (1.5 to 2): list files from
    the scope rules when a folder is not a repository; compare within one
    folder set as well as across repositories; document text groups A and
-   B.
+   B. Building a map must write nothing into the chosen folders: today
+   each folder gets a `graphify-out` folder, which would land in OneDrive
+   for a plain document folder. Keep built graphs in the cockpit's own
+   state instead (found 2026-12-08: two website projects commit
+   `graphify-out`, and one build left 531 and 10 changed files in them).
 3. M3, look at one thing (1): one "about" answer and its map panel. The
    old 2D map is removed after this slice.
 4. M4, check folders not chosen (1): names, headings and text fingerprints

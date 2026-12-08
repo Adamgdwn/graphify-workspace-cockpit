@@ -1215,3 +1215,46 @@ def test_graph_context_describes_scope_exclusions_and_token_savings(monkeypatch,
     assert main._recommendation_scope(current_rec, current_map=packet["map"])["kind"] == "current_map"
     assert main._recommendation_scope(old_rec, current_map=packet["map"])["kind"] == "other_map"
     assert main._recommendation_scope(system_rec, current_map=packet["map"])["kind"] == "system"
+
+
+def test_scoped_rebuild_reads_utf8_graphs_and_reports_skipped_folders(monkeypatch, tmp_path: Path) -> None:
+    """A curly quote must not drop a folder (Windows reads cp1252 by default), and a
+    folder that does drop out is named in the status instead of a silent "complete"."""
+    repo_root = tmp_path / "repo"
+    state_dir = tmp_path / "state"
+    workspace_root = tmp_path / "code"
+    site = workspace_root / "site"
+    empty = workspace_root / "empty"
+    for folder in (repo_root, state_dir, site, empty):
+        folder.mkdir(parents=True)
+    scope_file = state_dir / "workspace-scope.json"
+    scope_file.write_text(json.dumps({
+        "root": str(workspace_root),
+        "profile_name": "Two Folders",
+        "included_paths": [str(site), str(empty)],
+        "excluded_paths": [],
+    }), encoding="utf-8")
+
+    monkeypatch.setattr(main, "_REPO_ROOT", repo_root)
+    monkeypatch.setattr(main, "WORKSPACE_SCOPE_FILE", scope_file)
+    monkeypatch.setattr(main, "SCAN_DIRS_FILE", state_dir / "scan-dirs.json")
+    monkeypatch.setattr(main, "SETTINGS_FILE", state_dir / "settings.json")
+    monkeypatch.setattr(main, "_REBUILD_STATUS", {"status": "idle", "last_run": None})
+
+    def fake_run_graphify_update(target, *, cwd=None, timeout=300):
+        scan_root = Path(cwd)
+        if scan_root == site:
+            graph_path = scan_root / "graphify-out" / "graph.json"
+            graph_path.parent.mkdir(parents=True)
+            graph = {"nodes": [{"id": "page", "label": "“Welcome” page", "source_file": "page.md"}], "links": []}
+            graph_path.write_bytes(json.dumps(graph, ensure_ascii=False).encode("utf-8"))
+        return service.GraphifyCommandResult(["graphify", "update"], 0, "", "")
+
+    monkeypatch.setattr(main, "run_graphify_update", fake_run_graphify_update)
+
+    main._run_rebuild()
+
+    assert main._REBUILD_STATUS["status"] == "complete"
+    merged = json.loads((repo_root / "graphify-out" / "merged-graph.json").read_text(encoding="utf-8"))
+    assert [node["label"] for node in merged["nodes"]] == ["“Welcome” page"]
+    assert main.rebuild_status()["skipped"] == ["empty: no graph.json produced"]

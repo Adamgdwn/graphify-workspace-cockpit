@@ -65,6 +65,8 @@ interface RebuildStatus {
   status: "idle" | "running" | "complete" | "error";
   last_run: string | null;
   error?: string | null;
+  /** Chosen folders left out of the map, each with the reason. */
+  skipped?: string[];
   code?: string | null;
   route?: "evaluating" | "local" | "elevated" | null;
   escalation?: {
@@ -519,8 +521,16 @@ export function WorkspaceScopePicker({
             clearInterval(pollRef.current!);
             pollRef.current = null;
             setGenerating(false);
-            setMessage("Scoped map generated.");
-            addToast("Scoped map generated", "success");
+            const skipped = status.skipped ?? [];
+            if (skipped.length) {
+              const text = `Map generated without ${skipped.length} ${skipped.length === 1 ? "folder" : "folders"}: ${skipped.join("; ")}`;
+              setMessage(null);
+              setError(text);
+              addToast(text, "error");
+            } else {
+              setMessage("Scoped map generated.");
+              addToast("Scoped map generated", "success");
+            }
             onGenerated?.();
           } else if (status.status === "error") {
             clearInterval(pollRef.current!);

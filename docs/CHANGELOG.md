@@ -6,6 +6,15 @@ changed, or fixed in that chunk.
 
 ---
 
+## A chosen folder no longer drops out of the map unseen (2026-12-08)
+
+- Building a map from Scope read each folder's graph with the Windows default
+  text encoding, so a folder whose text held a curly quote failed and was left
+  out. Graph files are now read as UTF-8.
+- When a folder is left out for any reason, the build status lists it with the
+  reason (`skipped`), and Scope says "Map generated without N folders"
+  instead of a plain success.
+
 ## The 3D map, slice M1 (2026-12-08)
 
 - `#map` is now a 3D map. Folders are points (bigger points hold more
