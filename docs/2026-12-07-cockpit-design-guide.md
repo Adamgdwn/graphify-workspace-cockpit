@@ -216,7 +216,7 @@ the same screen.
 | — | Harbor example map | `#explore` | Done | — |
 | — | Search records | `#search`, `#harbor-search` | Done | — |
 | 1 | Scope | `#scope` | Built 2026-12-07; owner looked 2026-12-07 | Tree checkboxes float away from their folders; the list scrolls inside the page; no guide strip; full Windows paths |
-| 2 | Code map, rebuilt as the 3D map | `#map` | Next: slice M1 of "The map as a working tool" in the plan; the old 2D map is not restyled | Old look; about 15 controls in one row; does not name the scope it shows; shows only the inside of the chosen folders |
+| 2 | Code map, rebuilt as the 3D map | `#map` | In progress (Claude Code on Windows, 2026-12-08): slice M1 of "The map as a working tool" in the plan; the old 2D map is not restyled | Old look; about 15 controls in one row; does not name the scope it shows; shows only the inside of the chosen folders |
 | 3 | AI button and connection status | all screens | To do | Button covers content mid-screen; status is an unlabelled dot |
 | 4 | Command Center | `#dashboard` | To do | Narrow, left-aligned; title-case labels; older colours |
 | 5 | Findings and Working copies | `#findings` | To do | Tiny text; content in a small scrolling box; long paths repeated in next steps |
