@@ -2,7 +2,7 @@
 
 Created: 2026-12-01
 Last updated: 2026-12-08
-Status: Active. Plain search and reading remain the agent default. New cockpit features are paused by owner decision on 2026-12-03. The cockpit's look and feel is being unified (owner decision 2026-12-07; see "Cockpit look and feel"), and the code map is gaining outside connections (owner decision 2026-12-08; see "Outside connections on the code map").
+Status: Active. Plain search and reading remain the agent default. New cockpit features are paused by owner decision on 2026-12-03. The cockpit's look and feel is being unified (owner decision 2026-12-07; see "Cockpit look and feel"), and the code map is gaining outside connections (owner decision 2026-12-08; see "Outside connections on the code map"). On 2026-12-08 the owner also approved turning the map into a working tool for overlaps and waste, built in 3D (see "The map as a working tool"; next is slice M1).
 Progress: Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) integration complete on 2026-12-03; Chunk 14 (retained, verified inventories) integration complete on 2026-12-03; Chunk 15 (Working Copies release comparisons) delivered from retained inventory
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
@@ -32,6 +32,8 @@ the same lookup service.
   index. Revisit only past roughly ten million links or if several users must
   write at once.
 - No language model in the query path and no model-based graph indexing.
+  The suggestions approved on 2026-12-08 ("The map as a working tool") are
+  a separate step on the owner's own login; lookup answers stay model-free.
 - No rewrite of the cockpit UI before the lookup service exists.
 - No syncing of `graph.json` or the index through GitHub, and no index stored
   in OneDrive or SharePoint folders.
@@ -1976,6 +1978,8 @@ opened). The owner decides whether to build it, and how much.
   Reading text means opening local files in the business folder (read-only,
   never cloud-only ones). Document text would live in local state and could
   appear in agent answers as snippets. It never goes into git.
+- Owner decision, 2026-12-08: build groups A and B; not C. It is part of
+  slice M2 in "The map as a working tool".
 
 ### Cockpit look and feel
 
@@ -2015,8 +2019,8 @@ repository, not in any one agent's settings.
   the chosen folders. Both are taken up in "Outside connections on the code
   map", and the code map moves to the new look next, ahead of the other
   tool screens.
-- Next: the code map on the new look (outside connections step 2; step 1
-  is done), then the AI button and connection status and Command Center. One
+- Next: the code map, now built as the new 3D map (slice M1 of "The map
+  as a working tool"), then the AI button and connection status and Command Center. One
   screen per change, each checked in a browser and shown to the owner.
 
 ### Outside connections on the code map
@@ -2097,6 +2101,111 @@ Step 1 is task complete (2026-12-08):
 - Known limits: other spellings of a name (for example with a space where
   the folder name has none) are not matched; machines are named by
   operating system only.
+
+Step 2 is replaced by slice M1 of "The map as a working tool" below: the
+new map is built in 3D straight away, so the old 2D map is not restyled.
+
+### The map as a working tool
+
+Owner interview, 2026-12-08. The goal is a working tool for finding
+overlaps and waste, with function ahead of form and no make-work. The map
+is a light 3D viewer; the answers come from the server, so agents get
+each capability first, as a short command answer with files and line
+numbers, and the map view follows.
+
+Owner decisions:
+
+- 3D replaces the 2D map. The new map is built in 3D from the start; the
+  old map is not restyled. It stays reachable until the new one covers
+  the parts the owner uses, then it is removed in one change.
+- The 3D map must stay light. Positions are worked out once on the server
+  and kept; the browser only draws them (WebGL) and redraws only while
+  something moves. Search and analysis run on the server. The map opens
+  with one point per folder and opens a folder on request.
+- A user starts from a folder set, not only a git project: for example a
+  OneDrive folder of course material and notes, to see overlaps between
+  courses and notes. Code, documents or both.
+- Waste means: stale and duplicate copies; large generated files committed
+  to git that need not be; orphan documents, orphan code files and other
+  orphans; functions nothing calls.
+- Business and personal documents in OneDrive count. Document text groups
+  A (`.md`, `.txt`, `.csv`, `.html`, `.docx`, `.xlsx`, `.pptx`) and B
+  (`.pdf`, with `pypdf`) are approved; C (Outlook mail) is not. The rules
+  in "Reading business document text: sizing" stand: local files only,
+  never cloud-only ones, opened read-only, text kept in local state and
+  never in git.
+- Matching by meaning ("the same principle in different words") may run in
+  the background, with results arriving later.
+- When a folder set is open, a light similarity check of the folders not
+  chosen runs automatically. "Folders not chosen" means the top folders
+  listed on Scope, minus the chosen ones.
+- Suggestions: for each overlap or waste item the tool suggests what to do,
+  with a cost and benefit for each option. One option is always "Ignore".
+  The model behind the suggestions runs on the owner's own Claude or
+  OpenAI login through the local agent command, never on an API key. The
+  cockpit is read-only: it never changes, moves or deletes the owner's
+  files. The owner acts, or hands a suggestion to an agent separately.
+- Tools and libraries the work needs may be installed without asking
+  first; each report says what was installed and why.
+
+What a user does, in order. Each step is the same for the owner, on the
+map, and for an agent, as a short command answer.
+
+| Step | Owner | Agent | Today |
+|---|---|---|---|
+| 1. Choose a folder set | Scope screen | the saved scope | Built |
+| 2. See the shape | folders as points; scope named, with "Change folders"; outside connections around the edge | outside connections answer | Server side built |
+| 3. Find something | type a name, the map goes to it | lookup query | Built for indexed git repositories |
+| 4. Check folders not chosen | "3 similar items elsewhere", automatic | same check as a command | New |
+| 5. Look at one thing | what it is, what uses it and what it uses, copies, last change, machines | one "about" answer | Parts exist in separate answers |
+| 6. Overlaps | ranked by payoff; side by side; keep, merge or ignore, remembered | ranked list | Detection built (Chunk 9), git repositories only |
+| 7. Waste | one list grouped by kind, each with the reason and how sure | same list | Stale copies built (Chunk 16); the rest new |
+| 8. Suggestions | options with cost and benefit, always including Ignore | same | New |
+| 9. Check progress | new since last time, and what was cleaned up | same | Baseline still awaits the owner's decision |
+
+What carries over from the old 2D map: the repository filter (as a folder
+filter), Importance and Signal (point size; low-signal items hidden with a
+"show hidden" count) and Fit to viewport (a Home button). Gap Triage
+becomes part of the orphan checks in step 7, and Recommendations become the
+suggestions in step 8. Nothing else carries over unless the owner asks.
+
+Found while planning: overlap detection (Chunk 9) lists files with
+`git ls-files` and reports a pair only when its two places are in
+different repositories. A plain folder of documents, or two copies inside
+one folder set, is not covered yet. Slice M2 changes that.
+
+Slices, in order. Each slice is the server answer and its command first,
+then the map. Sizes are working sessions, rough.
+
+1. M1, the 3D map (2 to 3): positions computed on the server and kept;
+   a WebGL viewer; the scope's name with "Change folders"; outside
+   connections around the edge; folder filter, point size by importance,
+   the hidden-items count and Home; search going to a result. Replaces
+   "Outside connections" step 2 and design guide row 2.
+2. M2, folder sets that are not git projects (1.5 to 2): list files from
+   the scope rules when a folder is not a repository; compare within one
+   folder set as well as across repositories; document text groups A and
+   B.
+3. M3, look at one thing (1): one "about" answer and its map panel. The
+   old 2D map is removed after this slice.
+4. M4, check folders not chosen (1): names, headings and text fingerprints
+   compared with the existing index, fast enough to run on opening.
+   Meaning matches join later from the background run.
+5. M5, overlaps as a work list (1 to 2): ranked by payoff, side by side,
+   keep, merge or ignore remembered, new since the baseline.
+6. M6, waste checks (2 to 3), one kind at a time: committed generated
+   files; stale and duplicate copies (from Chunk 16); orphan documents;
+   orphan code files; functions nothing calls (marked "worth a look",
+   because code can be called in ways the index does not see).
+7. M7, suggestions with cost and benefit (1 to 2): run through the owner's
+   login on request, kept so the same suggestion is not paid for twice.
+8. M8, check progress (half): what is new and what was cleaned up since
+   the last scan.
+
+Total about 10 to 14 sessions. The remaining screens of the design guide
+(rows 3 to 8) follow, and the Findings, Decisions, Recommendations and
+Work queue screens may shrink or go once M5 to M7 exist; that is decided
+when they are reached.
 
 ## Open questions
 
