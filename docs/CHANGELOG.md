@@ -6,6 +6,24 @@ changed, or fixed in that chunk.
 
 ---
 
+## The 3D map, slice M1 (2026-12-08)
+
+- `#map` is now a 3D map. Folders are points (bigger points hold more
+  items; a ring marks key items), linked folders sit closer together, and
+  the scope's outside connections (other projects, machines, GitHub,
+  OneDrive) sit on a ring around it. Click a point for its details,
+  double-click or **Open** to see its parts, and use **Find on the map** to
+  go to a file, function or document. **Show N hidden items**, **Home
+  view** and a tick box per folder replace the old map's controls.
+- Positions are worked out on the server and kept; the browser only draws,
+  and only while something moves. three.js is loaded only by this screen.
+- New read-only routes: `/map/space`, `/map/outside`, `/map/locate`.
+  `/graph/summary` adds `key_count` and `hidden_count` per point and an
+  `include_hidden` option.
+- Agents: `python -m backend.lookup outside` lists the outside connections
+  with file:line evidence.
+- The old 2D map is at `#map-2d` until it is removed (plan slice M3).
+
 ## Outside connections, server side (2026-12-08)
 
 - New `GET /workspace-scope/outside-connections`: for each project in the

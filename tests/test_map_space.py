@@ -1,0 +1,162 @@
+"""The 3D map's server side: positions, the outside ring and search locating.
+
+Synthetic graphs and names only.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from backend import main
+from backend.services.map_space import LayoutStore, layout_positions, outside_points
+
+
+def _length(position) -> float:
+    return math.sqrt(sum(c * c for c in position))
+
+
+def _write_json(path: Path, data: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_layout_is_repeatable_and_puts_unlinked_points_on_the_shell() -> None:
+    ids = ["a", "b", "c", "d", "lonely"]
+    edges = [
+        {"source": "a", "target": "b", "weight": 40},
+        {"source": "b", "target": "c", "weight": 5},
+        {"source": "c", "target": "d", "weight": 5},
+    ]
+
+    first = layout_positions(ids, edges)
+
+    assert first == layout_positions(list(reversed(ids)), edges)
+    assert set(first) == set(ids)
+    assert all(_length(p) <= 1.0501 for p in first.values())
+    assert math.isclose(_length(first["lonely"]), 1.05, abs_tol=1e-3)
+    assert max(_length(first[name]) for name in "abcd") <= 0.7 * 1.35 + 1e-3
+
+
+def test_layout_handles_one_point_and_no_links() -> None:
+    assert layout_positions(["only"], []) == {"only": (0.0, 0.0, 0.0)}
+    spread = layout_positions(["x", "y", "z"], [])
+    assert len({tuple(p) for p in spread.values()}) == 3
+
+
+def test_layout_store_keeps_a_layout_until_the_points_change(tmp_path: Path) -> None:
+    store = LayoutStore(tmp_path / "map-layout.json", _write_json)
+    edges = [{"source": "a", "target": "b", "weight": 3}]
+
+    positions, kept = store.get_or_make(["a", "b"], edges)
+    again, kept_again = store.get_or_make(["a", "b"], edges)
+    _, kept_changed = store.get_or_make(["a", "b", "c"], edges)
+
+    assert kept is False and kept_again is True and kept_changed is False
+    assert again == positions
+
+
+def test_outside_points_merge_by_target_and_start_at_the_matching_point() -> None:
+    outside = {
+        "projects": [
+            {
+                "name": "Bridge Tool",
+                "connections": [
+                    {"kind": "machine", "target": "Mac", "direction": "mentions", "mentions": 2, "files": 1,
+                     "evidence": [{"file": "README.md", "line": 2}]},
+                    {"kind": "project", "target": "Site Builder", "direction": "mentioned_by", "mentions": 5,
+                     "files": 2, "evidence": [{"file": f"d{i}.md", "line": i} for i in range(6)]},
+                ],
+                "hidden_archive": {"connections": 1, "mentions": 4},
+                "errors": [],
+            },
+            {
+                "name": "Notes",
+                "connections": [{"kind": "machine", "target": "Mac", "direction": "mentions", "mentions": 1, "files": 1}],
+                "hidden_archive": {"connections": 0, "mentions": 0},
+                "errors": [{"project": "Notes", "error": "timeout"}],
+            },
+        ],
+        "not_git": [],
+    }
+
+    result = outside_points(outside, {"repo-1": "bridge tool"})
+
+    assert [p["label"] for p in result["points"]] == ["Site Builder", "Mac"]  # projects first
+    mac = result["points"][1]
+    assert mac["mentions"] == 3
+    assert [link["from"] for link in mac["links"]] == ["repo-1", None]
+    assert len(result["points"][0]["links"][0]["evidence"]) == 3
+    assert all(math.isclose(math.hypot(p["position"][0], p["position"][2]), 1.6, abs_tol=1e-3) for p in result["points"])
+    assert result["hidden_archive"] == {"connections": 1, "mentions": 4}
+    assert result["errors"] == [{"project": "Notes", "error": "timeout"}]
+
+
+def _graph(tmp_path: Path) -> Path:
+    app_a = tmp_path / "code" / "app-a"
+    app_b = tmp_path / "code" / "app-b"
+    nodes = [
+        {"id": "a-readme", "label": "README", "source_file": "README.md", "file_type": "document",
+         "source_root": str(app_a), "source_root_name": "app-a", "repo_project_name": "app-a"},
+        {"id": "a-route", "label": "routes", "source_file": "src/routes.py", "file_type": "code",
+         "source_root": str(app_a), "source_root_name": "app-a", "repo_project_name": "app-a"},
+        {"id": "b-config", "label": "config", "source_file": "backend/config.py", "file_type": "code",
+         "source_root": str(app_b), "source_root_name": "app-b", "repo_project_name": "app-b"},
+        {"id": "b-helper", "label": "helper", "source_file": "backend/helper.py", "file_type": "code",
+         "source_root": str(app_b), "source_root_name": "app-b", "repo_project_name": "app-b"},
+    ]
+    links = [{"source": "a-route", "target": "b-config", "relation": "imports"} for _ in range(1)]
+    links += [{"source": "a-readme", "target": "b-config", "relation": "references"}]
+    path = tmp_path / "workspace-graph.json"
+    path.write_text(json.dumps({"nodes": nodes, "links": links}), encoding="utf-8")
+    return path
+
+
+def _client(monkeypatch, tmp_path: Path) -> TestClient:
+    graph = _graph(tmp_path)
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps({"graph_path": str(graph)}), encoding="utf-8")
+    monkeypatch.setattr(main, "SETTINGS_FILE", settings)
+    monkeypatch.setattr(main, "DEFAULT_GRAPH", str(graph))
+    monkeypatch.setattr(main, "WORKSPACE_SCOPE_FILE", tmp_path / "missing-scope.json")
+    monkeypatch.setattr(main, "SCAN_DIRS_FILE", tmp_path / "missing-scan-dirs.json")
+    monkeypatch.setattr(main, "MAP_LAYOUT_FILE", tmp_path / "state" / "map-layout.json")
+    monkeypatch.setattr(main, "_graph_cache", None)
+    monkeypatch.setattr(main, "_summary_cache", {})
+    monkeypatch.setattr(main, "API_KEY", "")
+    return TestClient(main.app)
+
+
+def test_map_space_endpoint_returns_positioned_points_and_keeps_the_layout(monkeypatch, tmp_path: Path) -> None:
+    client = _client(monkeypatch, tmp_path)
+
+    top = client.get("/map/space").json()
+
+    assert top["level"] == "top"
+    assert {p["label"] for p in top["points"]} == {"app-a", "app-b"}
+    assert all(len(p["position"]) == 3 for p in top["points"])
+    assert all({"items", "key", "hidden", "can_open"} <= set(p) for p in top["points"])
+    assert top["layout_kept"] is False
+    assert client.get("/map/space").json()["layout_kept"] is True
+    assert (tmp_path / "state" / "map-layout.json").exists()
+
+    app_b = next(p["id"] for p in top["points"] if p["label"] == "app-b")
+    inner = client.get("/map/space", params={"folder": app_b}).json()
+    assert inner["level"] == "project"
+    assert inner["folder"] == app_b
+    assert inner["points"]
+
+
+def test_map_locate_names_the_points_that_hold_a_node(monkeypatch, tmp_path: Path) -> None:
+    client = _client(monkeypatch, tmp_path)
+    top = {p["label"]: p["id"] for p in client.get("/map/space").json()["points"]}
+
+    found = client.get("/map/locate", params={"node_id": "b-helper"}).json()
+
+    assert found["top"] == top["app-b"]
+    inner_ids = {p["id"] for p in client.get("/map/space", params={"folder": found["top"], "include_hidden": found["hidden"]}).json()["points"]}
+    assert found["inner"] in inner_ids
+    assert client.get("/map/locate", params={"node_id": "missing"}).status_code == 404

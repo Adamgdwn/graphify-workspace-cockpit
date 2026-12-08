@@ -1,0 +1,54 @@
+"""Read-only routes for the 3D map (plan: "The map as a working tool", slice M1).
+
+- ``GET /map/space``: one level of the map (folders, or the parts of one
+  folder) with positions worked out on the server and kept.
+- ``GET /map/outside``: the scope's outside connections on a ring around it.
+- ``GET /map/locate``: which point, at each level, holds a search result.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from fastapi import APIRouter
+
+try:
+    from backend.services.map_space import LayoutStore, map_space, outside_points
+except ModuleNotFoundError:  # launched from inside backend/ (uvicorn main:app)
+    from services.map_space import LayoutStore, map_space, outside_points
+
+
+@dataclass(frozen=True)
+class MapSpaceDeps:
+    summary: Callable[[str | None, bool], dict]
+    outside_connections: Callable[[bool], dict]
+    locate: Callable[[str], dict]
+    layout_file: Callable[[], Path]
+    write_json_atomic: Callable[[Path, object], None]
+
+
+def create_map_space_router(deps_factory: Callable[[], MapSpaceDeps]) -> APIRouter:
+    router = APIRouter()
+
+    def store(deps: MapSpaceDeps) -> LayoutStore:
+        return LayoutStore(deps.layout_file(), deps.write_json_atomic)
+
+    @router.get("/map/space")
+    def get_map_space(folder: str | None = None, include_hidden: bool = False) -> dict:
+        deps = deps_factory()
+        return map_space(deps.summary(folder, include_hidden), store(deps))
+
+    @router.get("/map/outside")
+    def get_map_outside(refresh: bool = False) -> dict:
+        deps = deps_factory()
+        top = deps.summary(None, False)
+        labels = {str(n["id"]): str(n.get("label") or n["id"]) for n in top.get("nodes") or [] if n.get("id")}
+        return outside_points(deps.outside_connections(refresh), labels)
+
+    @router.get("/map/locate")
+    def get_map_locate(node_id: str) -> dict:
+        return deps_factory().locate(node_id)
+
+    return router

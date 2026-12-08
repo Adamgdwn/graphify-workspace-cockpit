@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import string
 from collections.abc import Callable, Mapping
@@ -14,6 +13,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 try:
+    from backend.services.outside_connections import saved_outside_connections
     from backend.workspace_scope import (
         WorkspaceScopeError,
         inspect_workspace_scope,
@@ -21,6 +21,7 @@ try:
         save_workspace_scope_profile,
     )
 except ModuleNotFoundError:
+    from services.outside_connections import saved_outside_connections
     from workspace_scope import (
         WorkspaceScopeError,
         inspect_workspace_scope,
@@ -176,18 +177,13 @@ def get_outside_connections(deps: WorkspaceScopeDeps, *, refresh: bool = False) 
     if not profile:
         raise HTTPException(status_code=404, detail="No workspace folders are saved yet. Choose them on Scope first.")
 
-    cache_file = deps.outside_connections_file()
-    if not refresh:
-        try:
-            cached = json.loads(cache_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            cached = None
-        if isinstance(cached, dict) and cached.get("profile") == profile and isinstance(cached.get("result"), dict):
-            return cached["result"]
-
-    result = deps.outside_connections(profile)
-    deps.write_json_atomic(cache_file, {"profile": profile, "result": result})
-    return result
+    return saved_outside_connections(
+        profile,
+        deps.outside_connections_file(),
+        deps.write_json_atomic,
+        refresh=refresh,
+        compute=deps.outside_connections,
+    )
 
 
 def create_workspace_scope_router(deps_factory: Callable[[], WorkspaceScopeDeps]) -> APIRouter:

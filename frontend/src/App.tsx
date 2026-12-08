@@ -18,12 +18,13 @@ const Documents = lazy(() => import("./tabs/Documents").then((m) => ({ default: 
 const FileImportance = lazy(() => import("./tabs/FileImportance").then((m) => ({ default: m.FileImportance })));
 const Findings = lazy(() => import("./tabs/Findings").then((m) => ({ default: m.Findings })));
 const Map = lazy(() => import("./tabs/Map").then((m) => ({ default: m.Map })));
+const Map3D = lazy(() => import("./tabs/Map3D").then((m) => ({ default: m.Map3D })));
 const Recommendations = lazy(() => import("./tabs/Recommendations").then((m) => ({ default: m.Recommendations })));
 const Settings = lazy(() => import("./tabs/Settings").then((m) => ({ default: m.Settings })));
 const WorkspaceScope = lazy(() => import("./tabs/WorkspaceScope").then((m) => ({ default: m.WorkspaceScope })));
 const WorkQueue = lazy(() => import("./tabs/WorkQueue").then((m) => ({ default: m.WorkQueue })));
 
-type Tab = (typeof workspaceTools)[number]["id"] | "map" | "search";
+type Tab = (typeof workspaceTools)[number]["id"] | "map" | "map-2d" | "search";
 
 function navigate(tab: Tab) {
   window.location.hash = tab;
@@ -34,7 +35,7 @@ type ConnStatus = "ok" | "degraded" | "offline";
 export default function App({ route }: { route: string }) {
   const page = route === "scan-example" ? "changes" : route === "first-project" ? "documents" : route;
   const tool = workspaceTools.find(item => item.id === page);
-  const active = page === "map" || page === "search" ? page : tool?.id ?? "dashboard";
+  const active = page === "map" || page === "map-2d" || page === "search" ? page : tool?.id ?? "dashboard";
   const [graphConfigured, setGraphConfigured] = useState(true);
   const [graphLoaded, setGraphLoaded] = useState(true);
   const [connStatus, setConnStatus] = useState<ConnStatus>("ok");
@@ -80,7 +81,9 @@ export default function App({ route }: { route: string }) {
 
   function navigateToMapContext(context: ActiveCockpitContext) {
     setActiveContext(context);
-    navigate("map");
+    // The 3D map takes a node or a folder; findings, recommendations and
+    // decisions still open on the old 2D map until slices M3 to M5.
+    navigate(context.kind === "node" || context.kind === "cluster" ? "map" : "map-2d");
   }
 
   const showSetupBanner = !graphConfigured || !graphLoaded;
@@ -98,7 +101,7 @@ export default function App({ route }: { route: string }) {
   return (
     <ToastProvider>
       <div className="cockpit">
-        <GuideNav page={active}>
+        <GuideNav page={active === "map-2d" ? "map" : active}>
           <button className="help-btn" type="button" onClick={() => setShowHelp(true)} title="Help" aria-label="Open help">?</button>
           <span className={connDotClass} title={connTitle} aria-label={connTitle} />
         </GuideNav>
@@ -132,9 +135,11 @@ export default function App({ route }: { route: string }) {
             </div>
           </div>
         )}
-        {active === "map" ? <div className="guide-toolbar">
+        {active === "map" || active === "map-2d" ? <div className="guide-toolbar">
           <DataSource example={false} view="map"/>
-          <p>Select a group to see the files and connections in your workspace graph.</p>
+          <p>{active === "map"
+            ? "Drag to turn the map, scroll to zoom, and click a point to see what it holds."
+            : "Select a group to see the files and connections in your workspace graph."}</p>
         </div> : tool && <div className="guide-toolbar"><p><strong>{tool.label}</strong> · {tool.guide}</p></div>}
         <main className="cockpit-content">
           <Suspense fallback={<div className="tab-loading">Loading…</div>}>
@@ -144,7 +149,8 @@ export default function App({ route }: { route: string }) {
             {(active === "documents" || active === "changes") && <ErrorBoundary tabName="Documents"><Documents key={route} /></ErrorBoundary>}
             {active === "scope" && <ErrorBoundary tabName="Workspace Scope"><WorkspaceScope onGenerated={() => navigate("map")} /></ErrorBoundary>}
             {active === "importance" && <ErrorBoundary tabName="Importance Criteria Table"><FileImportance /></ErrorBoundary>}
-            {active === "map" && <ErrorBoundary tabName="Map"><Map activeContext={activeContext} onNavigateScope={() => navigate("scope")} onActiveContextChange={setActiveContext} /></ErrorBoundary>}
+            {active === "map" && <ErrorBoundary tabName="Map"><Map3D activeContext={activeContext} onActiveContextChange={setActiveContext} /></ErrorBoundary>}
+            {active === "map-2d" && <ErrorBoundary tabName="Old 2D map"><Map activeContext={activeContext} onNavigateScope={() => navigate("scope")} onActiveContextChange={setActiveContext} /></ErrorBoundary>}
             {active === "findings" && <ErrorBoundary tabName="Findings"><Findings /></ErrorBoundary>}
             {active === "decisions" &&<ErrorBoundary tabName="Decisions"><Decisions onActiveContextChange={setActiveContext} /></ErrorBoundary>}
             {active === "recommendations" && <ErrorBoundary tabName="Recommendations"><Recommendations onEvidenceNavigate={navigateToMapContext} /></ErrorBoundary>}

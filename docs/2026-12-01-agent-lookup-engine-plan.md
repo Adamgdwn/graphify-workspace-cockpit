@@ -2,7 +2,7 @@
 
 Created: 2026-12-01
 Last updated: 2026-12-08
-Status: Active. Plain search and reading remain the agent default. New cockpit features are paused by owner decision on 2026-12-03. The cockpit's look and feel is being unified (owner decision 2026-12-07; see "Cockpit look and feel"), and the code map is gaining outside connections (owner decision 2026-12-08; see "Outside connections on the code map"). On 2026-12-08 the owner also approved turning the map into a working tool for overlaps and waste, built in 3D (see "The map as a working tool"; next is slice M1).
+Status: Active. Plain search and reading remain the agent default. New cockpit features are paused by owner decision on 2026-12-03. The cockpit's look and feel is being unified (owner decision 2026-12-07; see "Cockpit look and feel"), and the code map is gaining outside connections (owner decision 2026-12-08; see "Outside connections on the code map"). On 2026-12-08 the owner also approved turning the map into a working tool for overlaps and waste, built in 3D (see "The map as a working tool"; slice M1 built 2026-12-08, waiting for the owner's look).
 Progress: Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) integration complete on 2026-12-03; Chunk 14 (retained, verified inventories) integration complete on 2026-12-03; Chunk 15 (Working Copies release comparisons) delivered from retained inventory
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
@@ -2201,6 +2201,49 @@ then the map. Sizes are working sessions, rough.
    login on request, kept so the same suggestion is not paid for twice.
 8. M8, check progress (half): what is new and what was cleaned up since
    the last scan.
+
+M1 built on Windows on 2026-12-08, waiting for the owner's look:
+
+- `backend/services/map_space.py` works out the positions with networkx
+  (already installed): the largest linked group fills the middle, strongly
+  linked points closer together; smaller groups and unlinked points sit on
+  an outer shell, so standing apart means nothing links them in. Positions
+  are kept in `workspace/state/map-layout.json` (the last 24 layouts) and
+  reused while the points and links are unchanged. Outside connections are
+  merged by target and placed on a ring around the map, grouped by kind.
+- Read-only routes in `backend/routes/map_space.py`: `GET /map/space`
+  (one level: all folders, or `?folder=` for the parts of one folder;
+  `?include_hidden=true` adds low-signal items), `GET /map/outside` and
+  `GET /map/locate?node_id=` (which point holds a search result, at both
+  levels). `/graph/summary` now also gives each point `key_count` (items
+  in the top signal tier, "overview") and `hidden_count`, and takes
+  `include_hidden`. The kept outside-connections result is shared by the
+  cockpit, the map and agents (`saved_outside_connections`).
+- Agents: `python -m backend.lookup outside` gives one line per outside
+  connection with the first file:line, from the kept result (about 0.6 s),
+  or `--json`; `--refresh` reads the files again.
+- The screen: `#map` is the new map (`frontend/src/tabs/Map3D.tsx`, drawing
+  in `frontend/src/map3d/scene.ts`); the old one is at `#map-2d` until M3.
+  three.js 0.187 was installed for it and is built into its own bundle, so
+  only the map loads it. It draws only while something moves. It shows the
+  scope's name with "Change folders", folders as points (size by item
+  count, a ring for key items), links, the outside ring, a folder list with
+  tick boxes to hide points, "Show N hidden items", Home view, search that
+  opens the folder holding the result and flies to it, and a details panel.
+  Links from Findings, Recommendations and Decisions still open the old
+  map until M3 to M5.
+- Change from the slice text: point size follows item count, not
+  importance. Every shown item is already rated important or anchor, so
+  importance did not tell points apart; the top signal tier is marked with
+  a ring instead.
+- Checked in a browser at 1440 by 900 and 390 wide on the owner's scope
+  (7 folders, 17 outside connections): selecting, opening a folder, search
+  (including a hidden item), the hidden-items switch, the folder filter and
+  Home view. 478 backend tests pass; the frontend builds.
+- Known: with a scope of one project, outside connections have no point to
+  start from, so they show on the ring without lines; lines appear when
+  several projects are chosen. The AI button still covers the top of the
+  side panel (design guide row 3).
 
 Total about 10 to 14 sessions. The remaining screens of the design guide
 (rows 3 to 8) follow, and the Findings, Decisions, Recommendations and

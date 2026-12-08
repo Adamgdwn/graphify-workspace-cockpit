@@ -35,10 +35,11 @@ from typing import Literal, Sequence
 
 from pydantic import ValidationError
 
-from backend.config import LOOKUP_INDEX_FILE
+from backend.config import LOOKUP_INDEX_FILE, OUTSIDE_CONNECTIONS_FILE, WORKSPACE_SCOPE_FILE
 from backend.services import business_documents as documents
 from backend.services import findings as findings_store
 from backend.services import light_check
+from backend.services import outside_connections as outside
 from backend.services import lookup_index as index
 from backend.services import semantic_findings
 from backend.services import working_copies as copies
@@ -191,6 +192,11 @@ def build_parser() -> argparse.ArgumentParser:
     doc_scan.add_argument("--verify", action="store_true",
                           help="save results only if the metadata roots match their pre-scan snapshots")
 
+    out = commands.add_parser("outside", help="what the saved scope's projects touch outside their folders: other "
+                                              "projects, machines, GitHub and OneDrive, with file:line evidence")
+    out.add_argument("--refresh", action="store_true", help="read the files again instead of the kept result")
+    out.add_argument("--json", action="store_true", help="the full result as JSON")
+
     commands.add_parser("mcp", help="run the read-only MCP server on stdio")
     return parser
 
@@ -219,6 +225,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _copies(args)
     if args.command == "documents":
         return _documents(args)
+    if args.command == "outside":
+        return _outside(args)
     fields = {name: getattr(args, name) for name in _QUERY_FIELDS if getattr(args, name, None) is not None}
     try:
         request = _REQUESTS[args.command](**fields)
@@ -462,6 +470,52 @@ def _documents(args: argparse.Namespace) -> int:
         print(error, file=sys.stderr)
         return 1
     return 0
+
+
+def _outside(args: argparse.Namespace) -> int:
+    """The 3D map's outside ring as a short answer (plan: "The map as a working tool", step 2)."""
+    from backend.state_store import write_json_atomic
+    from backend.workspace_scope import WorkspaceScopeError, load_workspace_scope_profile
+
+    try:
+        profile = load_workspace_scope_profile(WORKSPACE_SCOPE_FILE)
+    except WorkspaceScopeError as error:
+        print(error, file=sys.stderr)
+        return 2
+    if not profile:
+        print("no workspace folders are saved yet; choose them on the cockpit's Scope screen", file=sys.stderr)
+        return 1
+    result = outside.saved_outside_connections(profile, OUTSIDE_CONNECTIONS_FILE, write_json_atomic,
+                                               refresh=args.refresh)
+    if args.json:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
+    print(outside_text(result))
+    return 0
+
+
+def outside_text(result: dict) -> str:
+    """One line per connection, strongest first, with the first evidence location."""
+    lines = []
+    for project in result.get("projects") or []:
+        connections = sorted(project.get("connections") or [], key=lambda c: (-int(c.get("mentions") or 0),
+                                                                              c.get("kind", ""), c.get("target", "")))
+        lines.append(f"{project.get('name')}: {len(connections)} outside connections")
+        for c in connections:
+            arrow = "->" if c.get("direction") == "mentions" else "<-"
+            first = (c.get("evidence") or [{}])[0]
+            place = f"{first['project']}: " if first.get("project") else ""
+            where = f"{place}{first['file']}:{first.get('line')}" if first.get("file") else ""
+            lines.append(f"  {arrow} {c.get('kind')} {c.get('target')}  {c.get('mentions')} mentions in "
+                         f"{c.get('files')} files  {where}".rstrip())
+        hidden = project.get("hidden_archive") or {}
+        if hidden.get("connections"):
+            lines.append(f"  ({hidden['connections']} connections found only in archive folders are hidden)")
+        for error in project.get("errors") or []:
+            lines.append(f"  could not read: {error.get('error')}")
+    if result.get("not_git"):
+        lines.append(f"{len(result['not_git'])} chosen folders hold no git project")
+    return "\n".join(lines) or "no projects in the saved scope"
 
 
 def _list(conn) -> int:

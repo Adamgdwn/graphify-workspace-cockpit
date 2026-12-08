@@ -1,0 +1,350 @@
+// The 3D map's drawing layer (plan: "The map as a working tool", slice M1).
+// It only draws: positions come from the server (/map/space, /map/outside).
+// It renders when something changes and stops when nothing moves.
+
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+export type ScenePoint = {
+  id: string;
+  label: string;
+  position: [number, number, number];
+  radius: number;
+  color: string;
+  outside?: boolean;
+  marked?: boolean; // holds key items: drawn with a ring
+};
+
+export type SceneLink = {
+  source: string;
+  target: string;
+  strength: number; // 0..1
+  outside?: boolean;
+  color?: string;
+};
+
+export type SceneLabel = { id: string; label: string; x: number; y: number; outside: boolean; selected: boolean };
+
+type Callbacks = {
+  onPick: (id: string | null) => void;
+  onOpen: (id: string) => void;
+  onHover: (id: string | null) => void;
+  onLabels: (labels: SceneLabel[]) => void;
+};
+
+const HOME_DISTANCE = 3.9;
+const FLY_MS = 550;
+const MAX_LABELS = 36;
+const LABEL_HEIGHT = 19;
+const LINK_COLOR = new THREE.Color("#7fb8c0");
+
+export class MapScene {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera: THREE.PerspectiveCamera;
+  private controls: OrbitControls;
+  private group = new THREE.Group();
+  private meshes = new Map<string, THREE.Mesh>();
+  private points = new Map<string, ScenePoint>();
+  private links: SceneLink[] = [];
+  private hidden = new Set<string>();
+  private selected: string | null = null;
+  private hovered: string | null = null;
+  private halo: THREE.Mesh;
+  private frame = 0;
+  private disposed = false;
+  private fly: { start: number; fromPos: THREE.Vector3; toPos: THREE.Vector3; fromTarget: THREE.Vector3; toTarget: THREE.Vector3 } | null = null;
+  private raycaster = new THREE.Raycaster();
+  private downAt: { x: number; y: number } | null = null;
+  private resizeObserver: ResizeObserver;
+  private sphere = new THREE.SphereGeometry(1, 20, 14);
+  private ringGeometry = new THREE.RingGeometry(1.35, 1.6, 32);
+
+  constructor(private container: HTMLElement, private callbacks: Callbacks) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.appendChild(this.renderer.domElement);
+    this.camera = new THREE.PerspectiveCamera(45, 1, 0.05, 100);
+    this.camera.position.set(0, 0.9, HOME_DISTANCE);
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.12;
+    this.controls.minDistance = 0.4;
+    this.controls.maxDistance = 12;
+    this.controls.addEventListener("change", () => this.requestRender());
+
+    this.scene.add(new THREE.AmbientLight(0xffffff, 1.6));
+    const light = new THREE.DirectionalLight(0xffffff, 1.4);
+    light.position.set(2, 3, 4);
+    this.scene.add(light);
+    this.scene.add(this.group);
+
+    this.halo = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 20, 14),
+      new THREE.MeshBasicMaterial({ color: "#bdf8ed", wireframe: true, transparent: true, opacity: 0.55 }),
+    );
+    this.halo.visible = false;
+    this.scene.add(this.halo);
+
+    const canvas = this.renderer.domElement;
+    canvas.addEventListener("pointerdown", this.onPointerDown);
+    canvas.addEventListener("pointerup", this.onPointerUp);
+    canvas.addEventListener("pointermove", this.onPointerMove);
+    canvas.addEventListener("dblclick", this.onDoubleClick);
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(container);
+    this.resize();
+  }
+
+  setData(points: ScenePoint[], links: SceneLink[]): void {
+    for (const child of [...this.group.children]) {
+      this.group.remove(child);
+      const object = child as THREE.Mesh | THREE.LineSegments;
+      if (object.geometry && object.geometry !== this.sphere && object.geometry !== this.ringGeometry) object.geometry.dispose();
+      const material = object.material as THREE.Material | undefined;
+      material?.dispose();
+    }
+    this.meshes.clear();
+    this.points = new Map(points.map((p) => [p.id, p]));
+    this.links = links;
+    for (const point of points) {
+      const mesh = new THREE.Mesh(
+        this.sphere,
+        new THREE.MeshLambertMaterial({ color: point.color, emissive: point.color, emissiveIntensity: point.outside ? 0.25 : 0.35 }),
+      );
+      mesh.position.set(...point.position);
+      mesh.scale.setScalar(point.radius);
+      mesh.userData.id = point.id;
+      mesh.visible = !this.hidden.has(point.id);
+      this.group.add(mesh);
+      this.meshes.set(point.id, mesh);
+      if (point.marked) {
+        const ring = new THREE.Mesh(
+          this.ringGeometry,
+          new THREE.MeshBasicMaterial({ color: "#bdf8ed", side: THREE.DoubleSide, transparent: true, opacity: 0.7 }),
+        );
+        ring.position.copy(mesh.position);
+        ring.scale.setScalar(point.radius);
+        ring.userData.ringFor = point.id;
+        ring.visible = mesh.visible;
+        this.group.add(ring);
+      }
+    }
+    this.buildLinks();
+    if (this.selected && !this.points.has(this.selected)) this.selected = null;
+    this.updateHalo();
+    this.requestRender();
+  }
+
+  setHidden(ids: Set<string>): void {
+    this.hidden = ids;
+    for (const [id, mesh] of this.meshes) mesh.visible = !ids.has(id);
+    for (const child of this.group.children) {
+      if (child.userData.ringFor) child.visible = !ids.has(child.userData.ringFor);
+    }
+    this.buildLinks();
+    if (this.selected && ids.has(this.selected)) this.select(null);
+    this.requestRender();
+  }
+
+  select(id: string | null, flyTo = false): void {
+    this.selected = id && this.points.has(id) ? id : null;
+    this.updateHalo();
+    if (flyTo && this.selected) this.flyTo(this.selected);
+    this.requestRender();
+  }
+
+  home(): void {
+    // Step back on tall, narrow screens so the outside ring still fits across.
+    const distance = HOME_DISTANCE * Math.max(1, 1.15 / this.camera.aspect);
+    this.startFly(new THREE.Vector3(0, distance * 0.2, distance), new THREE.Vector3(0, 0, 0));
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    cancelAnimationFrame(this.frame);
+    this.resizeObserver.disconnect();
+    const canvas = this.renderer.domElement;
+    canvas.removeEventListener("pointerdown", this.onPointerDown);
+    canvas.removeEventListener("pointerup", this.onPointerUp);
+    canvas.removeEventListener("pointermove", this.onPointerMove);
+    canvas.removeEventListener("dblclick", this.onDoubleClick);
+    this.setData([], []);
+    this.sphere.dispose();
+    this.ringGeometry.dispose();
+    this.controls.dispose();
+    this.renderer.dispose();
+    canvas.remove();
+  }
+
+  private flyTo(id: string): void {
+    const point = this.points.get(id);
+    if (!point) return;
+    const target = new THREE.Vector3(...point.position);
+    const direction = this.camera.position.clone().sub(this.controls.target).normalize();
+    const distance = Math.max(1.1, point.radius * 18);
+    this.startFly(target.clone().add(direction.multiplyScalar(distance)), target);
+  }
+
+  private startFly(toPos: THREE.Vector3, toTarget: THREE.Vector3): void {
+    this.fly = {
+      start: performance.now(),
+      fromPos: this.camera.position.clone(),
+      toPos,
+      fromTarget: this.controls.target.clone(),
+      toTarget,
+    };
+    this.requestRender();
+  }
+
+  private buildLinks(): void {
+    for (const child of [...this.group.children]) {
+      if (child instanceof THREE.LineSegments) {
+        this.group.remove(child);
+        child.geometry.dispose();
+        (child.material as THREE.Material).dispose();
+      }
+    }
+    const inner: number[] = [];
+    const innerColors: number[] = [];
+    const outer: number[] = [];
+    const outerColors: number[] = [];
+    for (const link of this.links) {
+      const a = this.points.get(link.source);
+      const b = this.points.get(link.target);
+      if (!a || !b || this.hidden.has(a.id) || this.hidden.has(b.id)) continue;
+      const positions = link.outside ? outer : inner;
+      const colors = link.outside ? outerColors : innerColors;
+      positions.push(...a.position, ...b.position);
+      const color = new THREE.Color(link.color ?? LINK_COLOR).multiplyScalar(0.35 + 0.65 * link.strength);
+      colors.push(color.r, color.g, color.b, color.r, color.g, color.b);
+    }
+    const add = (positions: number[], colors: number[], dashed: boolean) => {
+      if (!positions.length) return;
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+      const material = dashed
+        ? new THREE.LineDashedMaterial({ vertexColors: true, dashSize: 0.05, gapSize: 0.04, transparent: true, opacity: 0.75 })
+        : new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8 });
+      const lines = new THREE.LineSegments(geometry, material);
+      if (dashed) lines.computeLineDistances();
+      this.group.add(lines);
+    };
+    add(inner, innerColors, false);
+    add(outer, outerColors, true);
+  }
+
+  private updateHalo(): void {
+    const point = this.selected ? this.points.get(this.selected) : null;
+    this.halo.visible = !!point;
+    if (point) {
+      this.halo.position.set(...point.position);
+      this.halo.scale.setScalar(point.radius * 1.7);
+    }
+  }
+
+  private requestRender(): void {
+    if (this.disposed || this.frame) return;
+    this.frame = requestAnimationFrame(this.renderFrame);
+  }
+
+  private renderFrame = (now: number): void => {
+    this.frame = 0;
+    let moving = false;
+    if (this.fly) {
+      const t = Math.min(1, (now - this.fly.start) / FLY_MS);
+      const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      this.camera.position.lerpVectors(this.fly.fromPos, this.fly.toPos, eased);
+      this.controls.target.lerpVectors(this.fly.fromTarget, this.fly.toTarget, eased);
+      if (t >= 1) this.fly = null;
+      moving = true;
+    }
+    // update() returns true while damping is still easing the camera.
+    if (this.controls.update()) moving = true;
+    for (const child of this.group.children) {
+      if (child.userData.ringFor) child.quaternion.copy(this.camera.quaternion);
+    }
+    this.renderer.render(this.scene, this.camera);
+    this.emitLabels();
+    if (moving) this.requestRender();
+  };
+
+  private emitLabels(): void {
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+    const ranked = [...this.points.values()]
+      .filter((p) => !this.hidden.has(p.id))
+      .sort((a, b) => Number(b.id === this.selected) - Number(a.id === this.selected)
+        || Number(b.id === this.hovered) - Number(a.id === this.hovered)
+        || Number(!!b.outside) - Number(!!a.outside)
+        || b.radius - a.radius);
+    const labels: SceneLabel[] = [];
+    const taken: { x: number; y: number; w: number }[] = [];
+    const vector = new THREE.Vector3();
+    for (const point of ranked) {
+      if (labels.length >= MAX_LABELS) break;
+      vector.set(...point.position).project(this.camera);
+      if (vector.z > 1 || Math.abs(vector.x) > 1.05 || Math.abs(vector.y) > 1.05) continue;
+      const x = ((vector.x + 1) / 2) * width;
+      const y = ((1 - vector.y) / 2) * height;
+      // Skip a label that would cover one already placed (the most important are placed first).
+      const w = Math.min(220, point.label.length * 6.6 + 14);
+      if (taken.some((t) => x < t.x + t.w && t.x < x + w && Math.abs(t.y - y) < LABEL_HEIGHT)) continue;
+      taken.push({ x, y, w });
+      labels.push({ id: point.id, label: point.label, x, y, outside: !!point.outside, selected: point.id === this.selected });
+    }
+    this.callbacks.onLabels(labels);
+  }
+
+  private resize(): void {
+    const width = Math.max(1, this.container.clientWidth);
+    const height = Math.max(1, this.container.clientHeight);
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.requestRender();
+  }
+
+  private pick(event: PointerEvent | MouseEvent): string | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const pointer = new THREE.Vector2(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(pointer, this.camera);
+    const visible = [...this.meshes.values()].filter((mesh) => mesh.visible);
+    const hit = this.raycaster.intersectObjects(visible, false)[0];
+    return hit ? String(hit.object.userData.id) : null;
+  }
+
+  private onPointerDown = (event: PointerEvent): void => {
+    this.downAt = { x: event.clientX, y: event.clientY };
+    this.fly = null;
+  };
+
+  private onPointerUp = (event: PointerEvent): void => {
+    if (!this.downAt) return;
+    const moved = Math.hypot(event.clientX - this.downAt.x, event.clientY - this.downAt.y);
+    this.downAt = null;
+    if (moved > 4) return;
+    const id = this.pick(event);
+    this.select(id);
+    this.callbacks.onPick(id);
+  };
+
+  private onPointerMove = (event: PointerEvent): void => {
+    if (event.buttons) return;
+    const id = this.pick(event);
+    if (id === this.hovered) return;
+    this.hovered = id;
+    this.renderer.domElement.style.cursor = id ? "pointer" : "grab";
+    this.callbacks.onHover(id);
+    this.requestRender();
+  };
+
+  private onDoubleClick = (event: MouseEvent): void => {
+    const id = this.pick(event);
+    if (id) this.callbacks.onOpen(id);
+  };
+}

@@ -12,6 +12,7 @@ export default defineConfig({
           if (id.includes("/cytoscape-fcose")) return "cytoscape-fcose";
           if (id.includes("/cytoscape-layout-utilities")) return "cytoscape-layout";
           if (id.includes("/cytoscape/")) return "cytoscape";
+          if (id.includes("/three/")) return "three"; // only the 3D map loads it
           return "vendor";
         },
       },

@@ -1,0 +1,560 @@
+// The 3D code map (plan: "The map as a working tool", slice M1).
+// The server works out every position (/map/space, /map/outside) and does the
+// searching (/graph/search, /map/locate); this screen only draws and asks.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { apiFetch } from "../api/client";
+import type { ActiveCockpitContext, ActiveCockpitContextHandler } from "../domain/cockpitContext";
+import { MapScene, type SceneLabel, type SceneLink, type ScenePoint } from "../map3d/scene";
+import "../map3d/map3d.css";
+
+type SpacePoint = {
+  id: string;
+  label: string;
+  kind: string;
+  items: number;
+  key: number;
+  hidden: number;
+  code: number;
+  documents: number;
+  links: number;
+  can_open: boolean;
+  position: [number, number, number];
+};
+
+type Space = {
+  level: "top" | "project";
+  folder: string | null;
+  scope: { name: string; root: string; chosen: number };
+  items: number;
+  hidden: number;
+  points: SpacePoint[];
+  links: { source: string; target: string; weight: number }[];
+};
+
+type Evidence = { file: string; line: number; project?: string };
+
+type OutsideLink = {
+  from: string | null;
+  project: string;
+  direction: "mentions" | "mentioned_by";
+  mentions: number;
+  files: number;
+  evidence: Evidence[];
+};
+
+type OutsidePoint = {
+  id: string;
+  kind: "project" | "github" | "machine" | "onedrive";
+  label: string;
+  local_project?: string | null;
+  mentions: number;
+  links: OutsideLink[];
+  position: [number, number, number];
+};
+
+type Outside = {
+  points: OutsidePoint[];
+  hidden_archive: { connections: number; mentions: number };
+  errors: { project: string; error: string }[];
+};
+
+type SearchResult = { id: string; label: string; type: string; repo: string; relative_path: string };
+type Located = { node_id: string; label: string; top: string | null; inner: string | null; hidden: boolean };
+
+// Map drawing colours (allowed to stay local by the design guide).
+const COLOR_CODE = "#84eee4";
+const COLOR_DOCS = "#96c8ff";
+const OUTSIDE_COLORS: Record<OutsidePoint["kind"], string> = {
+  project: "#c1a6ff",
+  github: "#e5f1f5",
+  machine: "#ffbf75",
+  onedrive: "#7fb2ff",
+};
+const OUTSIDE_NAMES: Record<OutsidePoint["kind"], string> = {
+  project: "Another project",
+  github: "GitHub repository",
+  machine: "Machine",
+  onedrive: "OneDrive",
+};
+
+function pathTail(path: string, parts = 2): string {
+  return path.split(/[\\/]/).filter(Boolean).slice(-parts).join("/");
+}
+
+function plural(count: number, one: string, many = `${one}s`): string {
+  return `${count.toLocaleString()} ${count === 1 ? one : many}`;
+}
+
+async function getJson<T>(path: string): Promise<T> {
+  const response = await apiFetch(path);
+  if (!response.ok) {
+    let detail = `${response.status}`;
+    try {
+      const body = await response.json();
+      if (body?.detail) detail = String(body.detail);
+    } catch {
+      // keep the status code
+    }
+    throw new Error(detail);
+  }
+  return response.json() as Promise<T>;
+}
+
+type Props = {
+  activeContext?: ActiveCockpitContext | null;
+  onActiveContextChange?: ActiveCockpitContextHandler;
+};
+
+export function Map3D({ activeContext, onActiveContextChange }: Props) {
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const sceneRef = useRef<MapScene | null>(null);
+  const [folder, setFolder] = useState<string | null>(null);
+  const [folderLabel, setFolderLabel] = useState("");
+  const [includeHidden, setIncludeHidden] = useState(false);
+  const [space, setSpace] = useState<Space | null>(null);
+  const [spaceError, setSpaceError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [outside, setOutside] = useState<Outside | null>(null);
+  const [outsideState, setOutsideState] = useState<"loading" | "ready" | "none" | "error">("loading");
+  const [selected, setSelected] = useState<string | null>(null);
+  const [labels, setLabels] = useState<SceneLabel[]>([]);
+  const [hiddenPoints, setHiddenPoints] = useState<Set<string>>(new Set());
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<SearchResult[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [notice, setNotice] = useState("");
+  const pendingSelect = useRef<string | null>(null);
+  const pickedQuery = useRef<string | null>(null); // the text a picked result put in the box: not searched again
+  const handledContext = useRef<string>("");
+
+  // One scene for the life of the screen.
+  useEffect(() => {
+    if (!canvasRef.current) return;
+    const scene = new MapScene(canvasRef.current, {
+      onPick: (id) => setSelected(id),
+      onOpen: (id) => openRef.current(id),
+      onHover: () => undefined,
+      onLabels: setLabels,
+    });
+    sceneRef.current = scene;
+    return () => {
+      scene.dispose();
+      sceneRef.current = null;
+    };
+  }, []);
+
+  // The level being shown: all folders, or the parts of one folder.
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setSpaceError("");
+    const params = new URLSearchParams();
+    if (folder) params.set("folder", folder);
+    if (includeHidden) params.set("include_hidden", "true");
+    getJson<Space>(`/map/space${params.size ? `?${params}` : ""}`)
+      .then((data) => {
+        if (cancelled) return;
+        setSpace(data);
+        setHiddenPoints(new Set());
+        const wanted = pendingSelect.current;
+        pendingSelect.current = null;
+        setSelected(wanted && data.points.some((p) => p.id === wanted) ? wanted : null);
+      })
+      .catch((error: Error) => {
+        if (!cancelled) {
+          setSpace(null);
+          setSpaceError(error.message);
+        }
+      })
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [folder, includeHidden]);
+
+  // Outside connections take several seconds the first time; the server keeps them after that.
+  useEffect(() => {
+    let cancelled = false;
+    getJson<Outside>("/map/outside")
+      .then((data) => {
+        if (cancelled) return;
+        setOutside(data);
+        setOutsideState("ready");
+      })
+      .catch((error: Error) => {
+        if (!cancelled) setOutsideState(error.message.startsWith("No workspace folders") ? "none" : "error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const outsideShown = useMemo(() => (space?.level === "top" && outside ? outside.points : []), [space, outside]);
+  const drawnSpace = useRef<Space | null>(null);
+
+  const maxWeight = useMemo(() => Math.max(1, ...(space?.links ?? []).map((l) => l.weight)), [space]);
+
+  // Hand the points to the scene whenever the level or the outside ring changes.
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    const points: ScenePoint[] = (space?.points ?? []).map((p) => ({
+      id: p.id,
+      label: p.label,
+      position: p.position,
+      radius: 0.03 + 0.024 * Math.log10(1 + p.items),
+      color: p.documents > p.code ? COLOR_DOCS : COLOR_CODE,
+      marked: p.key > 0,
+    }));
+    const links: SceneLink[] = (space?.links ?? []).map((l) => ({
+      source: l.source,
+      target: l.target,
+      strength: Math.log1p(l.weight) / Math.log1p(maxWeight),
+    }));
+    for (const o of outsideShown) {
+      points.push({
+        id: o.id,
+        label: o.label,
+        position: o.position,
+        radius: 0.034 + 0.01 * Math.log10(1 + o.mentions),
+        color: OUTSIDE_COLORS[o.kind],
+        outside: true,
+      });
+      for (const link of o.links) {
+        if (link.from) links.push({ source: link.from, target: o.id, strength: 0.6, outside: true, color: OUTSIDE_COLORS[o.kind] });
+      }
+    }
+    scene.setData(points, links);
+    // A new level starts from the home view; outside points arriving later keep the camera where it is.
+    if (drawnSpace.current !== space) {
+      drawnSpace.current = space;
+      scene.home();
+    }
+  }, [space, outsideShown, maxWeight]);
+
+  useEffect(() => {
+    sceneRef.current?.setHidden(hiddenPoints);
+  }, [hiddenPoints]);
+
+  useEffect(() => {
+    sceneRef.current?.select(selected, true);
+    const point = space?.points.find((p) => p.id === selected);
+    if (point) onActiveContextChange?.({ kind: "cluster", source: "map", clusterId: point.id, label: point.label });
+  }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const open = useCallback((id: string) => {
+    const point = space?.points.find((p) => p.id === id);
+    if (!point?.can_open) return;
+    setFolderLabel(point.label);
+    setNotice("");
+    setFolder(point.id);
+  }, [space]);
+  const openRef = useRef(open);
+  openRef.current = open;
+
+  function backToAll() {
+    pendingSelect.current = folder;
+    setFolder(null);
+    setFolderLabel("");
+    setNotice("");
+  }
+
+  // Search runs on the server; the map then opens the folder that holds the result.
+  useEffect(() => {
+    const text = query.trim();
+    if (text.length < 2 || pickedQuery.current === query) {
+      setResults([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setSearching(true);
+      getJson<{ results: SearchResult[] }>(`/graph/search?q=${encodeURIComponent(text)}&limit=8`)
+        .then((data) => !cancelled && setResults(data.results))
+        .catch(() => !cancelled && setResults([]))
+        .finally(() => !cancelled && setSearching(false));
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
+
+  const goToNode = useCallback(async (nodeId: string, label: string) => {
+    try {
+      const found = await getJson<Located>(`/map/locate?node_id=${encodeURIComponent(nodeId)}`);
+      if (!found.top) {
+        setNotice(`${label} is not on this map.`);
+        return;
+      }
+      const target = found.inner ?? found.top;
+      const folderName = pathTail(found.top, 1);
+      const part = found.inner ? pathTail(found.inner.split("::").pop() ?? "", 1) : "";
+      const place = part && part !== found.label ? `${part} in ${folderName}` : folderName;
+      setNotice(`Found ${found.label} in ${place}.${found.hidden ? " It is a hidden item, so hidden items are now shown." : ""}`);
+      if (found.hidden && !includeHidden) setIncludeHidden(true);
+      if (found.inner && folder !== found.top) {
+        pendingSelect.current = target;
+        setFolderLabel(pathTail(found.top, 1));
+        setFolder(found.top);
+      } else if (!found.inner && folder !== null) {
+        pendingSelect.current = target;
+        setFolder(null);
+      } else {
+        setSelected(target);
+        sceneRef.current?.select(target, true);
+      }
+    } catch (error) {
+      setNotice(`Could not find ${label} on the map: ${(error as Error).message}`);
+    }
+  }, [folder, includeHidden]);
+
+  function pickResult(result: SearchResult) {
+    setResults([]);
+    pickedQuery.current = result.label;
+    setQuery(result.label);
+    void goToNode(result.id, result.label);
+  }
+
+  // Other screens can send a node or a folder here.
+  useEffect(() => {
+    if (!activeContext || activeContext.source === "map") return;
+    const key = JSON.stringify(activeContext);
+    if (handledContext.current === key) return;
+    handledContext.current = key;
+    if (activeContext.kind === "node") void goToNode(activeContext.nodeId, activeContext.label ?? activeContext.nodeId);
+    if (activeContext.kind === "cluster") {
+      pendingSelect.current = activeContext.clusterId;
+      if (folder !== null) setFolder(null);
+      else setSelected(activeContext.clusterId);
+    }
+  }, [activeContext, goToNode, folder]);
+
+  const selectedPoint = space?.points.find((p) => p.id === selected) ?? null;
+  const selectedOutside = outsideShown.find((p) => p.id === selected) ?? null;
+  const neighbours = useMemo(() => {
+    if (!selectedPoint || !space) return [];
+    const byId = new Map(space.points.map((p) => [p.id, p]));
+    return space.links
+      .filter((l) => l.source === selectedPoint.id || l.target === selectedPoint.id)
+      .map((l) => ({ point: byId.get(l.source === selectedPoint.id ? l.target : l.source), weight: l.weight }))
+      .filter((n): n is { point: SpacePoint; weight: number } => !!n.point)
+      .sort((a, b) => b.weight - a.weight)
+      .slice(0, 6);
+  }, [selectedPoint, space]);
+
+  const scope = space?.scope;
+  const levelName = space?.level === "project" ? "part" : "folder";
+  const sortedPoints = [...(space?.points ?? [])].sort((a, b) => b.items - a.items);
+
+  function togglePoint(id: string) {
+    setHiddenPoints((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  return (
+    <div className="gf-page map3d-page">
+      <div className="gf-page-head">
+        <div>
+          <h1>Code map</h1>
+          <p>
+            {scope?.name ? <>Showing <strong>{scope.name}</strong>: {plural(scope.chosen, "folder")} chosen in <span className="gf-mono" title={scope.root}>{pathTail(scope.root)}</span>. </> : null}
+            <a href="#scope">Change&nbsp;folders&nbsp;→</a>
+          </p>
+        </div>
+        <a className="map3d-old" href="#map-2d">Old 2D map →</a>
+      </div>
+
+      <div className="map3d-toolbar" role="toolbar" aria-label="Map controls">
+        <div className="map3d-search">
+          <label className="gf-label" htmlFor="map3d-search">Find on the map</label>
+          <input
+            id="map3d-search"
+            className="gf-input"
+            type="search"
+            placeholder="A file, function or document name"
+            value={query}
+            autoComplete="off"
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && results[0]) pickResult(results[0]);
+              if (event.key === "Escape") setResults([]);
+            }}
+            aria-controls="map3d-results"
+          />
+          {(results.length > 0 || searching) && (
+            <ul id="map3d-results" className="map3d-results" role="listbox" aria-label="Search results">
+              {searching && !results.length ? <li className="map3d-results-note">Searching…</li> : null}
+              {results.map((result) => (
+                <li key={result.id} role="option" aria-selected="false">
+                  <button type="button" onClick={() => pickResult(result)}>
+                    <strong>{result.label}</strong>
+                    <span className="gf-mono">{result.repo ? `${result.repo} · ` : ""}{result.relative_path}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="map3d-actions">
+          {space?.level === "project" && (
+            <button type="button" className="gf-btn" onClick={backToAll}>← All folders</button>
+          )}
+          <button type="button" className="gf-btn" onClick={() => sceneRef.current?.home()}>Home view</button>
+          <button
+            type="button"
+            className="gf-btn map3d-toggle"
+            aria-pressed={includeHidden}
+            onClick={() => setIncludeHidden((value) => !value)}
+            title="Hidden items are tests, archive copies and other low-signal items"
+          >
+            {includeHidden ? `Hide the ${plural(space?.hidden ?? 0, "hidden item")} again` : `Show ${plural(space?.hidden ?? 0, "hidden item")}`}
+          </button>
+        </div>
+      </div>
+
+      {notice && <p className="gf-message" data-tone="info" role="status">{notice}</p>}
+
+      <div className="map3d-layout">
+        <div className="map3d-stage">
+          <div className="map3d-canvas" ref={canvasRef} aria-label="3D map. Drag to turn it, scroll to zoom, click a point to see what it holds, double-click a folder to open it." role="img" />
+          <div className="map3d-labels" aria-hidden="true">
+            {labels.map((label) => (
+              <span
+                key={label.id}
+                className={`map3d-label${label.outside ? " is-outside" : ""}${label.selected ? " is-selected" : ""}`}
+                style={{ transform: `translate(${label.x}px, ${label.y}px)` }}
+              >
+                {label.label}
+              </span>
+            ))}
+          </div>
+          <div className="map3d-crumb">
+            {space?.level === "project" ? <>All folders › <strong>{folderLabel || pathTail(space.folder ?? "", 1)}</strong></> : <strong>All folders</strong>}
+            {space ? <span> · {plural(space.points.length, levelName)} · {plural(space.items, "item")}</span> : null}
+          </div>
+          {loading && <p className="map3d-overlay" role="status">Loading the map…</p>}
+          {!loading && spaceError && (
+            <div className="map3d-overlay">
+              <p>The map could not load: {spaceError}</p>
+              <p><a href="#scope">Choose folders on Scope →</a></p>
+            </div>
+          )}
+          {!loading && !spaceError && space && space.points.length === 0 && (
+            <div className="map3d-overlay">
+              <p>Nothing to show at this level.</p>
+              {space.hidden > 0 && !includeHidden ? <button type="button" className="gf-btn" onClick={() => setIncludeHidden(true)}>Show hidden items</button> : null}
+            </div>
+          )}
+        </div>
+
+        <aside className="gf-panel map3d-side" aria-label="Details">
+          {selectedPoint ? (
+            <div className="gf-panel-body map3d-detail">
+              <button type="button" className="map3d-back" onClick={() => setSelected(null)}>← All points</button>
+              <h2>{selectedPoint.label}</h2>
+              <p className="map3d-sub">{space?.level === "project" ? `In ${folderLabel || pathTail(space.folder ?? "", 1)}` : "Folder"}</p>
+              <dl className="map3d-facts">
+                <div><dt>Items</dt><dd>{selectedPoint.items.toLocaleString()}</dd></div>
+                <div><dt>Key items</dt><dd>{selectedPoint.key.toLocaleString()}</dd></div>
+                <div><dt>Code</dt><dd>{selectedPoint.code.toLocaleString()}</dd></div>
+                <div><dt>Documents</dt><dd>{selectedPoint.documents.toLocaleString()}</dd></div>
+                <div><dt>Hidden</dt><dd>{selectedPoint.hidden.toLocaleString()}</dd></div>
+                <div><dt>Linked {levelName}s</dt><dd>{selectedPoint.links.toLocaleString()}</dd></div>
+              </dl>
+              {selectedPoint.can_open && (
+                <button type="button" className="gf-btn gf-btn-primary" onClick={() => open(selectedPoint.id)}>Open {selectedPoint.label}</button>
+              )}
+              {neighbours.length > 0 ? (
+                <>
+                  <h3>Most linked</h3>
+                  <ul className="map3d-list">
+                    {neighbours.map(({ point, weight }) => (
+                      <li key={point.id}>
+                        <button type="button" onClick={() => setSelected(point.id)}>{point.label}</button>
+                        <span>{plural(weight, "link")}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="gf-help">Nothing else on this map links to it.</p>
+              )}
+            </div>
+          ) : selectedOutside ? (
+            <div className="gf-panel-body map3d-detail">
+              <button type="button" className="map3d-back" onClick={() => setSelected(null)}>← All points</button>
+              <h2>{selectedOutside.label}</h2>
+              <p className="map3d-sub">{OUTSIDE_NAMES[selectedOutside.kind]}, outside the chosen folders{selectedOutside.local_project ? ` (local project ${selectedOutside.local_project})` : ""}</p>
+              {selectedOutside.links.map((link, index) => (
+                <div className="map3d-outside-link" key={`${link.project}-${link.direction}-${index}`}>
+                  <p>
+                    {link.direction === "mentions"
+                      ? <><strong>{link.project}</strong> mentions it {plural(link.mentions, "time")} in {plural(link.files, "file")}.</>
+                      : <>It mentions <strong>{link.project}</strong> {plural(link.mentions, "time")} in {plural(link.files, "file")}.</>}
+                  </p>
+                  <ul className="map3d-evidence">
+                    {link.evidence.map((item) => (
+                      <li key={`${item.project ?? ""}${item.file}:${item.line}`} className="gf-mono">
+                        {item.project ? `${item.project}: ` : ""}{item.file}:{item.line}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="gf-panel-body map3d-detail">
+              <h2>{space?.level === "project" ? "Parts of this folder" : "Folders on this map"}</h2>
+              <p className="gf-help">Bigger points hold more items; a ring marks key items. Untick a {levelName} to hide it.</p>
+              <ul className="map3d-list map3d-points">
+                {sortedPoints.map((point) => (
+                  <li key={point.id}>
+                    <input
+                      type="checkbox"
+                      checked={!hiddenPoints.has(point.id)}
+                      onChange={() => togglePoint(point.id)}
+                      aria-label={`Show ${point.label}`}
+                    />
+                    <button type="button" onClick={() => setSelected(point.id)} disabled={hiddenPoints.has(point.id)}>{point.label}</button>
+                    <span>{point.items.toLocaleString()}</span>
+                  </li>
+                ))}
+              </ul>
+              {space?.level === "top" && (
+                <>
+                  <h3>Outside the chosen folders</h3>
+                  {outsideState === "loading" && <p className="gf-help" role="status">Finding outside connections… the first time takes up to about 15 seconds.</p>}
+                  {outsideState === "none" && <p className="gf-help">Save folders on Scope to see outside connections.</p>}
+                  {outsideState === "error" && <p className="gf-help">Outside connections could not be read.</p>}
+                  {outsideState === "ready" && outside && (
+                    <>
+                      <ul className="map3d-list">
+                        {outside.points.map((point) => (
+                          <li key={point.id}>
+                            <i className="map3d-swatch" style={{ background: OUTSIDE_COLORS[point.kind] }} aria-hidden="true" />
+                            <button type="button" onClick={() => setSelected(point.id)}>{point.label}</button>
+                            <span>{OUTSIDE_NAMES[point.kind]}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      {outside.points.length === 0 && <p className="gf-help">No outside connections found.</p>}
+                      {outside.hidden_archive.connections > 0 && (
+                        <p className="gf-help">{plural(outside.hidden_archive.connections, "connection")} found only in archive folders {outside.hidden_archive.connections === 1 ? "is" : "are"} hidden.</p>
+                      )}
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}

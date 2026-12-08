@@ -168,3 +168,29 @@ def test_outside_connections_endpoint_keeps_the_result_until_the_scope_changes(
     assert client.put("/workspace-scope", json=_profile(code, "Websites")).status_code == 200
     client.get("/workspace-scope/outside-connections")
     assert len(calls) == 2
+
+
+def test_saved_result_is_shared_and_the_agent_answer_is_one_line_per_connection(tmp_path: Path) -> None:
+    from backend.lookup import outside_text
+    from backend.services.outside_connections import saved_outside_connections
+
+    code = _workspace(tmp_path)
+    profile = _profile(code, "Bridge Tool")
+    cache = tmp_path / "state" / "outside-connections.json"
+
+    def write(path: Path, data: object) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data), encoding="utf-8")
+
+    first = saved_outside_connections(profile, cache, write)
+    kept = saved_outside_connections(profile, cache, write, compute=lambda _: {"projects": []})
+    assert kept == first
+    assert saved_outside_connections(profile, cache, write, refresh=True, compute=lambda _: {"projects": []}) == {
+        "projects": []
+    }
+
+    text = outside_text(first)
+    assert text.splitlines()[0].startswith("Bridge Tool: ")
+    assert "<- project Site Builder  2 mentions in 1 files  Site Builder: docs/links.md:1" in text
+    assert "-> machine Mac  1 mentions in 1 files  README.md:2" in text
+    assert "found only in archive folders are hidden" in text

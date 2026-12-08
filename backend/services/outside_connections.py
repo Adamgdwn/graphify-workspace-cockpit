@@ -17,10 +17,11 @@ contains the word "archive") are hidden and counted. Secret-like files are not r
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -445,3 +446,28 @@ def outside_connections(profile: Mapping, *, projects: list[Project] | None = No
         "projects": results,
         "not_git": not_git,
     }
+
+
+def saved_outside_connections(
+    profile: Mapping,
+    cache_file: Path,
+    write_json_atomic: Callable[[Path, object], None],
+    *,
+    refresh: bool = False,
+    compute: Callable[[Mapping], dict] | None = None,
+) -> dict:
+    """The outside connections of ``profile``, kept in ``cache_file`` until the scope changes.
+
+    Reading the files takes several seconds, so the cockpit, the 3D map and the
+    agent command all share this kept result; ``refresh`` reads them again.
+    """
+    if not refresh:
+        try:
+            cached = json.loads(cache_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            cached = None
+        if isinstance(cached, dict) and cached.get("profile") == profile and isinstance(cached.get("result"), dict):
+            return cached["result"]
+    result = (compute or outside_connections)(profile)
+    write_json_atomic(cache_file, {"profile": profile, "result": result})
+    return result

@@ -39,6 +39,7 @@ try:
     from backend.routes import decisions as _decision_routes
     from backend.routes import findings as _findings_routes
     from backend.routes import graph_query as _graph_query_routes
+    from backend.routes import map_space as _map_space_routes
     from backend.services import evidence_graph as _evidence
     from backend.services import findings as _findings_store
     from backend.services import overlap_layer as _overlap_layer
@@ -87,6 +88,7 @@ except ModuleNotFoundError:
     from routes import decisions as _decision_routes
     from routes import findings as _findings_routes
     from routes import graph_query as _graph_query_routes
+    from routes import map_space as _map_space_routes
     from services import evidence_graph as _evidence
     from services import findings as _findings_store
     from services import overlap_layer as _overlap_layer
@@ -193,6 +195,7 @@ SCAN_DIRS_FILE = _config.SCAN_DIRS_FILE
 WORKSPACE_SCOPE_FILE = _config.WORKSPACE_SCOPE_FILE
 OVERLAP_STATUS_FILE = _config.OVERLAP_STATUS_FILE
 OUTSIDE_CONNECTIONS_FILE = _config.OUTSIDE_CONNECTIONS_FILE
+MAP_LAYOUT_FILE = _config.MAP_LAYOUT_FILE
 _CHAT_DEFAULT_SYSTEM_PROMPT = _config.CHAT_DEFAULT_SYSTEM_PROMPT
 _USERS_FILE = _config.USERS_FILE
 
@@ -854,8 +857,12 @@ app.include_router(_graph_query_routes.create_graph_query_router(lambda: LOOKUP_
 app.include_router(_findings_routes.create_findings_router(lambda: LOOKUP_INDEX_FILE))
 
 
+# Key items: the top signal tier, counted per point on the 3D map (plan: "The map as a working tool").
+MAP_KEY_SIGNAL_TIER = "overview"
+
+
 @app.get("/graph/summary")
-def graph_summary(project: str | None = None, min_weight: int = 2) -> dict:
+def graph_summary(project: str | None = None, min_weight: int = 2, include_hidden: bool = False) -> dict:
     """Return a project-level or sub-project-level graph summary.
 
     At top level (no project param): groups nodes by first path component.
@@ -868,7 +875,7 @@ def graph_summary(project: str | None = None, min_weight: int = 2) -> dict:
     sel_clusters = selection.get("clusters")
     sel_hash = hashlib.md5(json.dumps(selection, sort_keys=True).encode()).hexdigest()[:8]
     overlay_context = _map_decision_overlay_context()
-    cache_key = f"{project}:{min_weight}:{sel_hash}:{overlay_context['hash']}"
+    cache_key = f"{project}:{min_weight}:{include_hidden}:{sel_hash}:{overlay_context['hash']}"
     if cache_key in _summary_cache:
         return _summary_cache[cache_key]
 
@@ -892,7 +899,7 @@ def graph_summary(project: str | None = None, min_weight: int = 2) -> dict:
     counts_by_importance = importance_counts(selected_nodes)
     nodes_raw: list[dict] = [
         n for n in selected_nodes
-        if is_visible_signal_node(n)
+        if is_visible_signal_node(n, include_low_signal=include_hidden)
     ]
     links_raw: list[dict] = signal_graph["links"]
     node_map: dict[str, dict] = {n["id"]: n for n in nodes_raw}
@@ -904,7 +911,7 @@ def graph_summary(project: str | None = None, min_weight: int = 2) -> dict:
 
     # Aggregate node counts per cluster
     cluster_stats: dict[str, dict] = defaultdict(
-        lambda: {"total": 0, "code": 0, "document": 0, "rationale": 0}
+        lambda: {"total": 0, "code": 0, "document": 0, "rationale": 0, "key": 0}
     )
     for n in nodes_raw:
         key = get_cluster(n)
@@ -913,6 +920,8 @@ def graph_summary(project: str | None = None, min_weight: int = 2) -> dict:
         ftype = n.get("file_type", "code")
         cluster_stats[key]["total"] += 1
         cluster_stats[key][ftype] = cluster_stats[key].get(ftype, 0) + 1
+        if n.get("signal_tier") == MAP_KEY_SIGNAL_TIER:
+            cluster_stats[key]["key"] += 1
 
     # Build summary node list — filter tiny clusters and the synthetic (root) group
     EXCLUDED_CLUSTERS: set[str] = set()
@@ -937,6 +946,7 @@ def graph_summary(project: str | None = None, min_weight: int = 2) -> dict:
                 "code_count": code,
                 "doc_count": doc,
                 "rationale_count": stats.get("rationale", 0),
+                "key_count": stats["key"],
                 "dominant_type": dominant,
                 "is_drillable": project is None,
             }
@@ -961,7 +971,7 @@ def graph_summary(project: str | None = None, min_weight: int = 2) -> dict:
                     cluster_id=_node_cluster_id(n),
                 )
             )
-        if is_visible_signal_node(n):
+        if is_visible_signal_node(n, include_low_signal=include_hidden):
             continue
         if cluster in valid_ids:
             hidden_counts[cluster] += 1
@@ -1065,6 +1075,7 @@ def graph_summary(project: str | None = None, min_weight: int = 2) -> dict:
         node["recommendation_count"] = overlay.get("recommendation_count", 0)
         node["queued_action_count"] = overlay.get("queued_action_count", 0)
         node["connection_count"] = connection_counts[node_id]
+        node["hidden_count"] = hidden_counts[node_id]
         node["connection_weight"] = connection_weights[node_id]
         node["is_gap"] = len(summary_nodes) > 1 and connection_counts[node_id] == 0
         if node["is_gap"]:
@@ -1335,6 +1346,41 @@ def _evidence_scope(
         ids = [i for i, n in index.nodes.items() if visible(n) and in_group(n)]
         return ids, {"kind": "group", "project": project, "group": group, "label": label}, False
     return [i for i, n in index.nodes.items() if visible(n)], {"kind": "all"}, False
+
+
+def _map_locate(node_id: str) -> dict:
+    """The top-level point and the inner point that hold one node, for the 3D map's search."""
+    try:
+        graph = _load_graph()
+    except (FileNotFoundError, GraphValidationError) as exc:
+        raise HTTPException(status_code=503, detail=f"Graph not available: {exc}") from exc
+    selection = _load_cluster_selection()
+    sources = selection.get("sources", ["local", "sharepoint", "onenote"])
+    clusters = selection.get("clusters")
+    selected = [n for n in apply_signal_tiers_to_graph(graph)["nodes"] if _is_node_selected(n, sources, clusters)]
+    node = next((n for n in selected if n.get("id") == node_id), None)
+    if node is None or str(node.get("signal_tier") or "") == "excluded":
+        raise HTTPException(status_code=404, detail=f"Not on the map: {node_id}")
+    hidden = not is_visible_signal_node(node)
+    pool = [n for n in selected if is_visible_signal_node(n, include_low_signal=hidden)]
+    top = _summary_cluster_getter(pool, None)[0](node)
+    inner = _summary_cluster_getter(pool, top)[0](node) if top else None
+    return {"node_id": node_id, "label": node.get("label", node_id), "top": top, "inner": inner, "hidden": hidden}
+
+
+def _map_space_deps() -> _map_space_routes.MapSpaceDeps:
+    return _map_space_routes.MapSpaceDeps(
+        summary=lambda folder, include_hidden: graph_summary(folder, 2, include_hidden),
+        outside_connections=lambda refresh: _workspace_scope_routes.get_outside_connections(
+            _workspace_scope_deps(), refresh=refresh
+        ),
+        locate=_map_locate,
+        layout_file=lambda: MAP_LAYOUT_FILE,
+        write_json_atomic=write_json_atomic,
+    )
+
+
+app.include_router(_map_space_routes.create_map_space_router(_map_space_deps))
 
 
 @app.get("/graph/evidence")

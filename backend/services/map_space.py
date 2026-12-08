@@ -1,0 +1,249 @@
+"""Positions for the 3D map (plan: "The map as a working tool", slice M1).
+
+The browser only draws. Every position is worked out here, once per set of
+points and links, and kept in a small file so reopening the map costs nothing.
+
+- ``map_space`` turns a map summary (``/graph/summary``) into points with
+  3D positions inside a sphere of radius 1, and the links between them.
+- ``outside_points`` places the scope's outside connections (other projects,
+  machines, GitHub, OneDrive) on a ring around that sphere.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
+
+import networkx as nx
+
+LAYOUT_VERSION = 5
+CORE_RADIUS = 0.7
+SHELL_RADIUS = 1.05
+GROUP_RADIUS = 0.12
+KEPT_LAYOUTS = 24
+OUTSIDE_RING_RADIUS = 1.6
+OUTSIDE_KIND_ORDER = ("project", "github", "machine", "onedrive")
+EVIDENCE_PER_LINK = 3
+
+Position = tuple[float, float, float]
+
+
+def layout_key(point_ids: Sequence[str], edges: Sequence[Mapping]) -> str:
+    """A stable key for one set of points and weighted links."""
+    parts = [f"v{LAYOUT_VERSION}", *sorted(point_ids)]
+    parts += sorted(f"{e['source']}|{e['target']}|{int(e.get('weight') or 0)}" for e in edges)
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:20]
+
+
+def _sphere_points(count: int, radius: float) -> list[Position]:
+    """Evenly spread points on a sphere (Fibonacci spiral)."""
+    if count == 1:
+        return [(radius, 0.0, 0.0)]  # to the side, not between the viewer and the centre
+    golden = math.pi * (3 - math.sqrt(5))
+    points = []
+    for index in range(count):
+        y = 1 - 2 * (index + 0.5) / count
+        ring = math.sqrt(max(0.0, 1 - y * y))
+        angle = golden * index
+        points.append((radius * ring * math.cos(angle), radius * y, radius * ring * math.sin(angle)))
+    return points
+
+
+def _spring(graph: nx.Graph, radius: float) -> dict[str, list[float]]:
+    """One connected group, centred on the origin, fitted inside ``radius``."""
+    nodes = sorted(graph.nodes)
+    if len(nodes) == 1:
+        return {nodes[0]: [0.0, 0.0, 0.0]}
+    raw = nx.spring_layout(graph, dim=3, seed=7, weight="weight", k=1.6 / math.sqrt(len(nodes)), iterations=120)
+    centre = [sum(float(p[axis]) for p in raw.values()) / len(raw) for axis in range(3)]
+    shifted = {str(n): [float(p[axis]) - centre[axis] for axis in range(3)] for n, p in raw.items()}
+    # Fit the typical spread (80th percentile distance) to ``radius`` so one hub
+    # or straggler does not bunch the rest; pull any point past 1.35x back in.
+    distances = sorted(math.sqrt(sum(c * c for c in p)) for p in shifted.values())
+    typical = distances[min(len(distances) - 1, int(0.8 * len(distances)))] or distances[-1] or 1.0
+    fitted: dict[str, list[float]] = {}
+    for n, p in shifted.items():
+        scaled = [c * radius / typical for c in p]
+        length = math.sqrt(sum(c * c for c in scaled))
+        if length > radius * 1.35:
+            scaled = [c * radius * 1.35 / length for c in scaled]
+        fitted[n] = scaled
+    return fitted
+
+
+def layout_positions(point_ids: Sequence[str], edges: Sequence[Mapping]) -> dict[str, Position]:
+    """3D positions inside a sphere of radius 1.
+
+    The largest linked group fills the middle, with strongly linked points
+    closer together. Smaller groups and unlinked points sit on an outer
+    shell, so standing apart on the map means nothing links them in.
+    """
+    ids = sorted(point_ids)
+    if not ids:
+        return {}
+    if len(ids) == 1:
+        return {ids[0]: (0.0, 0.0, 0.0)}
+    graph = nx.Graph()
+    graph.add_nodes_from(ids)
+    for edge in edges:
+        source, target = str(edge["source"]), str(edge["target"])
+        if source in graph and target in graph and source != target:
+            graph.add_edge(source, target, weight=math.log1p(max(1, int(edge.get("weight") or 1))))
+    groups = sorted((sorted(g) for g in nx.connected_components(graph)), key=lambda g: (-len(g), g[0]))
+    placed: dict[str, list[float]] = {}
+    if len(groups[0]) > 1:
+        placed.update(_spring(graph.subgraph(groups[0]), CORE_RADIUS))
+        outer = groups[1:]
+    else:
+        outer = groups
+    anchors = _sphere_points(len(outer), SHELL_RADIUS) if outer else []
+    for group, anchor in zip(outer, anchors):
+        small = _spring(graph.subgraph(group), GROUP_RADIUS) if len(group) > 1 else {group[0]: [0.0, 0.0, 0.0]}
+        for node, p in small.items():
+            placed[node] = [p[axis] + anchor[axis] for axis in range(3)]
+    return {n: (round(p[0], 4), round(p[1], 4), round(p[2], 4)) for n, p in placed.items()}
+
+
+class LayoutStore:
+    """Layouts kept in one JSON file, newest last, at most ``KEPT_LAYOUTS``."""
+
+    def __init__(self, path: Path, write_json_atomic: Callable[[Path, object], None]) -> None:
+        self.path = path
+        self.write = write_json_atomic
+
+    def _load(self) -> dict[str, dict[str, list[float]]]:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def get_or_make(self, point_ids: Sequence[str], edges: Sequence[Mapping]) -> tuple[dict[str, Position], bool]:
+        """Positions for these points and links, and whether they came from the store."""
+        key = layout_key(point_ids, edges)
+        kept = self._load()
+        found = kept.get(key)
+        if isinstance(found, dict) and set(found) == set(point_ids):
+            return {k: tuple(v) for k, v in found.items()}, True  # type: ignore[misc]
+        positions = layout_positions(point_ids, edges)
+        kept.pop(key, None)
+        kept[key] = {k: list(v) for k, v in positions.items()}
+        while len(kept) > KEPT_LAYOUTS:
+            kept.pop(next(iter(kept)))
+        self.write(self.path, kept)
+        return positions, False
+
+
+def map_space(summary: Mapping, store: LayoutStore) -> dict:
+    """Points with positions, links and counts for one level of the map."""
+    nodes = [n for n in summary.get("nodes") or [] if n.get("id")]
+    point_ids = [str(n["id"]) for n in nodes]
+    edges = [e for e in summary.get("edges") or [] if e.get("source") in point_ids and e.get("target") in point_ids]
+    positions, kept = store.get_or_make(point_ids, edges)
+    points = [
+        {
+            "id": str(n["id"]),
+            "label": str(n.get("label") or n["id"]),
+            "kind": str(n.get("group_type") or "group"),
+            "items": int(n.get("node_count") or 0),
+            "key": int(n.get("key_count") or 0),
+            "hidden": int(n.get("hidden_count") or 0),
+            "code": int(n.get("code_count") or 0),
+            "documents": int(n.get("doc_count") or 0),
+            "links": int(n.get("connection_count") or 0),
+            "can_open": bool(n.get("is_drillable")),
+            "position": list(positions[str(n["id"])]),
+        }
+        for n in nodes
+    ]
+    scope = summary.get("workspace_scope") or {}
+    return {
+        "level": summary.get("level") or "top",
+        "folder": summary.get("project"),
+        "scope": {
+            "name": str(scope.get("profile_name") or ""),
+            "root": str(scope.get("root") or ""),
+            "chosen": len(scope.get("included_paths") or []),
+        },
+        "items": int(summary.get("total_nodes") or 0),
+        "hidden": int(summary.get("hidden_node_count") or 0),
+        "points": points,
+        "links": [
+            {"source": str(e["source"]), "target": str(e["target"]), "weight": int(e.get("weight") or 0)}
+            for e in edges
+        ],
+        "layout_kept": kept,
+    }
+
+
+def _ring_position(index: int, count: int) -> Position:
+    angle = 2 * math.pi * index / max(1, count) + math.pi / 2
+    lift = 0.18 if index % 2 else -0.18  # alternate heights so neighbouring labels do not overlap
+    return (
+        round(OUTSIDE_RING_RADIUS * math.cos(angle), 4),
+        lift,
+        round(OUTSIDE_RING_RADIUS * math.sin(angle), 4),
+    )
+
+
+def outside_points(outside: Mapping, point_labels: Mapping[str, str]) -> dict:
+    """The scope's outside connections as points on a ring around the map.
+
+    ``point_labels`` maps each map point's id to its label. A chosen project
+    whose name matches a point links from that point; otherwise its links
+    start at the centre of the map (``from`` is null).
+    """
+    by_label = {label.casefold(): point_id for point_id, label in point_labels.items()}
+    merged: dict[tuple[str, str], dict] = {}
+    hidden_connections = 0
+    hidden_mentions = 0
+    errors: list[dict] = []
+    for project in outside.get("projects") or []:
+        errors.extend(project.get("errors") or [])
+        start = by_label.get(str(project.get("name") or "").casefold())
+        archive = project.get("hidden_archive") or {}
+        hidden_connections += int(archive.get("connections") or 0)
+        hidden_mentions += int(archive.get("mentions") or 0)
+        for connection in project.get("connections") or []:
+            kind, target = str(connection.get("kind") or ""), str(connection.get("target") or "")
+            if not kind or not target:
+                continue
+            entry = merged.setdefault(
+                (kind, target),
+                {
+                    "id": f"outside:{kind}:{target}",
+                    "kind": kind,
+                    "label": target,
+                    "local_project": connection.get("local_project"),
+                    "mentions": 0,
+                    "links": [],
+                },
+            )
+            mentions = int(connection.get("mentions") or 0)
+            entry["mentions"] += mentions
+            entry["links"].append(
+                {
+                    "from": start,
+                    "project": project.get("name"),
+                    "direction": connection.get("direction"),
+                    "mentions": mentions,
+                    "files": int(connection.get("files") or 0),
+                    "evidence": list(connection.get("evidence") or [])[:EVIDENCE_PER_LINK],
+                }
+            )
+    order = {kind: rank for rank, kind in enumerate(OUTSIDE_KIND_ORDER)}
+    ranked = sorted(
+        merged.values(),
+        key=lambda p: (order.get(p["kind"], len(order)), -p["mentions"], p["label"].casefold()),
+    )
+    for index, point in enumerate(ranked):
+        point["position"] = list(_ring_position(index, len(ranked)))
+    return {
+        "points": ranked,
+        "hidden_archive": {"connections": hidden_connections, "mentions": hidden_mentions},
+        "not_git": list(outside.get("not_git") or []),
+        "errors": errors,
+    }
