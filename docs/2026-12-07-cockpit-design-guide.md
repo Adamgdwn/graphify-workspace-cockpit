@@ -1,6 +1,6 @@
 # Cockpit design guide
 
-Last updated: 2026-12-07
+Last updated: 2026-12-08
 Status: active. The owner chose one look for the whole cockpit on 2026-12-07
 (direction A below). Screens move to it one at a time; the table at the end
 shows which are done.
@@ -215,14 +215,14 @@ the same screen.
 | — | My workspace | `?workspace#start` | Done | — |
 | — | Harbor example map | `#explore` | Done | — |
 | — | Search records | `#search`, `#harbor-search` | Done | — |
-| 1 | Scope | `#scope` | Built 2026-12-07, waiting for the owner's look | Tree checkboxes float away from their folders; the list scrolls inside the page; no guide strip; full Windows paths |
-| 2 | AI button and connection status | all screens | To do | Button covers content mid-screen; status is an unlabelled dot |
-| 3 | Command Center | `#dashboard` | To do | Narrow, left-aligned; title-case labels; older colours |
-| 4 | Findings and Working copies | `#findings` | To do | Tiny text; content in a small scrolling box; long paths repeated in next steps |
-| 5 | Documents and Scan changes | `#documents`, `#changes` | To do | Blue-purple Search button; small form text |
-| 6 | Decisions, Recommendations, Work queue | `#decisions`, `#recommendations`, `#work-queue` | To do | Full-height empty dark panels; small low-contrast text |
-| 7 | Ask, Importance criteria, Settings | `#ask`, `#importance`, `#settings` | To do | Older colours; Settings in a narrow column |
-| 8 | My workspace map toolbar | `#map` | To do | About 15 controls in one row, older colours |
+| 1 | Scope | `#scope` | Built 2026-12-07; owner looked 2026-12-07 | Tree checkboxes float away from their folders; the list scrolls inside the page; no guide strip; full Windows paths |
+| 2 | Code map, with outside connections | `#map` | Next, after the server side of outside connections (see the plan) | Old look; about 15 controls in one row; does not name the scope it shows; shows only the inside of the chosen folders |
+| 3 | AI button and connection status | all screens | To do | Button covers content mid-screen; status is an unlabelled dot |
+| 4 | Command Center | `#dashboard` | To do | Narrow, left-aligned; title-case labels; older colours |
+| 5 | Findings and Working copies | `#findings` | To do | Tiny text; content in a small scrolling box; long paths repeated in next steps |
+| 6 | Documents and Scan changes | `#documents`, `#changes` | To do | Blue-purple Search button; small form text |
+| 7 | Decisions, Recommendations, Work queue | `#decisions`, `#recommendations`, `#work-queue` | To do | Full-height empty dark panels; small low-contrast text |
+| 8 | Ask, Importance criteria, Settings | `#ask`, `#importance`, `#settings` | To do | Older colours; Settings in a narrow column |
 | 9 | Browser tab icon | all | To do | No favicon (404) |
 
 When all rows are done, remove the old colour rules from

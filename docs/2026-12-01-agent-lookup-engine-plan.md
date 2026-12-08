@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-07T10:36:52-06:00
-Status: Active. Plain search and reading remain the agent default. New cockpit features are paused by owner decision on 2026-12-03. The cockpit's look and feel is being unified (owner decision 2026-12-07; see "Cockpit look and feel").
+Last updated: 2026-12-08
+Status: Active. Plain search and reading remain the agent default. New cockpit features are paused by owner decision on 2026-12-03. The cockpit's look and feel is being unified (owner decision 2026-12-07; see "Cockpit look and feel"), and the code map is gaining outside connections (owner decision 2026-12-08; see "Outside connections on the code map").
 Progress: Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) integration complete on 2026-12-03; Chunk 14 (retained, verified inventories) integration complete on 2026-12-03; Chunk 15 (Working Copies release comparisons) delivered from retained inventory
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
@@ -2006,8 +2006,64 @@ repository, not in any one agent's settings.
   show on every visit, because folders ignored by default (such as a new
   cache folder) counted as a change; they no longer do. Shared component
   classes are in `frontend/src/ui.css`.
-- Next: the AI button and connection status, then Command Center, one
+- Inspecting a folder was slow: every row of the tree recounted all files
+  beneath it, and the OneDrive check listed the home folder for every
+  folder visited. A parent folder of about 40 projects went from 107 s to
+  about 3 s (2026-12-07).
+- The owner's first look at Scope (2026-12-07) raised two points: the code
+  map does not say which scope it shows, and it shows only the inside of
+  the chosen folders. Both are taken up in "Outside connections on the code
+  map", and the code map moves to the new look next, ahead of the other
+  tool screens.
+- Next: outside connections (server side), then the code map on the new
+  look, then the AI button and connection status and Command Center. One
   screen per change, each checked in a browser and shown to the owner.
+
+### Outside connections on the code map
+
+Owner decision, 2026-12-08. The code map should show what each chosen
+project touches outside its own folder: other projects, the machines,
+GitHub and OneDrive. Today it shows only links inside the scanned folders,
+and links do not cross projects (Chunk 6).
+
+Measured 2026-12-07 on one of the owner's projects (a cross-machine
+coordination tool), reading only git-tracked text files:
+
+- Other projects: the project's own files name no other project by path,
+  and the name matches found were ordinary words that happen to be folder
+  names. Six other projects mention it, one of them in 72 files. A
+  project's links to the rest of the work are mostly written in the other
+  projects, so both directions have to be read.
+- Machines: Windows, Linux and Mac are each named in 27 to 37 files. Code
+  that checks which system it runs on uses the same words, so machines are
+  read from documentation only.
+- GitHub: its git remote, plus three links to a coordination issue.
+- OneDrive: only in three archived notes.
+- The project's existing map is nearly half archive: 1,193 of 2,543 items
+  come from its `archive` folder. A 50,000-file git-ignored scratch folder
+  and copied outside projects are correctly left out.
+
+Decisions:
+
+- Links found only in folders named `archive` are hidden. The count of
+  hidden links is reported so the map can say so.
+- Sources are git-tracked text files. Secret-like files follow the
+  workspace scope rules and are not read. Each link keeps the files and
+  line numbers it came from, not the text of the line.
+- Projects are matched by folder name or GitHub repository name. A
+  one-word name that is also an ordinary word (for example a folder called
+  `agents`) matches only as part of a path.
+
+Steps:
+
+1. Server side: one module that, for the saved scope, finds the projects
+   under the parent folder and returns the outside connections of each
+   chosen project in both directions, with evidence and the hidden archive
+   count. A read-only API route. Tests on synthetic repositories, and a
+   check against the measured project.
+2. The code map on the new look: the scope's name and parent folder at
+   the top with a "Change folders" link, and outside connections as
+   labelled points around the edge of the map.
 
 ## Open questions
 
