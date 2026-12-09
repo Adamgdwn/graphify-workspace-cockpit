@@ -13,8 +13,8 @@ historical build log by default.
 
 1. Run `git status --short`.
 2. Read `AGENTS.md`.
-3. Read `docs/2026-12-07-session-handoff.md` for the latest shutdown note (the
-   2026-12-03 one is the previous). Work directly on `main` on every machine:
+3. Read `docs/2026-12-09-session-handoff.md` for the latest shutdown note (the
+   2026-12-07 one is the previous). Work directly on `main` on every machine:
    pull before starting, push when a piece of work is done.
 4. Read `docs/2026-12-01-agent-lookup-engine-plan.md` (the active plan). Its
    evidence is in `docs/2026-12-01-purpose-audit.md`.
