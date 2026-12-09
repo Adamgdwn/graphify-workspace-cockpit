@@ -235,7 +235,7 @@ the same screen.
 | 7 | Decisions, Recommendations, Work queue | `#decisions`, `#recommendations`, `#work-queue` | To do | Full-height empty dark panels; small low-contrast text |
 | 8 | Ask, Importance criteria, Settings | `#ask`, `#importance`, `#settings` | To do | Older colours; Settings in a narrow column |
 | 9 | Browser tab icon | all | To do | No favicon (404) |
-| 10 | Overlaps and gaps (new) | `#overlaps` | Built 2026-12-09 in the new look (plan slice M5), checked at 1440 by 900 and 390 wide; waiting for the owner's look | New screen, built in the new look from the start |
+| 10 | Overlaps and gaps (new) | `#overlaps` | Built 2026-12-09 in the new look (plan slice M5), checked at 1440 by 900 and 390 wide; waiting for the owner's look. In progress 2026-12-09 (Claude): adding "Inside one project" (slice M2) | New screen, built in the new look from the start |
 | 11 | Front door: home, main menu, one search, help | `#start`, header, `#search`, help | Built 2026-12-09 (Claude), checked at 1440 by 900 and 390 wide; waiting for the owner's look. Help's text is rewritten; its older look is not restyled yet | New-user audit 2026-12-09: the home does not say what the tool is for; overlaps and stale copies are buried in a 13-item menu; four search boxes with different scopes; help describes screens that no longer exist |
 
 When all rows are done, remove the old colour rules from
