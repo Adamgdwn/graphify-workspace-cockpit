@@ -38,6 +38,15 @@ _SCAN_COMMAND = "python -m backend.lookup copies scan"
 HANDS_OFF = "The cockpit only reports: moving, merging and deleting copies stay with you."
 
 
+def load_reviews(path: Path) -> dict[str, dict]:
+    """The owner's reviews of copy groups and overlap findings, by fingerprint; empty when none are saved."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {str(k): v for k, v in data.items() if isinstance(v, dict)} if isinstance(data, dict) else {}
+
+
 def _open(index_file: Path) -> sqlite3.Connection | None:
     """The copy inventory, read-only, or None before the first copy scan. Opening it creates nothing."""
     path = wc.inventory_path(index_file)

@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { apiErrorMessage, apiFetch } from "../api/client";
 import { daysSince, isStaleScan, STALE_SCAN_DAYS } from "../domain/scanAge";
+import { loadWaste, type WasteList } from "../domain/waste";
 import { attentionGroups, loadWorkingCopies } from "../domain/workingCopies";
 import "./home.css";
 
 // The owner's home: what Graphify is for, one search box, and the two jobs it does for the owner
-// (overlaps and gaps between projects, stale copies), each with its count and one link to act on it.
+// (overlaps and gaps between projects, clean-up of waste and stale copies), each with its count and one link.
 
 type Loaded<T> = { data: T } | { error: string } | null;
 
@@ -72,6 +73,7 @@ const RELATION: Record<PairRow["detected"], string> = {
 export default function Home() {
   const pairs = useLoad(loadPairs);
   const copies = useLoad(() => loadCopies());
+  const waste = useLoad(signal => loadWaste(false, signal));
   const scan = useLoad(loadScan);
   const [text, setText] = useState("");
 
@@ -85,7 +87,7 @@ export default function Home() {
     <section className="home-intro" aria-labelledby="home-title">
       <h1 id="home-title">My workspace</h1>
       <p>Graphify reads your projects and documents and shows where they overlap, what only one of them has,
-        and which copies have gone stale, so you can decide what to keep. It reports only: moving, merging and
+        which copies have gone stale and what nothing uses, so you can decide what to keep. It reports only: moving, merging and
         deleting stay with you. Your agents use the same index for quick lookups.</p>
       <form className="home-search" role="search" onSubmit={search}>
         <label className="gf-label" htmlFor="home-search">Search projects and documents</label>
@@ -114,14 +116,13 @@ export default function Home() {
           </>;
         }} />
 
-      <JobCard title="Stale copies" href="#findings" action="Review stale copies" state={copies}
-        loading="Reading the last copy scan…"
-        render={c => c.scanned ? <>
-          <p className="home-count"><strong>{c.attention.toLocaleString()}</strong> group{c.attention === 1 ? "" : "s"} of copies need a look</p>
-          <p className="home-detail">{c.attention ? `${c.diverged} diverged (each copy holds work the others lack), ${c.attention - c.diverged} to tidy.` :
-            "Every copy of each project is in step or kept on purpose."}</p>
-          {c.scannedAt && <ScanAge stamp={c.scannedAt} what="Copies scanned" />}
-        </> : <p className="home-detail">No copy scan yet. Run <code>python -m backend.lookup copies scan</code> from the Graphify folder.</p>} />
+      <JobCard title="Clean-up" href="#waste" action="Open the clean-up list" state={waste}
+        loading="Checking the chosen folders for waste…"
+        render={w => <>
+          <p className="home-count"><strong>{w.total.toLocaleString()}</strong> item{w.total === 1 ? "" : "s"} that may be waste in your chosen folders</p>
+          <p className="home-detail">{wasteKinds(w)}</p>
+          <StaleCopies state={copies} />
+        </>} />
 
       <JobCard title="What changed" href="#changes" action="See what changed" state={scan}
         loading="Reading the last document scans…"
@@ -137,6 +138,24 @@ export default function Home() {
       <a href="#evidence">Evidence maps →</a>
     </nav>
   </main>;
+}
+
+function wasteKinds(list: WasteList): string {
+  const found = list.kinds.filter(k => k.count);
+  return found.length ? found.map(k => `${k.count.toLocaleString()} ${k.title.toLowerCase()}`).join("; ") + "."
+    : "Nothing found in the chosen folders.";
+}
+
+// Copy groups from the last copy scan, across every scanned folder, not only the chosen ones.
+function StaleCopies({ state }: { state: Loaded<CopySummary> }) {
+  if (!state || "error" in state) return null;
+  const c = state.data;
+  if (!c.scanned) return <p className="home-detail">No copy scan yet. Run <code>python -m backend.lookup copies scan</code> from the Graphify folder.</p>;
+  return <>
+    <p className="home-detail">Across every scanned folder, <a href="#findings">{c.attention.toLocaleString()} group{c.attention === 1 ? "" : "s"} of copies</a> need
+      a look{c.attention ? ` (${c.diverged} diverged)` : ""}.</p>
+    {c.scannedAt && <ScanAge stamp={c.scannedAt} what="Copies scanned" />}
+  </>;
 }
 
 function ScanAge({ stamp, what }: { stamp: string; what: string }) {

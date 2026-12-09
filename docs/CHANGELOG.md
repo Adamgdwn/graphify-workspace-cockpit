@@ -6,6 +6,21 @@ changed, or fixed in that chunk.
 
 ---
 
+## Clean-up list of waste: M6 (2026-12-09)
+
+- New **Clean-up** screen (`#waste`): waste in the chosen folders, one
+  panel per kind, each item with its reason and how sure (sure, likely,
+  worth a look): build output and caches committed to git, stale copies
+  and extra worktrees (ones holding work first), documents nothing names,
+  code files nothing names, and functions nothing calls.
+- Clean-up replaces Stale copies in the header; Stale copies is under
+  More. The home's second card is Clean-up, with the stale-copy count kept
+  in it.
+- Agents: `python -m backend.lookup waste [--kind KIND] [--refresh] [--json]`;
+  the server answers `GET /waste`. Kept for an hour.
+- Read-only: git never takes a lock, cloud-only files are never opened,
+  nothing is written in the chosen folders.
+
 ## Similar items in folders not chosen: M4 (2026-12-09)
 
 - When the code map opens, Graphify checks the other folders under the same

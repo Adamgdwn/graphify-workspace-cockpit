@@ -5,6 +5,7 @@ import "./guide.css";
 // Every tool screen: its label in the menu and the one-line guide strip under the header.
 export const workspaceTools = [
   { id: "overlaps", label: "Overlaps and gaps", guide: "Choose two projects to see where they line up, what only one has, and decide what to keep." },
+  { id: "waste", label: "Clean-up", guide: "Review what may be waste in your chosen folders: build output in git, stale copies, and files and functions nothing uses." },
   { id: "findings", label: "Stale copies", guide: "See which copies of a project are behind or hold work the others lack. Project checks and overlapping files follow." },
   { id: "changes", label: "Scan changes", guide: "Compare the last two document listings and follow a changed file into its evidence." },
   { id: "documents", label: "Documents", guide: "Search for a filename or folder, then open its evidence map." },
@@ -18,8 +19,9 @@ export const workspaceTools = [
   { id: "settings", label: "Settings", guide: "Check the active graph, local services and connection settings." },
 ] as const;
 
-// The owner's two jobs, the map and search sit in the header; everything else is under More.
-const MAIN_TOOLS: readonly string[] = ["overlaps", "findings"];
+// The owner's two jobs (overlaps and gaps, clean-up), the map and search sit in the header; everything else,
+// Stale copies included, is under More.
+const MAIN_TOOLS: readonly string[] = ["overlaps", "waste"];
 
 export function GuideNav({ page, example = false, children }: { page: string; example?: boolean; children?: ReactNode }) {
   const menu = useRef<HTMLDetailsElement>(null);
@@ -33,7 +35,7 @@ export function GuideNav({ page, example = false, children }: { page: string; ex
   ] : [
     { label: "Start here", target: "#start", active: page === "start" },
     { label: "Overlaps and gaps", target: "#overlaps", active: page === "overlaps" },
-    { label: "Stale copies", target: "#findings", active: page === "findings" },
+    { label: "Clean-up", target: "#waste", active: page === "waste" },
     { label: "Map", target: "#map", active: page === "map" },
     { label: "Search", target: "#search", active: page === "search" },
   ];

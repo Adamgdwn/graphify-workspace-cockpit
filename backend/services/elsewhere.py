@@ -30,7 +30,6 @@ import hashlib
 import os
 import re
 import subprocess
-import json
 import time
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -40,6 +39,7 @@ from pathlib import Path
 
 from . import findings as fs
 from . import working_copies as wc
+from .kept_answer import kept_answer
 
 MAX_FILES_PER_FOLDER = 10_000  # files listed from one folder not chosen; the listing stops there
 MAX_CHOSEN_FILES = 50_000  # files listed from one chosen folder
@@ -597,20 +597,5 @@ def saved_check(
 
     The answer carries ``checked_at``. A change of folders, of ``RULES_VERSION`` or ``refresh`` checks again.
     """
-    current = now()
-    if not refresh:
-        try:
-            kept = json.loads(cache_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            kept = None
-        if (isinstance(kept, dict) and kept.get("rules") == RULES_VERSION and kept.get("profile") == profile
-                and isinstance(kept.get("result"), dict)):
-            try:
-                checked = datetime.fromisoformat(str(kept["result"].get("checked_at")))
-            except ValueError:
-                checked = None
-            if checked is not None and timedelta(0) <= current - checked < KEEP_FOR:
-                return kept["result"]
-    result = {**compute(profile), "checked_at": current.isoformat(timespec="seconds")}
-    write_json_atomic(cache_file, {"rules": RULES_VERSION, "profile": dict(profile), "result": result})
-    return result
+    return kept_answer(cache_file, {"rules": RULES_VERSION, "profile": dict(profile)}, KEEP_FOR,
+                       lambda: compute(profile), write_json_atomic, refresh=refresh, now=now)

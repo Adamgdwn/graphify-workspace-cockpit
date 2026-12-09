@@ -9,18 +9,22 @@ interface HelpModalProps {
 const SECTIONS = [
   {
     title: "What Graphify does",
-    body: "It reads your projects and documents and shows where they overlap, what only one of them has, and which copies have gone stale, so you can decide what to keep. Your agents use the same index for quick lookups. Graphify reports only: it does not move, merge or delete your files, and building a code map writes nothing into the folders you choose.",
+    body: "It reads your projects and documents and shows where they overlap, what only one of them has, which copies have gone stale and what nothing uses, so you can decide what to keep. Your agents use the same index for quick lookups. Graphify reports only: it does not move, merge or delete your files, and building a code map writes nothing into the folders you choose.",
   },
   {
     title: "Start here",
-    body: "One search box and the two jobs: Overlaps and gaps, and Stale copies, each with a count and a link. The third card says how old the last document scan is; an old scan can hide changes.",
+    body: "One search box and the two jobs: Overlaps and gaps, and Clean-up, each with a count and a link. The third card says how old the last document scan is; an old scan can hide changes.",
   },
   {
     title: "Overlaps and gaps",
     body: "Project pairs that share history or files, most shared first. Choose a pair to see which one is kept, what only the other has (features first), and changes made only in the one retiring. Mark each area Bring across, Leave behind or Decide later; your choices are remembered. Below the pairs, Inside one project lists files repeated within one project, and documents in your document folder that have the same or nearly the same text.",
   },
   {
-    title: "Stale copies",
+    title: "Clean-up",
+    body: "What may be waste in the folders you chose, one panel per kind: build output committed to git, stale copies and extra worktrees (ones holding work first), documents and code files nothing names, and functions nothing calls. Each item says why it is listed and how sure the check is; functions are only ever worth a look, because a framework or another project may call them. Check again runs it now; otherwise the answer is kept for an hour.",
+  },
+  {
+    title: "Stale copies (under More)",
     body: "Copies of one project in different folders: which copy to keep, which hold work the others lack, and which are behind. Mark the current copy or keep one on purpose. Further down: basic project checks and the list of overlapping files.",
   },
   {
@@ -33,7 +37,7 @@ const SECTIONS = [
   },
   {
     title: "More",
-    body: "Evidence maps, Scan changes, Documents, Ask, Scope and Settings. Command Center, Decisions, Recommendations and Work Queue are older screens; Recommendations and Work Queue need the local AI service (Ollama). The AI button opens an assistant that reads what you are looking at; it cannot change anything.",
+    body: "Evidence maps, Stale copies, Scan changes, Documents, Ask, Scope and Settings. Command Center, Decisions, Recommendations and Work Queue are older screens; Recommendations and Work Queue need the local AI service (Ollama). The AI button opens an assistant that reads what you are looking at; it cannot change anything.",
   },
 ];
 

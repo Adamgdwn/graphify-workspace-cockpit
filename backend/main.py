@@ -41,6 +41,7 @@ try:
     from backend.routes import graph_query as _graph_query_routes
     from backend.routes import map_space as _map_space_routes
     from backend.routes import project_pairs as _project_pairs_routes
+    from backend.routes import waste as _waste_routes
     from backend.services import elsewhere as _elsewhere
     from backend.services import evidence_graph as _evidence
     from backend.services import map_about as _map_about_service
@@ -50,6 +51,7 @@ try:
     from backend.services import lookup_query as _lookup_query
     from backend.services import lookup_tools as _lookup_tools
     from backend.services import working_copy_report as _copy_report
+    from backend.services import waste as _waste
     from backend.services.outside_connections import outside_connections as _outside_connections
     from backend.routes import runtime as _runtime_routes
     from backend.routes import workspace_scope as _workspace_scope_routes
@@ -94,6 +96,7 @@ except ModuleNotFoundError:
     from routes import graph_query as _graph_query_routes
     from routes import map_space as _map_space_routes
     from routes import project_pairs as _project_pairs_routes
+    from routes import waste as _waste_routes
     from services import elsewhere as _elsewhere
     from services import evidence_graph as _evidence
     from services import map_about as _map_about_service
@@ -103,6 +106,7 @@ except ModuleNotFoundError:
     from services import lookup_query as _lookup_query
     from services import lookup_tools as _lookup_tools
     from services import working_copy_report as _copy_report
+    from services import waste as _waste
     from services.outside_connections import outside_connections as _outside_connections
     from routes import runtime as _runtime_routes
     from routes import workspace_scope as _workspace_scope_routes
@@ -206,6 +210,7 @@ OVERLAP_STATUS_FILE = _config.OVERLAP_STATUS_FILE
 PROJECT_PAIRS_FILE = _config.PROJECT_PAIRS_FILE
 OUTSIDE_CONNECTIONS_FILE = _config.OUTSIDE_CONNECTIONS_FILE
 ELSEWHERE_CHECK_FILE = _config.ELSEWHERE_CHECK_FILE
+WASTE_CHECK_FILE = _config.WASTE_CHECK_FILE
 MAP_LAYOUT_FILE = _config.MAP_LAYOUT_FILE
 _CHAT_DEFAULT_SYSTEM_PROMPT = _config.CHAT_DEFAULT_SYSTEM_PROMPT
 _USERS_FILE = _config.USERS_FILE
@@ -1572,6 +1577,24 @@ def _project_pairs_deps() -> _project_pairs_routes.ProjectPairsDeps:
 
 
 app.include_router(_project_pairs_routes.create_project_pairs_router(_project_pairs_deps))
+
+
+def _waste_list(refresh: bool) -> dict:
+    """The clean-up list for the chosen folders (plan slice M6), kept for an hour."""
+    try:
+        profile = load_workspace_scope_profile(WORKSPACE_SCOPE_FILE)
+    except WorkspaceScopeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not profile:
+        raise HTTPException(status_code=404, detail="No workspace folders are saved yet. Choose them on Scope first.")
+    try:
+        return _waste.saved_check(profile, LOOKUP_INDEX_FILE, _load_overlap_statuses(), WASTE_CHECK_FILE,
+                                  write_json_atomic, refresh=refresh)
+    except _waste.ScopeMissing as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+app.include_router(_waste_routes.create_waste_router(lambda: _waste_routes.WasteDeps(waste=_waste_list)))
 
 
 @app.get("/graph/evidence")
@@ -4165,15 +4188,7 @@ class PatchOverlapStatusRequest(BaseModel):
 
 
 def _load_overlap_statuses() -> dict[str, dict]:
-    if not OVERLAP_STATUS_FILE.exists():
-        return {}
-    try:
-        data = json.loads(OVERLAP_STATUS_FILE.read_text())
-        if isinstance(data, dict):
-            return {str(k): v for k, v in data.items() if isinstance(v, dict)}
-    except Exception:
-        pass
-    return {}
+    return _copy_report.load_reviews(OVERLAP_STATUS_FILE)
 
 
 def _save_overlap_statuses(statuses: dict[str, dict]) -> None:

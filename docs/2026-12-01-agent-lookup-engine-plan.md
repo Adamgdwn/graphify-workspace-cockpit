@@ -40,11 +40,12 @@ Where each function stands on 2026-12-09:
   questions: both arms were fully correct and the service used 96% of
   native's tokens (about 30% faster, fewer calls), so it failed the same
   target and plain search stays the default.
-- Function 2: overlaps and gaps between projects (M5) and stale copies
-  (Chunk 16) are built; orphans, committed generated files and unused
-  functions (M6) and "new since last time" (M8) remain. Folders that are
-  not git projects (M2) and similar items in the folders not chosen (M4)
-  are built.
+- Function 2: overlaps and gaps between projects (M5), stale copies
+  (Chunk 16) and the clean-up list of waste (M6: committed build output,
+  copies and worktrees, orphan documents and code files, functions nothing
+  calls) are built; suggestions (M7) and "new since last time" (M8)
+  remain. Folders that are not git projects (M2) and similar items in the
+  folders not chosen (M4) are built.
 
 ## Owner decisions (2026-12-01)
 
@@ -2459,6 +2460,74 @@ complete with this, waiting for the owner's look:
   as real repeats: letter-of-intent revisions, one maintenance schedule in
   two folders, standards copied into several project folders.
 
+M6, waste checks, built on Windows on 2026-12-09, waiting for the owner's
+look:
+
+- `backend/services/waste.py` lists waste in the chosen folders' git
+  projects (the chosen folder itself, or git projects one or two levels
+  inside it; linked worktrees are copies, not projects). Five kinds, each
+  item with its reason and how sure: `sure` (rebuildable, or a clean
+  duplicate), `likely` (check before removing), `worth a look` (may hold
+  work or be used in a way the check cannot see).
+  - Build output in git: tracked files inside output folders (Graphify
+    builds, installed packages, Python and tool caches, framework builds:
+    sure; `dist`, `build`, `out`, `target`: likely, because some projects
+    publish from them), system and compiled files (sure), and files the
+    project's own `.gitignore` leaves out that are still committed
+    (likely). Grouped by folder with file count and size.
+  - Copies: copy groups from the copy scan that touch the chosen folders,
+    and each extra git worktree of a chosen project. A worktree with
+    uncommitted changes, or commits neither a remote nor the main branch
+    holds, is "worth a look" and marked as holding work, and comes first;
+    a clean one whose branch is merged is "sure"; a worktree record whose
+    folder is gone is "sure" (`git worktree prune`). Groups outside the
+    chosen folders are counted with a link to Stale copies.
+  - Documents nothing names: Markdown and similar documents whose file
+    name (or a long enough stem) appears in no other file of the project.
+    Standard files (readme, changelog, agent instructions), templates and
+    test, example, tooling and hidden folders are skipped. Unchanged for
+    90 days: likely; newer or not committed: worth a look.
+  - Code files nothing names: code files whose name or stem no other file
+    mentions (no import, script or config line). Entry points (main,
+    index, app, framework pages and routes, configs, tests, scripts) are
+    skipped.
+  - Functions nothing calls: functions from the lookup index with no
+    incoming link whose name appears exactly once in the project's code
+    today. Decorated functions, default exports, dunder and test names,
+    names a runtime calls by convention and public methods are skipped.
+    Always "worth a look".
+- Drift from the plan text: orphan documents and code files use a text
+  search of today's files, not the index's links, because the index can be
+  days old and misses mentions in scripts and configs; functions take
+  their definitions from the index (as of its build date, which the answer
+  states) and are checked against today's text. Keep, merge or ignore
+  choices are not stored here; they come with M7's suggestions, which
+  always include Ignore.
+- Read-only: git runs with `GIT_OPTIONAL_LOCKS=0`; cloud-only files and
+  projects in a synced folder are never opened; nothing is written inside
+  a chosen folder (a test checks every file and timestamp). The answer is
+  kept in `waste-check.json` in local state for an hour per scope
+  (`kept_answer.py`, now shared with M4); `GET /waste?refresh=true` and
+  **Check again** run it again. Agents: `python -m backend.lookup waste
+  [--kind KIND] [--refresh] [--json]`.
+- The screen: **Clean-up** at `#waste`, one panel per kind with counts by
+  how sure, the reason for each item, examples, and the first 15 items
+  with "Show all". Navigation change: Clean-up takes Stale copies' place in
+  the header, Stale copies moves under More (still linked from each copy
+  item), and the home's second card is Clean-up, with the stale-copy count
+  across every scanned folder kept as a line in it. The owner chose that
+  header on 2026-12-09, so this change waits on their look.
+- Real runs: the owner's scope (one project chosen) took 0.8 seconds and
+  found 4 items: a committed `dist` file, 7 committed files the project's
+  `.gitignore` leaves out, and two handoff documents nothing names (one
+  not committed). A wider test over three parent folders (8 projects)
+  took about 14 to 21 seconds and found 241: Graphify builds committed in
+  website projects (13 to 18 MB each), 16 copies and worktrees (9 holding
+  work, among them worktrees outside the code folder), 132 documents
+  nothing names, 6 code files and 83 functions, 5 of them in this
+  cockpit's own `backend/main.py`.
+- Code complexity: nothing above 15 in the new module.
+
 M4, check folders not chosen, built on Windows on 2026-12-09, waiting for
 the owner's look:
 
@@ -2852,3 +2921,8 @@ when they are reached.
   build passed. Real run as recorded under M4. The map checked in a
   headless browser at 1440 by 900 and 390 wide: the head line, the side
   panel summary, every match, and Check again.
+- 2026-12-09T16:30:00-06:00: M6, waste checks. Backend suite: 551 passed
+  (eleven new tests in `tests/test_waste.py`). Frontend build passed. Real
+  runs as recorded under M6. Clean-up and the home checked in a headless
+  browser at 1440 by 900 and 390 wide against the owner's scope, and with
+  the eight-project answer fed in as test data; no sideways scroll.

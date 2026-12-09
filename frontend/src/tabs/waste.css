@@ -1,0 +1,29 @@
+/* Clean-up (#waste). Shared classes come from ui.css; this file holds only what they do not cover.
+   Rules: docs/2026-12-07-cockpit-design-guide.md. */
+
+.waste-checked {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--gf-space-2) var(--gf-space-4);
+  color: var(--gf-muted); font-size: var(--gf-text-sm);
+}
+.waste-page a { color: var(--gf-link); }
+.waste-stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.waste-stats .gf-stat { color: inherit; text-decoration: none; }
+@media (max-width: 600px) {
+  .waste-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gf-space-2); }
+  .waste-stats .gf-stat { padding: var(--gf-space-2) var(--gf-space-3); }
+}
+.waste-stats .gf-stat:hover { border-color: var(--gf-line-strong); background: var(--gf-surface-raised); }
+.waste-counts { display: flex; flex-wrap: wrap; gap: var(--gf-space-1); color: var(--gf-muted); font-size: var(--gf-text-sm); }
+.waste-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gf-space-3); }
+.waste-means { margin: 0; max-width: var(--gf-reading); color: var(--gf-ink-soft); font-size: var(--gf-text-sm); }
+.waste-items { align-self: stretch; margin: 0; padding: 0; list-style: none; }
+.waste-item { padding: var(--gf-space-3) 0; border-top: 1px solid var(--gf-line); }
+.waste-item:first-child { border-top: 0; padding-top: 0; }
+.waste-item p { margin: var(--gf-space-1) 0 0; max-width: 110ch; color: var(--gf-ink-soft); font-size: var(--gf-text-sm); }
+.waste-item-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gf-space-2); }
+.waste-item-head strong { font-size: var(--gf-text-base); }
+.waste-path { overflow-wrap: anywhere; }
+.waste-sub { margin-top: 2px; color: var(--gf-muted); font-size: var(--gf-text-sm); }
+.waste-project { color: var(--gf-muted); font-size: var(--gf-text-sm); }
+.waste-facts, .waste-item .waste-examples { color: var(--gf-muted); }
+.waste-item > a { display: inline-block; margin-top: var(--gf-space-1); font-size: var(--gf-text-sm); }

@@ -55,6 +55,7 @@ WORKSPACE_SCOPE_FILE = WORKSPACE_STATE / "workspace-scope.json"
 # Derived from the saved scope (backend/services/outside_connections.py); safe to delete.
 OUTSIDE_CONNECTIONS_FILE = WORKSPACE_STATE / "outside-connections.json"
 ELSEWHERE_CHECK_FILE = WORKSPACE_STATE / "elsewhere-check.json"  # similar items in folders not chosen (M4)
+WASTE_CHECK_FILE = WORKSPACE_STATE / "waste-check.json"  # the clean-up list (M6)
 MAP_LAYOUT_FILE = WORKSPACE_STATE / "map-layout.json"
 OVERLAP_STATUS_FILE = WORKSPACE_STATE / "overlap-status.json"
 # The owner's choices about project pairs (backend/services/project_pairs.py): keep it.

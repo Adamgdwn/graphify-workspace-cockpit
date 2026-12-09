@@ -33,7 +33,7 @@ npm --prefix frontend run dev -- --host 127.0.0.1 --port 5174 --strictPort
 
 On Windows PowerShell use `npm.cmd` in both commands. Open [Start here](http://127.0.0.1:5174/) and try the fictional North Pier map. Uncheck **pier-board** to see the remaining records and connections, then check it again. **Explore the example map** opens the plan trace. **Search example records** finds the departure approval under **Decisions** and the rider alert draft under **Recommendations**. **View source on map** opens the matching record. The example works with the frontend alone.
 
-For your own data, start the [regular cockpit](#quick-start-one-command). The Windows desktop shortcut opens [My workspace](http://localhost:5173/?workspace#start). It says what Graphify does, has one search box over your projects and document names, and shows the two jobs it does for you: **Overlaps and gaps** between projects and **Stale copies**, each with a count and a link, plus how old the last document scan is. Saved evidence maps are under **More → Evidence maps**. A new installation offers document setup from the same page.
+For your own data, start the [regular cockpit](#quick-start-one-command). The Windows desktop shortcut opens [My workspace](http://localhost:5173/?workspace#start). It says what Graphify does, has one search box over your projects and document names, and shows the two jobs it does for you: **Overlaps and gaps** between projects and **Clean-up**, each with a count and a link, plus how old the last document scan is. Saved evidence maps are under **More → Evidence maps**. A new installation offers document setup from the same page.
 
 For the separate code map, choose **Choose code folders**, select a suggested parent folder or paste a local code folder path, then choose **Inspect Folder**. Check the folders to include and choose **Generate Map**. Graphify saves the selection. Building the map writes nothing into the chosen folders: each folder's graph and cache go to `graph-builds/` in the state directory (`workspace/state/` by default). Use **Open code map** to revisit it.
 
@@ -98,11 +98,12 @@ The cockpit is a UI layer on top of that graph. All credit for the core extracti
 
 | Surface | What it does |
 |---------|--------------|
-| **Start here** | My workspace: what Graphify does, one search box, and counts for overlaps, stale copies and the last document scan. Without your own data it opens the fictional Harbor example |
+| **Start here** | My workspace: what Graphify does, one search box, and counts for overlaps, clean-up (with stale copies) and the last document scan. Without your own data it opens the fictional Harbor example |
 | **Overlaps and gaps** | Project pairs that share history or files; for a pair, what only one has and what to bring across, leave behind or decide later. Below the pairs, **Inside one project** lists files repeated within a single project. A folder that is not a git project is compared by its files alone |
-| **Stale copies** | Copies of one project across folders: which to keep, which hold unique work, which are behind; then project checks and overlapping files |
+| **Clean-up** | What may be waste in the chosen folders, grouped by kind, each with its reason and how sure: build output committed to git, stale copies and extra worktrees, documents and code files nothing names, functions nothing calls. Agents: `python -m backend.lookup waste` |
+| **Stale copies** (under More) | Copies of one project across folders: which to keep, which hold unique work, which are behind; then project checks and overlapping files |
 | **Search** | One search over your indexed projects (files, functions, headings) and your document listing (names and folders) |
-| **More** | Evidence maps, Scan changes, Documents, Ask, Command Center, Decisions, Recommendations, Work Queue, Scope, Importance criteria and Settings |
+| **More** | Evidence maps, Stale copies, Scan changes, Documents, Ask, Command Center, Decisions, Recommendations, Work Queue, Scope, Importance criteria and Settings |
 | **Command** | Readiness and attention view for runtime state, pending recommendations, accepted-but-not-queued work, dry-run-ready actions, untriaged overlaps, and graph freshness |
 | **Ask** | Find a name, what it calls and what calls it, or how two names connect, answered by the same lookup tools your agents use (`search`, `trace`) over the lookup index |
 | **Map** | Interactive project-level relationship map — inspect nodes, trace paths, review overlap, and click semantic links for decision options |

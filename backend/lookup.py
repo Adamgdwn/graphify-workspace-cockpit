@@ -14,6 +14,7 @@ Run from the repository root with the backend environment's Python:
     python -m backend.lookup about NAME [--folder FOLDER] | --link A B [--folder FOLDER]
     python -m backend.lookup pairs [A B] [--json]
     python -m backend.lookup elsewhere [--refresh] [--json]
+    python -m backend.lookup waste [--kind KIND] [--refresh] [--json]
     python -m backend.lookup mcp
 
 The query commands and the MCP server only read the index. The ``index``
@@ -42,7 +43,9 @@ from backend.config import (
     ELSEWHERE_CHECK_FILE,
     LOOKUP_INDEX_FILE,
     OUTSIDE_CONNECTIONS_FILE,
+    OVERLAP_STATUS_FILE,
     PROJECT_PAIRS_FILE,
+    WASTE_CHECK_FILE,
     WORKSPACE_SCOPE_FILE,
 )
 from backend.services import business_documents as documents
@@ -231,6 +234,14 @@ def build_parser() -> argparse.ArgumentParser:
     near.add_argument("--refresh", action="store_true", help="check again instead of the answer kept for an hour")
     near.add_argument("--json", action="store_true", help="the full answer as JSON")
 
+    clean = commands.add_parser("waste", help="the clean-up list for the chosen folders: build output in git, stale "
+                                             "copies and worktrees, documents and code files nothing names, "
+                                             "functions nothing calls")
+    clean.add_argument("--kind", choices=("generated", "copies", "orphan_documents", "orphan_code", "uncalled"),
+                       help="only this kind")
+    clean.add_argument("--refresh", action="store_true", help="check again instead of the answer kept for an hour")
+    clean.add_argument("--json", action="store_true", help="the full answer as JSON")
+
     commands.add_parser("mcp", help="run the read-only MCP server on stdio")
     return parser
 
@@ -267,6 +278,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _pairs(args)
     if args.command == "elsewhere":
         return _elsewhere(args)
+    if args.command == "waste":
+        return _waste(args)
     fields = {name: getattr(args, name) for name in _QUERY_FIELDS if getattr(args, name, None) is not None}
     try:
         request = _REQUESTS[args.command](**fields)
@@ -556,6 +569,36 @@ def _elsewhere(args: argparse.Namespace) -> int:
         return 1
     result = elsewhere.saved_check(profile, ELSEWHERE_CHECK_FILE, write_json_atomic, refresh=args.refresh)
     print(json.dumps(result, indent=2, ensure_ascii=False) if args.json else "\n".join(elsewhere.lines(result)))
+    return 0
+
+
+def _waste(args: argparse.Namespace) -> int:
+    """The cockpit's clean-up list as a short answer (plan slice M6)."""
+    from backend.services import waste
+    from backend.services.working_copy_report import load_reviews
+    from backend.state_store import write_json_atomic
+    from backend.workspace_scope import WorkspaceScopeError, load_workspace_scope_profile
+
+    try:
+        profile = load_workspace_scope_profile(WORKSPACE_SCOPE_FILE)
+    except WorkspaceScopeError as error:
+        print(error, file=sys.stderr)
+        return 2
+    if not profile:
+        print("no workspace folders are saved yet; choose them on the cockpit's Scope screen", file=sys.stderr)
+        return 1
+    try:
+        result = waste.saved_check(profile, args.index, load_reviews(OVERLAP_STATUS_FILE), WASTE_CHECK_FILE,
+                                   write_json_atomic, refresh=args.refresh)
+    except waste.ScopeMissing as error:
+        print(error, file=sys.stderr)
+        return 1
+    if args.json:
+        if args.kind:
+            result = {**result, "kinds": [k for k in result["kinds"] if k["kind"] == args.kind]}
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+    else:
+        print("\n".join(waste.lines(result, args.kind)))
     return 0
 
 
