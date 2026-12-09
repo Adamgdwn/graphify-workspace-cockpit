@@ -272,7 +272,7 @@ def command_run(args: argparse.Namespace) -> int:
         print(f"refusing to run: {', '.join(blocked)} is set; sessions must use the subscription login, not the API")
         return 2
     bench = json.loads(Path(args.bench).read_text(encoding="utf-8"))
-    out = Path(args.out)
+    out = Path(args.out).resolve()  # sessions start in out/cwd, so relative paths would break
     out.mkdir(parents=True, exist_ok=True)
     done = {(r["question"], r["arm"], r["rep"]) for r in load_results(out)}
     only = set(args.only.split(",")) if args.only else set()
@@ -329,22 +329,32 @@ def arm_stats(rows: list[dict], arm: str, category: str | None = None) -> dict:
     }
 
 
+CONTROL = "exact_string"
+
+
 def verdict(rows: list[dict]) -> list[str]:
-    """Apply the pass threshold recorded in the plan before the run."""
+    """Apply the pass threshold recorded in the plan before the run.
+
+    Every category except the exact-string controls counts as a lookup question.
+    A run with no controls (the deeper-question run) is judged on the lookup checks only.
+    """
     lines = []
-    lookup = [r for r in rows if r["category"] in ("cross_repo", "structural")]
-    controls = [r for r in rows if r["category"] == "exact_string"]
+    lookup = [r for r in rows if r["category"] != CONTROL]
+    controls = [r for r in rows if r["category"] == CONTROL]
     native, native_c = arm_stats(lookup, "native"), arm_stats(controls, "native")
     for arm in ("service", "upstream", "cli"):
         stats, stats_c = arm_stats(lookup, arm), arm_stats(controls, arm)
-        if not (stats and native and stats_c and native_c):
+        if not (stats and native):
             continue
         checks = {
             "correctness": stats["score"] >= native["score"] - 0.05,
             "tokens <= 75% of native": stats["tokens"] <= 0.75 * native["tokens"],
-            "controls correctness": stats_c["score"] >= native_c["score"] - 0.05,
-            "controls tokens <= 110% of native": stats_c["tokens"] <= 1.10 * native_c["tokens"],
         }
+        if controls:
+            if not (stats_c and native_c):
+                continue
+            checks["controls correctness"] = stats_c["score"] >= native_c["score"] - 0.05
+            checks["controls tokens <= 110% of native"] = stats_c["tokens"] <= 1.10 * native_c["tokens"]
         result = "PASS" if all(checks.values()) else "FAIL"
         detail = ", ".join(f"{name} {'yes' if ok else 'no'}" for name, ok in checks.items())
         lines.append(f"{arm}: {result} ({detail})")
@@ -356,7 +366,7 @@ def command_summary(args: argparse.Namespace) -> int:
     header = f"{'arm':<9}{'category':<14}{'q':>3}{'runs':>5}{'score':>7}{'pass':>6}{'tokens':>9}{'$':>7}" \
              f"{'calls':>7}{'sec':>6}{'err':>5}"
     print(header)
-    for category in (None, "cross_repo", "structural", "exact_string"):
+    for category in (None, *sorted({r["category"] for r in rows})):
         for arm in ARMS:
             s = arm_stats(rows, arm, category)
             if s:

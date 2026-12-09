@@ -745,6 +745,39 @@ Findings to carry forward:
     - No re-measurement for now. Harder questions (transitive impact, large
       unfamiliar repositories) would be the reason to run one.
 
+### Chunk 8b: Deeper questions (owner decision 2026-12-09)
+
+- Objective: measure function 1 on the questions Chunk 8 left out, where an
+  index should help most, before more owner-side slices.
+- Protocol (recorded 2026-12-09, before any scored run):
+  - Harness and isolation unchanged from Chunk 8 (`scripts/lookup_benchmark.py`,
+    fresh headless sessions, subscription login only, no settings, the
+    repositories' common parent readable). The verdict now treats every
+    category except `exact_string` as a lookup question, and judges a run
+    with no controls on the lookup checks alone.
+  - Arms: native and service only. The cli and upstream arms failed Chunk 8
+    on tokens and are not candidates.
+  - Questions: 10 two-level impact questions ("which non-test files would be
+    affected if X changed: direct callers, and callers of those callers")
+    over 5 of the owner's repositories, 4 of them about the largest
+    repository (11,500 indexed items). Each lists 4 to 12 files (80 in all).
+  - Ground truth: `git grep` over the source with a small helper that finds
+    each use's enclosing function, then the uses of that function; every
+    line checked by hand. Generic names (`main`, `run`, `load`) were avoided
+    because text search cannot tell them apart. Each answer key was checked
+    to score a correct answer at 1.0 in either slash style. The question
+    file names private repositories and stays in git-ignored local state.
+  - Index: a copy of the owner's current index (built 2026-12-09 morning),
+    unchanged, so the service answers as it would today.
+  - Scoring as Chunk 8: share of the listed files named; repetitions averaged
+    per question, then mean score and median tokens across questions.
+  - Model: Opus at high effort; 3 repetitions; 60 sessions.
+  - Pass threshold, unchanged from Chunk 8: the service's mean score no more
+    than 0.05 below native, and its median tokens at most 75% of native's.
+  - If it passes, the owner decides whether to make the service the agent
+    default for impact questions; plain search stays the default for exact
+    strings either way.
+
 ### Chunk 9: Findings pipeline for overlaps and gaps
 
 - Objective: replace embedding-only overlap with tiers writing to one

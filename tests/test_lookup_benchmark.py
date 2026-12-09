@@ -104,6 +104,15 @@ def test_verdict_applies_the_recorded_threshold():
     assert lines[1].startswith("upstream: FAIL") and "tokens <= 75% of native no" in lines[1]
 
 
+def test_verdict_without_controls_judges_the_lookup_questions_only():
+    rows = []
+    for q in ("A", "B"):
+        rows += [_row("native", "impact", q, 1.0, 100_000), _row("service", "impact", q, 0.97, 70_000)]
+    assert bench.verdict(rows) == ["service: PASS (correctness yes, tokens <= 75% of native yes)"]
+    rows = [r for r in rows if r["arm"] == "native"] + [_row("service", "impact", "A", 1.0, 80_000)]
+    assert bench.verdict(rows)[0].startswith("service: FAIL")
+
+
 def test_arm_stats_averages_repetitions_before_summarising():
     rows = [_row("native", "structural", "A", 1.0, 100), _row("native", "structural", "A", 0.0, 300),
             _row("native", "structural", "B", 1.0, 1000)]
