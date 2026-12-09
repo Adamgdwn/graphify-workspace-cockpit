@@ -59,6 +59,7 @@ WASTE_CHECK_FILE = WORKSPACE_STATE / "waste-check.json"  # the clean-up list (M6
 # The owner's choices per clean-up item and the kept suggestions (M7): keep them.
 WASTE_CHOICES_FILE = WORKSPACE_STATE / "waste-choices.json"
 SUGGESTIONS_FILE = WORKSPACE_STATE / "suggestions.json"
+PROGRESS_FILE = WORKSPACE_STATE / "progress-checks.json"  # the last check's lists and past checks' counts
 AGENT_RUNS_DIR = WORKSPACE_STATE / "agent-runs"  # the empty folder suggestion runs start in
 MAP_LAYOUT_FILE = WORKSPACE_STATE / "map-layout.json"
 OVERLAP_STATUS_FILE = WORKSPACE_STATE / "overlap-status.json"

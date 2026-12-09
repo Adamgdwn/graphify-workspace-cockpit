@@ -1,0 +1,34 @@
+/* Progress (#progress). Shared classes come from ui.css; this file holds only what they do not cover.
+   Rules: docs/2026-12-07-cockpit-design-guide.md. */
+
+.progress-page a { color: var(--gf-link); }
+.progress-status {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--gf-space-2) var(--gf-space-4);
+  color: var(--gf-muted); font-size: var(--gf-text-sm);
+}
+.progress-status strong { color: var(--gf-ink); }
+.progress-stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+@media (max-width: 600px) {
+  .progress-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gf-space-2); }
+  .progress-stats .gf-stat { padding: var(--gf-space-2) var(--gf-space-3); }
+}
+.progress-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gf-space-3); }
+.progress-body > div { align-self: stretch; }
+.progress-h { display: flex; align-items: center; gap: var(--gf-space-2); margin: 0 0 var(--gf-space-1);
+  font-size: var(--gf-text-base); }
+.progress-move { color: var(--gf-muted); font-size: var(--gf-text-sm); white-space: nowrap; }
+.progress-items { margin: var(--gf-space-1) 0 var(--gf-space-2); padding: 0; list-style: none; }
+.progress-items li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gf-space-2);
+  padding: var(--gf-space-1) 0; border-top: 1px solid var(--gf-line); font-size: var(--gf-text-sm); }
+.progress-items li:first-child { border-top: 0; }
+.progress-title { overflow-wrap: anywhere; }
+.progress-counts { margin: 0; padding: 0; list-style: none; }
+.progress-counts li { display: flex; justify-content: space-between; gap: var(--gf-space-3);
+  padding: var(--gf-space-1) 0; border-top: 1px solid var(--gf-line); font-size: var(--gf-text-sm); }
+.progress-counts li:first-child { border-top: 0; }
+.progress-table-wrap { overflow-x: auto; }
+.progress-table { width: 100%; border-collapse: collapse; font-size: var(--gf-text-sm); }
+.progress-table th, .progress-table td { padding: var(--gf-space-1) var(--gf-space-2); border-bottom: 1px solid var(--gf-line);
+  text-align: right; }
+.progress-table th:first-child, .progress-table td:first-child { text-align: left; }
+.progress-table th { color: var(--gf-muted); font-weight: 600; }

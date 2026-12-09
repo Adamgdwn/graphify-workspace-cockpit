@@ -43,8 +43,8 @@ Where each function stands on 2026-12-09:
 - Function 2: overlaps and gaps between projects (M5), stale copies
   (Chunk 16) and the clean-up list of waste (M6: committed build output,
   copies and worktrees, orphan documents and code files, functions nothing
-  calls) and suggestions with cost and benefit (M7) are built; "new since
-  last time" (M8) remains. Folders that are not git projects (M2) and similar items in the
+  calls), suggestions with cost and benefit (M7) and the progress check,
+  what is new and what is gone since the last check (M8), are built. Folders that are not git projects (M2) and similar items in the
   folders not chosen (M4) are built.
 
 ## Owner decisions (2026-12-01)
@@ -2595,6 +2595,41 @@ waiting for the owner's look:
   rest on the facts alone. Usage figures in dollars are API-equivalent; the
   runs are subscription usage.
 
+M8, check progress, built on Windows on 2026-12-09, waiting for the
+owner's look:
+
+- `backend/services/progress.py` keeps a snapshot of the owner's work
+  lists at a check: the clean-up list (each item by its M7 key, ignored
+  ones included), the project pairs and projects with files repeated
+  inside (with their overlap counts) and the copy groups that need a look.
+  The answer compares today's lists with the last check: new and gone per
+  list (up to 50 of each listed), pairs whose overlap count changed, and
+  the choices recorded since (clean-up choices, overlap decisions and
+  relations, copy-group reviews, by their timestamps). Gone means no longer
+  found, which can also be a rule change; the answer says when the clean-up
+  rules changed between the checks.
+- Scope: items of folders chosen or dropped since the last check are left
+  out of new and gone, with a note. A clean-up kind longer than its
+  200-item cap at either check is compared by count only.
+- **Mark as checked** keeps today's lists as the baseline in
+  `progress-checks.json` (local state) and adds a line of counts to the
+  history (the last 30 checks). Nothing is kept before the owner marks the
+  first check; the first answer lists today's counts and says how to start.
+- Routes in `backend/routes/progress.py`: `GET /progress?refresh=`,
+  `POST /progress/checked`. Agents: `python -m backend.lookup progress
+  [--mark] [--refresh] [--json]`. A list that cannot be read (no chosen
+  folders, no index, no copy scan) is left out with the reason.
+- The screen: **Progress** at `#progress`, under More; a fourth card on the
+  home with the new and gone counts and the last check's age.
+- Drift from the plan text: "since the last scan" became "since the last
+  check the owner marked", because the lists are worked out again on
+  demand (clean-up kept for an hour, pairs every time), so a scan is not a
+  fixed moment; the owner decides when a check starts. Choices recorded
+  since were added, since deciding is also progress.
+- On the owner's data: about 1.6 seconds; 2 build-output items, 2
+  documents nothing names, 37 overlapping pairs and projects, 8 copy
+  groups. No check was marked, so the owner's first check is theirs.
+
 M4, check folders not chosen, built on Windows on 2026-12-09, waiting for
 the owner's look:
 
@@ -3000,3 +3035,9 @@ when they are reached.
   owner's Claude login as recorded under M7. Clean-up and Overlaps checked
   in a headless browser at 1440 by 900 and 390 wide: the options panel, a
   real ask, a choice of Ignore and its undo; no sideways scroll.
+- 2026-12-09T23:10:00-06:00: M8, check progress. Backend suite: 576
+  passed (ten new tests in `tests/test_progress.py`). Frontend build
+  passed. Progress and the home checked in a headless browser at 1440 by
+  900 and 390 wide: the owner's data before any check, and a test answer
+  with new, gone and changed items and past checks; no sideways scroll.
+  Highest complexity in the new code 15 (`compare`, flat assembly).

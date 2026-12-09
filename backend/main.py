@@ -43,6 +43,7 @@ try:
     from backend.routes import project_pairs as _project_pairs_routes
     from backend.routes import waste as _waste_routes
     from backend.routes import suggestions as _suggestion_routes
+    from backend.routes import progress as _progress_routes
     from backend.services import elsewhere as _elsewhere
     from backend.services import evidence_graph as _evidence
     from backend.services import map_about as _map_about_service
@@ -54,6 +55,7 @@ try:
     from backend.services import working_copy_report as _copy_report
     from backend.services import waste as _waste
     from backend.services import suggestions as _suggestions
+    from backend.services import progress as _progress
     from backend.services.outside_connections import outside_connections as _outside_connections
     from backend.routes import runtime as _runtime_routes
     from backend.routes import workspace_scope as _workspace_scope_routes
@@ -100,6 +102,7 @@ except ModuleNotFoundError:
     from routes import project_pairs as _project_pairs_routes
     from routes import waste as _waste_routes
     from routes import suggestions as _suggestion_routes
+    from routes import progress as _progress_routes
     from services import elsewhere as _elsewhere
     from services import evidence_graph as _evidence
     from services import map_about as _map_about_service
@@ -111,6 +114,7 @@ except ModuleNotFoundError:
     from services import working_copy_report as _copy_report
     from services import waste as _waste
     from services import suggestions as _suggestions
+    from services import progress as _progress
     from services.outside_connections import outside_connections as _outside_connections
     from routes import runtime as _runtime_routes
     from routes import workspace_scope as _workspace_scope_routes
@@ -217,6 +221,7 @@ ELSEWHERE_CHECK_FILE = _config.ELSEWHERE_CHECK_FILE
 WASTE_CHECK_FILE = _config.WASTE_CHECK_FILE
 WASTE_CHOICES_FILE = _config.WASTE_CHOICES_FILE
 SUGGESTIONS_FILE = _config.SUGGESTIONS_FILE
+PROGRESS_FILE = _config.PROGRESS_FILE
 AGENT_RUNS_DIR = _config.AGENT_RUNS_DIR
 MAP_LAYOUT_FILE = _config.MAP_LAYOUT_FILE
 _CHAT_DEFAULT_SYSTEM_PROMPT = _config.CHAT_DEFAULT_SYSTEM_PROMPT
@@ -1619,6 +1624,31 @@ app.include_router(_suggestion_routes.create_suggestions_router(lambda: _suggest
     store=_suggestion_store,
     choices=_choice_store,
     work_dir=AGENT_RUNS_DIR,
+)))
+
+
+def _progress_inputs(refresh: bool) -> _progress.Inputs:
+    """Today's work lists for the progress check (plan slice M8); a clean-up list that cannot be made is left
+    out with the reason."""
+    try:
+        waste, note = _waste_list(refresh), None
+    except HTTPException as exc:
+        waste, note = None, f"The clean-up list is left out: {exc.detail}"
+    return _progress.read_inputs(waste, note, LOOKUP_INDEX_FILE,
+                                 _project_pairs.DecisionStore(PROJECT_PAIRS_FILE, write_json_atomic),
+                                 _load_overlap_statuses())
+
+
+def _progress_decided(since: str | None) -> dict:
+    return _progress.decided_since(since, _choice_store().load(),
+                                   _project_pairs.DecisionStore(PROJECT_PAIRS_FILE, write_json_atomic).load(),
+                                   _load_overlap_statuses())
+
+
+app.include_router(_progress_routes.create_progress_router(lambda: _progress_routes.ProgressDeps(
+    inputs=_progress_inputs,
+    store=lambda: _progress.ProgressStore(PROGRESS_FILE, write_json_atomic),
+    decided=_progress_decided,
 )))
 
 

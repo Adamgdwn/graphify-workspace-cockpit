@@ -6,6 +6,7 @@ import "./guide.css";
 export const workspaceTools = [
   { id: "overlaps", label: "Overlaps and gaps", guide: "Choose two projects to see where they line up, what only one has, and decide what to keep." },
   { id: "waste", label: "Clean-up", guide: "Review what may be waste in your chosen folders: build output in git, stale copies, and files and functions nothing uses." },
+  { id: "progress", label: "Progress", guide: "See what is new and what was cleaned up since your last check, then mark this check." },
   { id: "findings", label: "Stale copies", guide: "See which copies of a project are behind or hold work the others lack. Project checks and overlapping files follow." },
   { id: "changes", label: "Scan changes", guide: "Compare the last two document listings and follow a changed file into its evidence." },
   { id: "documents", label: "Documents", guide: "Search for a filename or folder, then open its evidence map." },

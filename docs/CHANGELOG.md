@@ -6,6 +6,23 @@ changed, or fixed in that chunk.
 
 ---
 
+## Progress since the last check: M8 (2026-12-09)
+
+- New **Progress** screen (`#progress`, under More) and a fourth card on
+  the home: what is new and what is gone in the clean-up list, the
+  overlapping project pairs (and projects with files repeated inside) and
+  the copy groups that need a look since the owner's last check; pairs
+  whose overlap count rose or fell; and the choices recorded since then.
+- **Mark as checked** keeps today's lists as the new starting point, with
+  a line of counts per check under **Past checks** (the last 30). Kept in
+  `progress-checks.json` in local state; nothing in the chosen folders is
+  read beyond what the lists already read, and nothing there is written.
+- Items of folders chosen or dropped since the last check are not counted
+  as new or gone, and the answer says so; a list longer than the clean-up
+  list's 200-item cap is compared by count only.
+- Agents: `python -m backend.lookup progress [--mark] [--refresh] [--json]`;
+  the server answers `GET /progress` and `POST /progress/checked`.
+
 ## Suggestions with cost and benefit: M7 (2026-12-09)
 
 - Every clean-up item and every overlap item has **Options, cost and

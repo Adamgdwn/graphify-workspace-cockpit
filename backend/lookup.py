@@ -17,6 +17,7 @@ Run from the repository root with the backend environment's Python:
     python -m backend.lookup waste [--kind KIND] [--refresh] [--json]
     python -m backend.lookup suggest ITEM | --pair A B ITEM [--ask [--refresh]] [--json]
     python -m backend.lookup choose ITEM CHOICE|none [--note TEXT]
+    python -m backend.lookup progress [--mark] [--refresh] [--json]
     python -m backend.lookup mcp
 
 The query commands and the MCP server only read the index. The ``index``
@@ -29,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import io
 import json
 import os
 import sys
@@ -46,6 +48,7 @@ from backend.config import (
     LOOKUP_INDEX_FILE,
     OUTSIDE_CONNECTIONS_FILE,
     OVERLAP_STATUS_FILE,
+    PROGRESS_FILE,
     PROJECT_PAIRS_FILE,
     SUGGESTIONS_FILE,
     WASTE_CHECK_FILE,
@@ -264,6 +267,12 @@ def build_parser() -> argparse.ArgumentParser:
     choose.add_argument("choice", help="an option id from suggest, or none")
     choose.add_argument("--note", default="", help="a short note kept with the choice")
 
+    check = commands.add_parser("progress", help="what is new and what is gone in the clean-up list, the "
+                                                 "overlapping pairs and the copy groups since the last check")
+    check.add_argument("--mark", action="store_true", help="keep today's lists as the last check")
+    check.add_argument("--refresh", action="store_true", help="check the clean-up list again first")
+    check.add_argument("--json", action="store_true", help="the full answer as JSON")
+
     commands.add_parser("mcp", help="run the read-only MCP server on stdio")
     return parser
 
@@ -304,6 +313,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _waste(args)
     if args.command in ("suggest", "choose"):
         return _suggest(args)
+    if args.command == "progress":
+        return _progress(args)
     fields = {name: getattr(args, name) for name in _QUERY_FIELDS if getattr(args, name, None) is not None}
     try:
         request = _REQUESTS[args.command](**fields)
@@ -678,6 +689,31 @@ def _suggest(args: argparse.Namespace) -> int:
         print(error, file=sys.stderr)
         return 3
     print(json.dumps(result, indent=2, ensure_ascii=False) if args.json else "\n".join(suggestions.lines(result)))
+    return 0
+
+
+def _progress(args: argparse.Namespace) -> int:
+    """What is new and what is gone since the last check (plan slice M8)."""
+    from datetime import datetime, timezone
+
+    from backend.services import progress, suggestions
+    from backend.services.working_copy_report import load_reviews
+    from backend.state_store import write_json_atomic
+
+    with contextlib.redirect_stderr(io.StringIO()) as said:
+        waste = _waste_answer(args, refresh=args.refresh)
+    note = f"The clean-up list is left out: {said.getvalue().strip()}" if isinstance(waste, int) else None
+    reviews = load_reviews(OVERLAP_STATUS_FILE)
+    decisions = pairs.DecisionStore(PROJECT_PAIRS_FILE, write_json_atomic)
+    inputs = progress.read_inputs(None if isinstance(waste, int) else waste, note, args.index, decisions, reviews)
+    choices = suggestions.ChoiceStore(WASTE_CHOICES_FILE, write_json_atomic).load()
+    result = progress.progress(
+        progress.ProgressStore(PROGRESS_FILE, write_json_atomic), inputs,
+        datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        lambda since: progress.decided_since(since, choices, decisions.load(), reviews), mark=args.mark)
+    print(json.dumps(result, indent=2, ensure_ascii=False) if args.json else "\n".join(progress.lines(result)))
+    if args.mark and not args.json:
+        print("kept today's lists as the last check")
     return 0
 
 

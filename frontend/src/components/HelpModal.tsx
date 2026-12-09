@@ -13,7 +13,7 @@ const SECTIONS = [
   },
   {
     title: "Start here",
-    body: "One search box and the two jobs: Overlaps and gaps, and Clean-up, each with a count and a link. The third card says how old the last document scan is; an old scan can hide changes.",
+    body: "One search box and the two jobs: Overlaps and gaps, and Clean-up, each with a count and a link. The third card says how old the last document scan is; an old scan can hide changes. The fourth says what is new and what is gone since your last check.",
   },
   {
     title: "Overlaps and gaps",
@@ -22,6 +22,10 @@ const SECTIONS = [
   {
     title: "Clean-up",
     body: "What may be waste in the folders you chose, one panel per kind: build output committed to git, stale copies and extra worktrees (ones holding work first), documents and code files nothing names, and functions nothing calls. Each item says why it is listed and how sure the check is; functions are only ever worth a look, because a framework or another project may call them. Check again runs it now; otherwise the answer is kept for an hour. Under each item, Options, cost and benefit lists what you could do, always including Ignore; Get options for this item asks your own Claude Code (or Codex) login, never an API key, to weigh the options against the item's files, and the answer is kept. Choose records your choice; ignored items move under Show ignored.",
+  },
+  {
+    title: "Progress (under More)",
+    body: "What is new and what is gone in the clean-up list, the overlapping project pairs and the copy groups since your last check, which pairs have more or fewer overlaps, and how many choices you recorded since. Gone means no longer found: cleaned up, decided, or no longer matching a rule. Mark as checked keeps today's lists as the starting point for next time; Past checks shows the counts of earlier checks.",
   },
   {
     title: "Stale copies (under More)",

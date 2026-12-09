@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { apiErrorMessage, apiFetch } from "../api/client";
+import { loadProgress, type Progress } from "../domain/progress";
 import { daysSince, isStaleScan, STALE_SCAN_DAYS } from "../domain/scanAge";
 import { loadWaste, type WasteList } from "../domain/waste";
 import { attentionGroups, loadWorkingCopies } from "../domain/workingCopies";
@@ -75,6 +76,7 @@ export default function Home() {
   const copies = useLoad(() => loadCopies());
   const waste = useLoad(signal => loadWaste(false, signal));
   const scan = useLoad(loadScan);
+  const progress = useLoad(signal => loadProgress(false, signal));
   const [text, setText] = useState("");
 
   function search(event: FormEvent) {
@@ -130,6 +132,17 @@ export default function Home() {
           <p className="home-count"><strong>{s.total.toLocaleString()}</strong> document change{s.total === 1 ? "" : "s"} between the last two scans</p>
           <ScanAge stamp={s.current} what="Last document scan" />
         </> : <p className="home-detail">No document scan saved yet. <a href="#first-project">Set up a document folder →</a></p>} />
+
+      <JobCard title="Progress" href="#progress" action="See progress" state={progress}
+        loading="Comparing with your last check…"
+        render={p => p.first
+          ? <p className="home-detail">No check kept yet. Mark one on Progress, and next time this shows what is new and what
+            was cleaned up since.</p>
+          : <>
+            <p className="home-count"><strong>{p.totals.new.toLocaleString()}</strong> new and {p.totals.gone.toLocaleString()} gone since your last check</p>
+            <p className="home-detail">{progressDetail(p)}</p>
+            <p className="home-detail"><span className="gf-chip" data-tone="muted">Last check {age(p.since!)}</span></p>
+          </>} />
     </div>
 
     <nav className="home-more" aria-label="Set up and other views">
@@ -138,6 +151,14 @@ export default function Home() {
       <a href="#evidence">Evidence maps →</a>
     </nav>
   </main>;
+}
+
+function progressDetail(p: Progress): string {
+  const decided = (p.decided_since.clean_up ?? 0) + (p.decided_since.overlaps ?? 0) + (p.decided_since.copies ?? 0);
+  const moved = p.lists.filter(l => l.new_count || l.gone_count).map(l =>
+    `${l.title.replace(/ \(.*\)$/, "")}: ${[l.new_count ? `${l.new_count} new` : "", l.gone_count ? `${l.gone_count} gone` : ""].filter(Boolean).join(", ")}`);
+  return [moved.length ? moved.join(". ") + "." : "No item came or went.",
+    `${plural(decided, "choice")} recorded since.`].join(" ");
 }
 
 function wasteKinds(list: WasteList): string {
