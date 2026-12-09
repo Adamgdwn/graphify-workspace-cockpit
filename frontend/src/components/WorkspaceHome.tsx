@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { apiErrorMessage, apiFetch } from "../api/client";
 import DocumentEvidence from "./DocumentEvidence";
 
+// Saved evidence maps (#evidence): the owner's checked document trails from the local document-evidence.json.
+
 type SavedMap = { handle: string; title: string };
 
-export default function WorkspaceHome({ overview }: { overview: boolean }) {
+export default function WorkspaceHome() {
   const [maps, setMaps] = useState<SavedMap[] | null>(null);
   const [path, setPath] = useState<string[]>([]);
   const [error, setError] = useState("");
@@ -23,25 +25,14 @@ export default function WorkspaceHome({ overview }: { overview: boolean }) {
   }, [attempt]);
 
   const selected = path[path.length - 1] ?? maps?.[0]?.handle;
-  return <main className={"workspace-home" + (overview ? "" : " workspace-map-only")}>
-    {overview && <section className="workspace-guide" aria-labelledby="workspace-heading">
-      <h1 id="workspace-heading">My workspace</h1>
-      <p>Choose a document on the map to see what it supports and open its source.</p>
-      <a className="guide-primary" href="#documents">Find a document <span aria-hidden="true">→</span></a>
-      <ul className="workspace-links">
-        <li><a href="#changes">What changed since the last scan?</a><p>See which folders and files appeared, changed or went missing.</p></li>
-        <li><a href="#findings">Review working copies</a><p>Compare older folders, source changes and commits that need attention.</p></li>
-        <li><a href="#search">Find decisions and recommendations</a><p>Look up a saved choice or a proposed action.</p></li>
-      </ul>
-      <div className="workspace-setup"><a href="#scope">Choose code folders</a><a href="#map">Open code map</a><a href="#first-project">Set up a document folder</a></div>
-    </section>}
+  return <main className="workspace-home workspace-map-only">
     <section className="workspace-trails" aria-label="Saved evidence maps">
-      {overview ? <h2>Evidence map</h2> : <h1>Evidence map</h1>}
+      <h1>Evidence maps</h1>
+      <p className="workspace-trails-intro">Documents you connected to their evidence by hand, in your local document-evidence.json.</p>
       {maps && maps.length > 0 && <div className="workspace-map-choice">
         <label>Saved map <select value={selected} onChange={e => setPath([e.target.value])}>
           {maps.map(m => <option key={m.handle} value={m.handle}>{m.title}</option>)}
         </select></label>
-        {overview && <a href="#evidence">Expand map →</a>}
       </div>}
       {error ? <div role="alert">{error} <button type="button" onClick={() => { setError(""); setAttempt(n => n + 1); }}>Try again</button></div>
         : !maps ? <p role="status">Reading your saved maps…</p>

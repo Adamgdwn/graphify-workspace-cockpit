@@ -10,7 +10,6 @@ const HarborAtlas = lazy(() => import("./example/HarborAtlas"));
 const StartHere = lazy(() => import("./example/StartHere"));
 const RecordSearch = lazy(() => import("./components/RecordSearch"));
 const App = lazy(() => import("./App"));
-const WorkspaceHome = lazy(() => import("./components/WorkspaceHome"));
 
 function subscribeRoute(notify: () => void) {
   window.addEventListener("hashchange", notify);
@@ -24,10 +23,7 @@ function Entry() {
   const personal = (start && personalWorkspace) || page === "evidence";
   const example = start || page === "explore" || page === "harbor-search";
   return <Suspense fallback={<p role="status" className="tab-loading">Opening Graphify…</p>}>
-    {personal ? <>
-      <GuideNav page={start ? "start" : "map"}/>
-      <WorkspaceHome overview={start}/>
-    </> : example ? <>
+    {personal ? <App route={start ? "start" : "evidence"}/> : example ? <>
       <GuideNav page={start ? "start" : page === "explore" ? "map" : "search"} example={!start}/>
       {start ? <StartHere/> : page === "explore" ?
         <main><HarborAtlas key={route} initial={source} target={target}/></main> :

@@ -490,7 +490,7 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
           <h1>Code map</h1>
           <p>
             {scope?.name ? <><strong>{scope.name}</strong>: {plural(scope.chosen, "folder")} in <span className="gf-mono" title={scope.root}>{pathTail(scope.root)}</span> · </> : null}
-            <a href="#scope">Change&nbsp;folders&nbsp;→</a> · <a href="#map-2d">Old&nbsp;2D&nbsp;map&nbsp;→</a>
+            <a href="#scope">Change&nbsp;folders&nbsp;→</a>
           </p>
         </div>
         <div className="map3d-copilot-home" ref={copilotHome} />

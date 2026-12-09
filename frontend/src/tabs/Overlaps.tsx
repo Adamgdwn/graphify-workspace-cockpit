@@ -137,6 +137,7 @@ export function Overlaps() {
         </div>
       </div>
       {error && <p className="gf-message" data-tone="danger">{error}</p>}
+      {!pairs && !error && <p className="gf-message" role="status">Finding which projects share files. This takes a few seconds.</p>}
       {pairs && pairs.length === 0 && (
         <p className="gf-message">No projects share history or files yet. Build the index on <a href="#findings">Findings →</a>, then come back.</p>
       )}

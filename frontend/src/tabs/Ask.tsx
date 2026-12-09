@@ -84,6 +84,17 @@ export function Ask({ focusTrigger = 0, askRef, onEvidenceNavigate }: AskProps) 
     if (askRef) askRef.current = textareaRef.current;
   });
 
+  // #ask/explain/<handle> (from Search) opens with that name explained.
+  useEffect(() => {
+    const [, linkMode, ...rest] = window.location.hash.slice(1).split("/");
+    if (linkMode !== "explain" || !rest.length) return;
+    let handle = "";
+    try { handle = decodeURIComponent(rest.join("/")); } catch { return; }
+    setMode("explain");
+    setNodeA(handle);
+    submit("", "explain", handle);
+  }, []);  // eslint-disable-line react-hooks/exhaustive-deps -- once, on arrival
+
   // Ctrl+K fires this
   useEffect(() => {
     if (focusTrigger > 0) {

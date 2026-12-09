@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { apiErrorMessage, apiFetch } from "../api/client";
 import { personalWorkspace } from "../config";
+import { isStaleScan, STALE_SCAN_DAYS } from "../domain/scanAge";
 import "./documentChanges.css";
 
 const DocumentEvidence = lazy(() => import("./DocumentEvidence"));
@@ -110,6 +111,8 @@ export default function DocumentChanges({ example }: { example: boolean }) {
           : root.legacy ? "Earlier listing available. Run a scan to establish folder history."
           : "Baseline saved " + time(root.current) + ". The next scan will show changes."}</span></li>)}</ul>
       {!report.roots.length && <p>No document scan has been saved on this computer.</p>}
+      {!example && report.roots.some(root => isStaleScan(root.current)) && <p role="status" className="gf-message" data-tone="warn">
+        The last scan is more than {STALE_SCAN_DAYS} days old, so changes since then are not shown. Choose <strong>Scan for changes</strong> to update it.</p>}
       {compared && <div className="scan-totals" aria-label="Change totals">
         {[["New folders", counts.folder_added], ["New documents", counts.document_added], ["Metadata changed", counts.document_modified],
           ["Availability changed", counts.document_availability], ["No longer listed", (counts.document_missing ?? 0) + (counts.folder_missing ?? 0)]

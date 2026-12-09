@@ -2,31 +2,44 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { personalWorkspace } from "../config";
 import "./guide.css";
 
+// Every tool screen: its label in the menu and the one-line guide strip under the header.
 export const workspaceTools = [
-  { id: "dashboard", label: "Command Center", guide: "Review the latest signals and choose an item that needs attention." },
+  { id: "overlaps", label: "Overlaps and gaps", guide: "Choose two projects to see where they line up, what only one has, and decide what to keep." },
+  { id: "findings", label: "Stale copies", guide: "See which copies of a project are behind or hold work the others lack. Project checks and overlapping files follow." },
   { id: "changes", label: "Scan changes", guide: "Compare the last two document listings and follow a changed file into its evidence." },
   { id: "documents", label: "Documents", guide: "Search for a filename or folder, then open its evidence map." },
-  { id: "overlaps", label: "Overlaps and gaps", guide: "Choose two projects to see where they line up, what only one has, and decide what to keep." },
-  { id: "findings", label: "Findings", guide: "Inspect overlaps and compare working copies to see which files differ." },
+  { id: "ask", label: "Ask", guide: "Enter a name to see what it calls and what calls it, or two names to trace how they connect." },
+  { id: "dashboard", label: "Command Center", guide: "Review the latest signals and choose an item that needs attention." },
   { id: "decisions", label: "Decisions", guide: "Read the decision history or record why a workspace area needs attention." },
   { id: "recommendations", label: "Recommendations", guide: "Read a proposed action and check the evidence behind it." },
   { id: "work-queue", label: "Work Queue", guide: "Check queued work and inspect an action’s dry run." },
-  { id: "ask", label: "Ask", guide: "Enter a name or choose two items to trace their connection." },
   { id: "scope", label: "Scope", guide: "Choose which code folders appear on the workspace map." },
   { id: "importance", label: "Importance Criteria Table", guide: "Inspect the criteria Graphify uses to rank files." },
   { id: "settings", label: "Settings", guide: "Check the active graph, local services and connection settings." },
 ] as const;
+
+// The owner's two jobs, the map and search sit in the header; everything else is under More.
+const MAIN_TOOLS: readonly string[] = ["overlaps", "findings"];
 
 export function GuideNav({ page, example = false, children }: { page: string; example?: boolean; children?: ReactNode }) {
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (menu.current) menu.current.open = false;
   }, [page, example]);
-  const tabs = [
+  const tabs = example ? [
     { label: "Start here", target: "#start", active: page === "start" },
-    { label: "Map", target: example ? "#explore" : personalWorkspace ? "#evidence" : "#map", active: page === "map" },
-    { label: "Search", target: example ? "#harbor-search" : personalWorkspace ? "#documents" : "#search",
-      active: page === "search" || (personalWorkspace && page === "documents") },
+    { label: "Map", target: "#explore", active: page === "map" },
+    { label: "Search", target: "#harbor-search", active: page === "search" },
+  ] : [
+    { label: "Start here", target: "#start", active: page === "start" },
+    { label: "Overlaps and gaps", target: "#overlaps", active: page === "overlaps" },
+    { label: "Stale copies", target: "#findings", active: page === "findings" },
+    { label: "Map", target: "#map", active: page === "map" },
+    { label: "Search", target: "#search", active: page === "search" },
+  ];
+  const more = [
+    ...(personalWorkspace ? [{ id: "evidence", label: "Evidence maps" }] : []),
+    ...workspaceTools.filter(tool => !MAIN_TOOLS.includes(tool.id)),
   ];
   return <header className="guide-header">
     <a className="ha-brand guide-brand" href="#start" aria-label="Graphify home"><i aria-hidden="true"/>Graphify
@@ -42,8 +55,8 @@ export function GuideNav({ page, example = false, children }: { page: string; ex
           menu.current.querySelector("summary")?.focus();
         }
       }} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
-        <summary>Workspace tools</summary>
-        <nav aria-label="Workspace tools">{workspaceTools.map(tool =>
+        <summary>More</summary>
+        <nav aria-label="More tools">{more.map(tool =>
           <a key={tool.id} href={"#" + tool.id} aria-current={page === tool.id ? "page" : undefined}
              onClick={() => { if (menu.current) menu.current.open = false; }}>{tool.label}</a>
         )}</nav>

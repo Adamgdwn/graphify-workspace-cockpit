@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { API_AUTH_ERROR_MESSAGE, apiErrorMessage, apiFetch } from "../api/client";
 import { WorkingStatus } from "../components/WorkingStatus";
-import type { ActiveCockpitContext } from "../domain/cockpitContext";
-import { loadFindings, loadReviews, methodLabel, reviewStatus, type FindingsReport, type ReviewRecord } from "../domain/findings";
+import { loadFindings, loadReviews, reviewStatus, type FindingsReport, type ReviewRecord } from "../domain/findings";
 import { attentionGroups, loadWorkingCopies, type WorkingCopiesReport } from "../domain/workingCopies";
 
-export type DashboardDestination = "scope" | "map" | "findings" | "recommendations" | "work-queue" | "settings";
+export type DashboardDestination = "scope" | "map" | "overlaps" | "findings" | "recommendations" | "work-queue" | "settings";
 
 type RecStatus = "pending" | "accepted" | "rejected" | "deferred";
 type ActionStatus = "pending" | "dry-run-ready" | "executed" | "failed";
@@ -82,7 +81,6 @@ interface RuntimeStatus {
 
 interface DashboardProps {
   onNavigate: (destination: DashboardDestination) => void;
-  onNavigateMapContext: (context: ActiveCockpitContext) => void;
 }
 
 const FRESH_HOURS = 24;
@@ -235,7 +233,7 @@ function ReadinessPanel({
   );
 }
 
-export function Dashboard({ onNavigate, onNavigateMapContext }: DashboardProps) {
+export function Dashboard({ onNavigate }: DashboardProps) {
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [actions, setActions] = useState<QueuedAction[]>([]);
   const [findings, setFindings] = useState<FindingsReport | null>(null);
@@ -316,23 +314,6 @@ export function Dashboard({ onNavigate, onNavigateMapContext }: DashboardProps) 
     (findingsNeedAttention ? 1 : 0) +
     (runtimeNeedsAttention ? 1 : 0);
 
-  function openTopUntriagedOverlap() {
-    const finding = untriagedOverlaps[0];
-    if (!finding) {
-      onNavigate("findings");
-      return;
-    }
-    onNavigateMapContext({
-      kind: "overlap-finding",
-      source: "dashboard",
-      fingerprint: finding.fingerprint,
-      method: finding.method,
-      detail: finding.detail,
-      locations: finding.locations.map((l) => l.handle),
-      action: finding.action,
-    });
-  }
-
   return (
     <div className="dash-pane">
       <div className="dash-header">
@@ -387,19 +368,15 @@ export function Dashboard({ onNavigate, onNavigateMapContext }: DashboardProps) 
         />
         <AttentionCard
           count={untriagedOverlaps.length}
-          label="Untriaged Overlaps"
-          detail={
-            untriagedOverlaps[0]
-              ? `${methodLabel(untriagedOverlaps[0].method)}: ${untriagedOverlaps[0].locations[0]?.handle ?? ""}`
-              : "Overlap review queue is clear"
-          }
-          action="Open Map"
+          label="Overlapping files"
+          detail={untriagedOverlaps.length ? "Grouped by pair of projects on Overlaps and gaps" : "Overlap review queue is clear"}
+          action="Open overlaps and gaps"
           tone={untriagedOverlaps.length ? "red" : "slate"}
-          onClick={openTopUntriagedOverlap}
+          onClick={() => onNavigate("overlaps")}
         />
         <AttentionCard
           count={copyGroups.length}
-          label="Working Copies"
+          label="Stale copies"
           detail={
             copyGroups[0]
               ? `${divergedCopies} diverged, ${copyGroups.length - divergedCopies} to tidy`

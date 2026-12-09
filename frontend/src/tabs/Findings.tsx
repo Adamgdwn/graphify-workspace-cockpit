@@ -96,7 +96,7 @@ export function Findings() {
   if (!report || report.status !== "ok") {
     return (
       <div className="fnd-pane">
-        <h2 className="fnd-title">Findings</h2>
+        <h2 className="fnd-title">Stale copies</h2>
         <FindingsUnavailable reason={report?.reason} />
         <WorkingCopiesSection />
       </div>
@@ -106,7 +106,7 @@ export function Findings() {
   return (
     <div className="fnd-pane">
       <div className="fnd-header">
-        <h2 className="fnd-title">Findings</h2>
+        <h2 className="fnd-title">Stale copies</h2>
         <span className="fnd-meta">
           {scanLine(report)}
           {report.baseline_recorded_at

@@ -1,0 +1,26 @@
+/* My workspace home. Shared parts come from ui.css; this holds only the layout. */
+.home-page { gap: var(--gf-space-6); }
+.home-page a { color: var(--gf-link); text-underline-offset: 3px; }
+.home-intro h1 { margin: 0; font-size: var(--gf-text-display); font-weight: 650; letter-spacing: -0.045em; line-height: 1.1; }
+.home-intro > p { max-width: var(--gf-reading); margin: var(--gf-space-3) 0 var(--gf-space-5); color: var(--gf-ink-soft); }
+.home-search { max-width: 720px; }
+.home-search-row { display: flex; gap: var(--gf-space-2); }
+.home-search-row .gf-input { padding: 10px 14px; font-size: var(--gf-text-base); }
+
+.home-jobs { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--gf-space-4); align-items: stretch; }
+.home-job { display: flex; flex-direction: column; }
+.home-job h2 { margin: 0; }
+.home-job .gf-panel-body { display: flex; flex-direction: column; gap: var(--gf-space-2); flex: 1; }
+.home-count { margin: 0; color: var(--gf-ink-soft); }
+.home-count strong { display: block; color: var(--gf-ink); font-size: var(--gf-text-xl); font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.home-detail { margin: 0; color: var(--gf-muted); font-size: var(--gf-text-sm); }
+.home-detail .gf-chip { margin-right: var(--gf-space-1); }
+.home-pairs { margin: 0; padding-left: var(--gf-space-5); font-size: var(--gf-text-sm); }
+.home-pairs li { margin-bottom: var(--gf-space-1); }
+.home-pairs span { display: block; color: var(--gf-muted); }
+.home-action { margin-top: auto; padding-top: var(--gf-space-2); font-weight: 600; }
+.home-more { display: flex; flex-wrap: wrap; gap: var(--gf-space-2) var(--gf-space-5); padding-top: var(--gf-space-4); border-top: 1px solid var(--gf-line); font-size: var(--gf-text-sm); }
+
+@media (max-width: 760px) {
+  .home-search-row { flex-direction: column; }
+}

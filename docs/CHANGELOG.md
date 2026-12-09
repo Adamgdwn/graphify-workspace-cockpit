@@ -6,6 +6,22 @@ changed, or fixed in that chunk.
 
 ---
 
+## Front door: home, menu, one search, help (2026-12-09)
+
+- The home says what Graphify does and shows the owner's two jobs: project
+  pairs that overlap (top three, with a link to each) and copies that need a
+  look, plus how old the last document scan is.
+- The header is Start here, Overlaps and gaps, Stale copies, Map and Search;
+  every other screen is under More. Saved evidence maps moved there.
+- Search is one box over the indexed projects and the document listing,
+  shown as two groups. A project result opens what it calls and what calls
+  it (Ask, `#ask/explain/<handle>`); a document opens its evidence map.
+  Saved decisions and recommendations search moved to `#records`.
+- Help describes the current screens. Overlaps and gaps says it is loading,
+  Scan changes warns when the last scan is over two days old, the Command
+  Center's overlap card opens Overlaps and gaps, and the old 2D map link is
+  gone from the map.
+
 ## Deeper-question measurement, Chunk 8b (2026-12-09)
 
 - The benchmark harness judges a run that has only lookup questions, and

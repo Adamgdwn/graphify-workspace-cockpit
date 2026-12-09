@@ -1,6 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { apiFetch } from "./api/client";
-import { personalWorkspace } from "./config";
 import { AICopilot, type ConnStatus } from "./components/AICopilot";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { DataSource, GuideNav, workspaceTools } from "./components/GuideNav";
@@ -12,7 +11,10 @@ import type { ActiveCockpitContext } from "./domain/cockpitContext";
 // Heavy tabs are code-split so the initial load (Dashboard) does not pull in
 // cytoscape or the large Map module until those tabs are actually opened.
 const Ask = lazy(() => import("./tabs/Ask").then((m) => ({ default: m.Ask })));
+const Home = lazy(() => import("./components/Home"));
 const RecordSearch = lazy(() => import("./components/RecordSearch"));
+const Search = lazy(() => import("./components/Search"));
+const WorkspaceHome = lazy(() => import("./components/WorkspaceHome"));
 const Decisions = lazy(() => import("./tabs/Decisions").then((m) => ({ default: m.Decisions })));
 const Documents = lazy(() => import("./tabs/Documents").then((m) => ({ default: m.Documents })));
 const FileImportance = lazy(() => import("./tabs/FileImportance").then((m) => ({ default: m.FileImportance })));
@@ -25,7 +27,9 @@ const Settings = lazy(() => import("./tabs/Settings").then((m) => ({ default: m.
 const WorkspaceScope = lazy(() => import("./tabs/WorkspaceScope").then((m) => ({ default: m.WorkspaceScope })));
 const WorkQueue = lazy(() => import("./tabs/WorkQueue").then((m) => ({ default: m.WorkQueue })));
 
-type Tab = (typeof workspaceTools)[number]["id"] | "map" | "map-2d" | "search";
+// Screens outside the tool list: they have their own page heading and no guide strip.
+const PAGES = ["start", "evidence", "map", "map-2d", "search", "records"] as const;
+type Tab = (typeof workspaceTools)[number]["id"] | (typeof PAGES)[number];
 
 function navigate(tab: Tab) {
   window.location.hash = tab;
@@ -34,7 +38,7 @@ function navigate(tab: Tab) {
 export default function App({ route }: { route: string }) {
   const page = route === "scan-example" ? "changes" : route === "first-project" ? "documents" : route;
   const tool = workspaceTools.find(item => item.id === page);
-  const active = page === "map" || page === "map-2d" || page === "search" ? page : tool?.id ?? "dashboard";
+  const active: Tab = (PAGES as readonly string[]).includes(page) ? page as Tab : tool?.id ?? "dashboard";
   const [graphConfigured, setGraphConfigured] = useState(true);
   const [graphLoaded, setGraphLoaded] = useState(true);
   const [connStatus, setConnStatus] = useState<ConnStatus>("ok");
@@ -115,10 +119,6 @@ export default function App({ route }: { route: string }) {
           <span className="conn-status" title={connTitle} role="status"><span className={connDotClass} aria-hidden="true" />{connLabel}</span>
         </GuideNav>
         <HelpModal open={showHelp} onClose={() => setShowHelp(false)} />
-        {personalWorkspace && (active === "documents" || active === "search") && <nav className="guide-toolbar guide-source" aria-label="Search in">
-          <a href="#documents" aria-current={active === "documents" ? "page" : undefined}>Document names and folders</a>
-          <a href="#search" aria-current={active === "search" ? "page" : undefined}>Decisions and recommendations</a>
-        </nav>}
         {showSetupBanner && ["dashboard", "ask", "settings"].includes(active) && (
           <div className="setup-banner">
             <span>
@@ -152,8 +152,11 @@ export default function App({ route }: { route: string }) {
         </div> : tool && <div className="guide-toolbar"><p><strong>{tool.label}</strong> · {tool.guide}</p></div>}
         <main className="cockpit-content">
           <Suspense fallback={<div className="tab-loading">Loading…</div>}>
-            {active === "dashboard" && <ErrorBoundary tabName="Command Center"><Dashboard onNavigate={navigate} onNavigateMapContext={navigateToMapContext} /></ErrorBoundary>}
-            {active === "search" && <ErrorBoundary tabName="Search"><RecordSearch example={false} onEvidenceNavigate={navigateToMapContext}/></ErrorBoundary>}
+            {active === "start" && <ErrorBoundary tabName="My workspace"><Home /></ErrorBoundary>}
+            {active === "evidence" && <ErrorBoundary tabName="Evidence maps"><WorkspaceHome /></ErrorBoundary>}
+            {active === "dashboard" && <ErrorBoundary tabName="Command Center"><Dashboard onNavigate={navigate} /></ErrorBoundary>}
+            {active === "search" && <ErrorBoundary tabName="Search"><Search key={route} onEvidenceNavigate={navigateToMapContext} /></ErrorBoundary>}
+            {active === "records" && <ErrorBoundary tabName="Saved records"><RecordSearch example={false} onEvidenceNavigate={navigateToMapContext}/></ErrorBoundary>}
             {active === "ask" && <ErrorBoundary tabName="Ask"><Ask focusTrigger={focusTrigger} askRef={askRef} onEvidenceNavigate={navigateToMapContext} /></ErrorBoundary>}
             {(active === "documents" || active === "changes") && <ErrorBoundary tabName="Documents"><Documents key={route} /></ErrorBoundary>}
             {active === "scope" && <ErrorBoundary tabName="Workspace Scope"><WorkspaceScope onGenerated={() => navigate("map")} /></ErrorBoundary>}

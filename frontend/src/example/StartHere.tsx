@@ -13,7 +13,7 @@ export default function StartHere() {
       <ol className="guide-steps">
         <li><strong>Select folders</strong><p>Pick a parent folder and choose <b>Inspect Folder</b>. Check the folders you want, then choose <b>Generate Map</b>.</p></li>
         <li><a href="#map">Open my map</a><p>Already have a map? Open it and select a group to inspect its connections.</p></li>
-        <li><a href="#search">Search saved records</a><p>Find decisions and recommendations by keyword.</p></li>
+        <li><a href="#search">Search my workspace</a><p>Find a file, function, heading or document by name.</p></li>
       </ol>
     </section>
     <section className="guide-example" aria-labelledby="example-title">

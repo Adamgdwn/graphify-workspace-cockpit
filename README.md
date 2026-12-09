@@ -33,7 +33,7 @@ npm --prefix frontend run dev -- --host 127.0.0.1 --port 5174 --strictPort
 
 On Windows PowerShell use `npm.cmd` in both commands. Open [Start here](http://127.0.0.1:5174/) and try the fictional North Pier map. Uncheck **pier-board** to see the remaining records and connections, then check it again. **Explore the example map** opens the plan trace. **Search example records** finds the departure approval under **Decisions** and the rider alert draft under **Recommendations**. **View source on map** opens the matching record. The example works with the frontend alone.
 
-For your own data, start the [regular cockpit](#quick-start-one-command). The Windows desktop shortcut opens [My workspace](http://localhost:5173/?workspace#start). Its evidence map opens the first primary document in the local evidence catalog that is still listed. Use **Saved map** to switch trails, select an item to see its sources, or choose **Find a document** to search the full listing. The same page links to scan changes, working copies and saved decisions. A new installation offers document setup until a map is available.
+For your own data, start the [regular cockpit](#quick-start-one-command). The Windows desktop shortcut opens [My workspace](http://localhost:5173/?workspace#start). It says what Graphify does, has one search box over your projects and document names, and shows the two jobs it does for you: **Overlaps and gaps** between projects and **Stale copies**, each with a count and a link, plus how old the last document scan is. Saved evidence maps are under **More → Evidence maps**. A new installation offers document setup from the same page.
 
 For the separate code map, choose **Choose code folders**, select a suggested parent folder or paste a local code folder path, then choose **Inspect Folder**. Check the folders to include and choose **Generate Map**. Graphify saves the selection. Use **Open code map** to revisit it.
 
@@ -73,7 +73,7 @@ Suppose you have a project plan in a document library and the release note in a 
 
 5. **Open a cloud document when you need it.** In the catalog’s `libraries`, map the root label to the existing HTTPS address of the corresponding OneDrive for Business or SharePoint folder. Graphify appends the relative path. Select the document and choose **Open document in OneDrive** using your existing Microsoft access. Keep real paths, catalog entries and links in private state. A local-only file can still be listed and mapped.
 
-**Working with code?** Choose **Scope → Inspect Folder** on a local code project or parent folder, select the folders you want and choose **Generate Map**. This updates the active workspace code map. To compare checkouts, add the local parent folder as a separate `full` root, run `python -m backend.lookup copies scan --verify` with the installed backend Python and open **Findings → Working Copies**. From inside a project, `python -m backend.lookup copies check` lists that folder's copies with their live branch, unpushed commits and uncommitted changes; `--refresh-after 24` rescans first when the saved scan is a day old. Keep synced document libraries in `metadata` mode. Search skips Git folders. Use a versioned source link to connect a plan to work in a repository.
+**Working with code?** Choose **Scope → Inspect Folder** on a local code project or parent folder, select the folders you want and choose **Generate Map**. This updates the active workspace code map. To compare checkouts, add the local parent folder as a separate `full` root, run `python -m backend.lookup copies scan --verify` with the installed backend Python and open **Stale copies**. From inside a project, `python -m backend.lookup copies check` lists that folder's copies with their live branch, unpushed commits and uncommitted changes; `--refresh-after 24` rescans first when the saved scan is a day old. Keep synced document libraries in `metadata` mode. Search skips Git folders. Use a versioned source link to connect a plan to work in a repository.
 
 **Want to rehearse search with the Harbor files?** In a fresh clone with the backend installed, run `examples/documents/setup.py` with the backend Python, then the verified document scan above. Expect 12 documents. Search **Harbor service plan** and open its map. The example setup checks for existing configuration before writing.
 
@@ -94,8 +94,11 @@ The cockpit is a UI layer on top of that graph. All credit for the core extracti
 
 | Surface | What it does |
 |---------|--------------|
-| **Start here** | Choose folders for your workspace map, reopen it, or explore and filter the fictional Harbor map |
-| **Search** | Filter decisions and recommendations by type and keyword in the example or the local workspace |
+| **Start here** | My workspace: what Graphify does, one search box, and counts for overlaps, stale copies and the last document scan. Without your own data it opens the fictional Harbor example |
+| **Overlaps and gaps** | Project pairs that share history or files; for a pair, what only one has and what to bring across, leave behind or decide later |
+| **Stale copies** | Copies of one project across folders: which to keep, which hold unique work, which are behind; then project checks and overlapping files |
+| **Search** | One search over your indexed projects (files, functions, headings) and your document listing (names and folders) |
+| **More** | Evidence maps, Scan changes, Documents, Ask, Command Center, Decisions, Recommendations, Work Queue, Scope, Importance criteria and Settings |
 | **Command** | Readiness and attention view for runtime state, pending recommendations, accepted-but-not-queued work, dry-run-ready actions, untriaged overlaps, and graph freshness |
 | **Ask** | Find a name, what it calls and what calls it, or how two names connect, answered by the same lookup tools your agents use (`search`, `trace`) over the lookup index |
 | **Map** | Interactive project-level relationship map — inspect nodes, trace paths, review overlap, and click semantic links for decision options |

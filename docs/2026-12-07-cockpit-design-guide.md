@@ -112,8 +112,11 @@ All meet 4.5:1 except `--gf-faint` on the selected and hover fills.
 
 Every screen has, from top to bottom:
 
-1. The header: logo, Start here, Map, Search, and on the right Workspace
-   tools, help and the connection status.
+1. The header: logo, then Start here, Overlaps and gaps, Stale copies, Map
+   and Search (the owner's two jobs, the map and one search; owner decision
+   2026-12-09), and on the right More (every other screen), the AI button,
+   help and the connection status. The Harbor example pages keep Start here,
+   Map and Search.
 2. On a Workspace tool, one guide strip: the tool name and one sentence on
    what to do there.
 3. The page container with a page title (`--gf-text-xl`) and one short
@@ -222,9 +225,9 @@ the same screen.
 | — | Start here (example) | `#start` | Done | Reference for the look |
 | — | My workspace | `?workspace#start` | Done | — |
 | — | Harbor example map | `#explore` | Done | — |
-| — | Search records | `#search`, `#harbor-search` | Done | — |
+| — | Search records | `#records`, `#harbor-search` | Done | — |
 | 1 | Scope | `#scope` | Built 2026-12-07; owner looked 2026-12-07 | Tree checkboxes float away from their folders; the list scrolls inside the page; no guide strip; full Windows paths |
-| 2 | Code map, rebuilt as the 3D map | `#map` | Built 2026-12-08 as the 3D map (slice M1 of "The map as a working tool" in the plan); owner looked again 2026-12-09, M1 done. Slice M3 (click a point, link or result to see what connects it) built 2026-12-09, waiting for the owner's look; the old 2D map is removed after that look. The map's head is one row (title and scope line, search, view buttons) so the canvas gets the height: a deliberate exception to a separate toolbar row. The old 2D map stays at `#map-2d` until M3 and is not restyled | Old look; about 15 controls in one row; does not name the scope it shows; shows only the inside of the chosen folders |
+| 2 | Code map, rebuilt as the 3D map | `#map` | Built 2026-12-08 as the 3D map (slice M1 of "The map as a working tool" in the plan); owner looked again 2026-12-09, M1 done. Slice M3 (click a point, link or result to see what connects it) built 2026-12-09, waiting for the owner's look; the old 2D map is removed after that look (its link left the map head on 2026-12-09; the route stays until then). The map's head is one row (title and scope line, search, view buttons) so the canvas gets the height: a deliberate exception to a separate toolbar row. The old 2D map stays at `#map-2d` until M3 and is not restyled | Old look; about 15 controls in one row; does not name the scope it shows; shows only the inside of the chosen folders |
 | 3 | AI button and connection status | all screens | Built 2026-12-09: button in the map's title row (top bar elsewhere), still draggable; status labelled. Waiting for the owner's look | Button covers content mid-screen; status is an unlabelled dot |
 | 4 | Command Center | `#dashboard` | To do | Narrow, left-aligned; title-case labels; older colours |
 | 5 | Findings and Working copies | `#findings` | To do | Tiny text; content in a small scrolling box; long paths repeated in next steps |
@@ -233,7 +236,7 @@ the same screen.
 | 8 | Ask, Importance criteria, Settings | `#ask`, `#importance`, `#settings` | To do | Older colours; Settings in a narrow column |
 | 9 | Browser tab icon | all | To do | No favicon (404) |
 | 10 | Overlaps and gaps (new) | `#overlaps` | Built 2026-12-09 in the new look (plan slice M5), checked at 1440 by 900 and 390 wide; waiting for the owner's look | New screen, built in the new look from the start |
-| 11 | Front door: home, main menu, one search, help | `#start`, header, `#search`, help | In progress (Claude, 2026-12-09) | New-user audit 2026-12-09: the home does not say what the tool is for; overlaps and stale copies are buried in a 13-item menu; four search boxes with different scopes; help describes screens that no longer exist |
+| 11 | Front door: home, main menu, one search, help | `#start`, header, `#search`, help | Built 2026-12-09 (Claude), checked at 1440 by 900 and 390 wide; waiting for the owner's look. Help's text is rewritten; its older look is not restyled yet | New-user audit 2026-12-09: the home does not say what the tool is for; overlaps and stale copies are buried in a 13-item menu; four search boxes with different scopes; help describes screens that no longer exist |
 
 When all rows are done, remove the old colour rules from
 `frontend/src/styles.css` and set `body` to the page tokens.

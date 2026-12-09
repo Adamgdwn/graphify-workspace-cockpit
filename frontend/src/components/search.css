@@ -1,0 +1,26 @@
+/* One search (#search). Shared parts come from ui.css; this holds only the layout. */
+.search-page a { color: var(--gf-link); text-underline-offset: 3px; }
+.search-row { display: flex; gap: var(--gf-space-2); max-width: 720px; }
+.search-row .gf-input { padding: 10px 14px; font-size: var(--gf-text-base); }
+.search-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gf-space-4); align-items: start; }
+.search-groups h2 { margin: 0; }
+.search-count { white-space: nowrap; }
+.search-count, .search-state { color: var(--gf-muted); font-size: var(--gf-text-sm); }
+.search-state { margin: 0; }
+.search-list { list-style: none; margin: 0; padding: 0; }
+.search-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--gf-space-2); padding: var(--gf-space-2) 0; border-bottom: 1px solid var(--gf-line); }
+.search-list li:last-child { border-bottom: 0; }
+.search-name { padding: 0; border: 0; background: none; color: var(--gf-link); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: left; }
+.search-map { margin-left: auto; padding: 0; border: 0; background: none; color: var(--gf-muted); font: inherit; font-size: var(--gf-text-xs); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.search-map:hover { color: var(--gf-link); }
+.search-where { flex-basis: 100%; color: var(--gf-muted); font-size: var(--gf-text-xs); overflow-wrap: anywhere; }
+.search-note { color: var(--gf-muted); font-size: var(--gf-text-xs); }
+.search-about { margin-top: var(--gf-space-3); }
+.search-about p { margin-bottom: var(--gf-space-1); }
+.search-also { grid-column: 1 / -1; margin: 0; color: var(--gf-ink-soft); font-size: var(--gf-text-sm); }
+.search-also a { margin-left: var(--gf-space-3); }
+
+@media (max-width: 760px) {
+  .search-row { flex-direction: column; }
+  .search-groups { grid-template-columns: minmax(0, 1fr); }
+}

@@ -2374,6 +2374,17 @@ so M2 would change nothing they see. New order:
 4. The rest of M2 (plain folders, document groups A and B), then M4, M6,
    M7 and M8 as listed.
 
+Front door, owner decision 2026-12-09 (outside M1 to M8). A new-user audit
+found the home did not say what the tool is for, overlaps and stale copies
+sat in a 13-item menu, four search boxes searched different things, and
+help described screens that no longer exist. The owner chose to fix that
+before the M2 piece in item 3. Built the same day: the home names the two
+owner jobs with counts and a link each, plus the last scan's age; the
+header is Start here, Overlaps and gaps, Stale copies, Map and Search, with
+the rest under More; one search runs the lookup `search` over the projects
+and over the document listing and shows both; help is rewritten. Item 3 is
+next.
+
 M3 built on Windows on 2026-12-09, waiting for the owner's look:
 
 - `backend/services/map_about.py` answers from the graph alone:

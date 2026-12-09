@@ -5,38 +5,35 @@ interface HelpModalProps {
   onClose: () => void;
 }
 
+// Keep in step with the header and the More menu (components/GuideNav.tsx).
 const SECTIONS = [
   {
-    title: "Start here, Map and Search",
-    body: "Choose workspace folders on Start here. Inspect a local code folder, check the folders you want and generate the map. Open my map returns to your saved selection. Search finds saved decisions and recommendations. To practice, use the fictional North Pier map on Start here and toggle its source groups.",
+    title: "What Graphify does",
+    body: "It reads your projects and documents and shows where they overlap, what only one of them has, and which copies have gone stale, so you can decide what to keep. Your agents use the same index for quick lookups. Graphify reports only: it does not move, merge or delete your files. One exception is being removed: building a code map still writes a graphify-out folder inside each chosen folder.",
   },
   {
-    title: "Ask",
-    body: "Ask natural-language questions about your workspace. Three modes: Query (broad questions answered from the graph), Path (how are X and Y related?), Explain (deep dive on a concept or file). Shortcut: Ctrl+K / Cmd+K from anywhere.",
+    title: "Start here",
+    body: "One search box and the two jobs: Overlaps and gaps, and Stale copies, each with a count and a link. The third card says how old the last document scan is; an old scan can hide changes.",
+  },
+  {
+    title: "Overlaps and gaps",
+    body: "Project pairs that share history or files, most shared first. Choose a pair to see which one is kept, what only the other has (features first), and changes made only in the one retiring. Mark each area Bring across, Leave behind or Decide later; your choices are remembered.",
+  },
+  {
+    title: "Stale copies",
+    body: "Copies of one project in different folders: which copy to keep, which hold work the others lack, and which are behind. Mark the current copy or keep one on purpose. Further down: basic project checks and the list of overlapping files.",
   },
   {
     title: "Map",
-    body: "Interactive node graph of your workspace clustered by project. Click a node to inspect it. Double-click a drillable node to expand the cluster. Use Path mode to trace shortest connections. Top-traffic nodes are highlighted with a gold ring.",
+    body: "The code map of the folders you chose under More → Scope. Drag to turn it, scroll to zoom, and click a point or a line to see what connects it. Projects outside the chosen folders sit on the outer ring.",
   },
   {
-    title: "Decisions",
-    body: "Record architectural decisions — Invest, Monitor, Archive, Client Ready, Paused. Each decision targets a workspace area and appears as a coloured highlight on the Map. Export to JSON for sharing or archiving.",
+    title: "Search",
+    body: "One box for your indexed projects (files, functions, headings) and your document listing (file and folder names; document text is not read). Open a project result on the map, or a document's evidence map. Ask, under More, traces what a name calls, what calls it, or how two names connect. Ctrl+K opens Ask.",
   },
   {
-    title: "Recommendations",
-    body: "AI-generated cards backed by Ollama + your graph. Generate 'next best build' or 'archive candidates' suggestions. Each card shows evidence nodes, confidence, and risk. Accept, reject, or defer. Accepted cards can be queued as approved actions.",
-  },
-  {
-    title: "Work Queue",
-    body: "Background analysis missions that generate recommendation cards while you work. Missions run in a thread and write cards to state only — no workspace mutations. Accepted recommendations can become actions with dry-run previews before execution. Export a UAOS handoff envelope from here.",
-  },
-  {
-    title: "Settings",
-    body: "Upload or switch the active graph. Rebuild the graph from the current repo (runs graphify update). Connect SharePoint and OneNote cloud sources via Microsoft device-code auth. View Ollama status, available models, and the estimated size reduction from summarizing the graph. Manage org-level settings and last-seen devices.",
-  },
-  {
-    title: "Coming soon: AI Assistant",
-    body: "A Chat tab backed by Ollama with streaming token output and graph-aware context. The assistant reads your active knowledge sources — it cannot trigger actions, decisions, or mutations.",
+    title: "More",
+    body: "Evidence maps, Scan changes, Documents, Ask, Scope and Settings. Command Center, Decisions, Recommendations and Work Queue are older screens; Recommendations and Work Queue need the local AI service (Ollama). The AI button opens an assistant that reads what you are looking at; it cannot change anything.",
   },
 ];
 
@@ -56,7 +53,7 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
     <div className="help-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label="Help">
       <div className="help-modal" onClick={(e) => e.stopPropagation()}>
         <div className="help-modal-header">
-          <span className="help-modal-title">Graphify Workspace Cockpit — Help</span>
+          <span className="help-modal-title">Graphify help</span>
           <button className="help-modal-close" onClick={onClose} aria-label="Close help">✕</button>
         </div>
         <div className="help-modal-body">
