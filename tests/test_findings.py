@@ -252,3 +252,36 @@ def test_a_failed_write_keeps_the_previous_findings(tmp_path: Path, monkeypatch)
     assert conn.execute("SELECT value FROM findings_scan WHERE key = 'scanned_at'").fetchone()[0].startswith(
         "2026-12-02T00")
     conn.close()
+
+
+# ----------------------------------------------------------- plain folders (M2)
+
+
+def test_a_plain_folder_is_walked_under_the_same_rules_without_opening_cloud_only_files(
+        tmp_path: Path, monkeypatch) -> None:
+    from backend.services import working_copies as wc
+
+    folder = tmp_path / "notes"
+    files = {"guide.md": GUIDE, "deep/copy.md": GUIDE, "node_modules/pkg/index.js": FUNCTION, ".hidden/x.md": GUIDE,
+             ".env": "TOKEN=x", "credentials/keys.md": GUIDE, "photo.png": "binary", "cloud.md": GUIDE + "z" * 777}
+    for rel, text in files.items():
+        (folder / rel).parent.mkdir(parents=True, exist_ok=True)
+        (folder / rel).write_text(text, encoding="utf-8")
+    real_attrs = wc.stat_attrs
+    cloud_size = (folder / "cloud.md").stat().st_size  # unique, so the stand-in below marks only this file
+
+    def attrs(stat):  # mark one file as a cloud-only placeholder
+        return real_attrs(stat) | (wc._OFFLINE if stat.st_size == cloud_size else 0)
+
+    monkeypatch.setattr(wc, "stat_attrs", attrs)
+    listing = fs.list_repo("notes", folder)
+    assert listing.git is False
+    assert listing.paths == ("deep/copy.md", "guide.md")
+    assert len(fs.list_folder(folder, limit=1)) == 1
+    assert fs.list_repo("missing", tmp_path / "nowhere").paths is None
+
+
+def test_checks_are_about_code_projects_so_a_plain_folder_skips_them(tmp_path: Path) -> None:
+    listings = [fs.RepoListing("docs", tmp_path, ("a.md",), git=False)]
+    statuses = fs.run_checks(listings, fs.default_manifest(), {"docs": ()})
+    assert set(statuses.values()) == {"skip"} and fs.gap_findings(statuses) == []

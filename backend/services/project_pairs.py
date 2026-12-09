@@ -27,8 +27,14 @@ separately. Files group into areas taken from their folders, skipping
 generic containers such as ``src`` and ``lib``.
 
 For separate pairs, the answer is the stored overlap findings between them,
-grouped by area. Nothing here writes to the projects; the only file written
-is the cockpit's own decisions file.
+grouped by area. A plain folder (not a git repository, slice M2) has no
+history to compare, so any pair with one is answered that way too.
+
+Inside one project (slice M2): the stored findings whose every copy is in
+that project, grouped by area the same way, listed apart from the pairs.
+
+Nothing here writes to the projects; the only file written is the cockpit's
+own decisions file.
 """
 
 from __future__ import annotations
@@ -552,7 +558,7 @@ def repo_roots(conn: sqlite3.Connection) -> dict[str, Path]:
 
 
 def overlap_counts(conn: sqlite3.Connection) -> dict[tuple[str, str], Counter]:
-    """Overlap findings per pair of projects, by method."""
+    """Overlap findings per pair of projects, by method; ``(a, a)`` counts those wholly inside ``a``."""
     repos_by_finding: dict[int, tuple[str, set[str]]] = {}
     for finding_id, method, repo in conn.execute(
             "SELECT f.finding_id, f.method, l.repo FROM findings f JOIN finding_locations l "
@@ -561,6 +567,8 @@ def overlap_counts(conn: sqlite3.Connection) -> dict[tuple[str, str], Counter]:
     counts: dict[tuple[str, str], Counter] = defaultdict(Counter)
     for method, repos in repos_by_finding.values():
         ordered = sorted(repos)
+        if len(ordered) == 1:
+            counts[(ordered[0], ordered[0])][method] += 1
         for i, first in enumerate(ordered):
             for second in ordered[i + 1:]:
                 counts[(first, second)][method] += 1
@@ -568,14 +576,20 @@ def overlap_counts(conn: sqlite3.Connection) -> dict[tuple[str, str], Counter]:
 
 
 def list_pairs(conn: sqlite3.Connection, store: DecisionStore) -> dict:
-    """Every pair of indexed projects that share history or overlap, most shared first."""
+    """Every pair of indexed projects that share history or overlap, most shared first, and apart from
+    them each project with files that repeat inside it."""
     roots = repo_roots(conn)
     identities = {name: wc.git_identity(root, wc.run_git) for name, root in roots.items()}
     counts = overlap_counts(conn)
     names = sorted(roots)
-    candidates = set(counts) | {(a, b) for i, a in enumerate(names) for b in names[i + 1:]
-                                if identities[a].first_commits & identities[b].first_commits}
+    candidates = {pair for pair in counts if pair[0] != pair[1]} | {
+        (a, b) for i, a in enumerate(names) for b in names[i + 1:]
+        if identities[a].first_commits & identities[b].first_commits}
     saved = store.load()["pairs"]
+    within = [{"project": a, "overlaps": sum(found.values()), "methods": dict(found),
+               "decided": len(saved.get(pair_key(a, a), {}).get("items") or {})}
+              for (a, b), found in counts.items() if a == b and a in roots]
+    within.sort(key=lambda w: (-w["overlaps"], w["project"]))
     pairs = []
     for a, b in candidates:
         if a not in roots or b not in roots:
@@ -589,7 +603,7 @@ def list_pairs(conn: sqlite3.Connection, store: DecisionStore) -> dict:
             "methods": dict(counts.get((a, b), Counter())), "decided": len(record.get("items") or {}),
         })
     pairs.sort(key=lambda p: (-p["overlaps"], p["a"], p["b"]))
-    return {"pairs": pairs}
+    return {"pairs": pairs, "within": within}
 
 
 def pair_detail(conn: sqlite3.Connection, store: DecisionStore, a: str, b: str) -> dict:
@@ -599,7 +613,9 @@ def pair_detail(conn: sqlite3.Connection, store: DecisionStore, a: str, b: str) 
         if name not in roots:
             raise PairError(f"{name} is not in the lookup index")
     if a == b:
-        raise PairError("choose two different projects")
+        return within_detail(conn, store, a)
+    if not (fs.is_git_folder(roots[a]) and fs.is_git_folder(roots[b])):
+        return plain_pair_detail(conn, store, a, b, roots)
     side_a, side_b = read_side(a, roots[a]), read_side(b, roots[b])
     detected = detect_relation(side_a, side_b)
     record = store.pair(a, b)
@@ -615,6 +631,27 @@ def pair_detail(conn: sqlite3.Connection, store: DecisionStore, a: str, b: str) 
         answer["shared"] = shared_areas(conn, a, b, decisions)
     answer["decided"] = len(decisions)
     return answer
+
+
+def within_detail(conn: sqlite3.Connection, store: DecisionStore, project: str) -> dict:
+    """The files that repeat inside one project, by area, with the owner's choices."""
+    decisions = store.pair(project, project).get("items") or {}
+    return {"a": project, "b": project, "local": {}, "decided": len(decisions),
+            "relation": {"kind": "within", "detected": "within", "set_by_owner": False,
+                         "why": "Every copy listed here is inside this one project"},
+            "shared": within_areas(conn, project, decisions)}
+
+
+def plain_pair_detail(conn: sqlite3.Connection, store: DecisionStore, a: str, b: str,
+                      roots: Mapping[str, Path]) -> dict:
+    """A pair with a plain folder in it: no history to compare, so the shared files only."""
+    plain = [name for name in (a, b) if not fs.is_git_folder(roots[name])]
+    decisions = store.pair(a, b).get("items") or {}
+    return {"a": a, "b": b, "local": {}, "decided": len(decisions),
+            "relation": {"kind": "separate", "detected": "separate", "set_by_owner": False, "plain": plain,
+                         "why": f"{' and '.join(plain)} {'is a plain folder' if len(plain) == 1 else 'are plain folders'}"
+                                ", not git projects, so there is no history to compare; these are the files they share"},
+            "shared": shared_areas(conn, a, b, decisions)}
 
 
 def _relation(a: Side, b: Side, detected: Relation, record: dict, history: History) -> dict:
@@ -733,12 +770,32 @@ def shared_areas(conn: sqlite3.Connection, a: str, b: str, decisions: Mapping[st
         item = items.setdefault(finding_id, {"fingerprint": fingerprint, "method": method,
                                              "score": round(score, 2), a: [], b: [], "others": []})
         (item[repo] if repo in (a, b) else item["others"]).append({"repo": repo, "path": path, "line": line})
+    return _by_area(items.values(), a, decisions)
+
+
+def _by_area(items: Iterable[dict], side: str, decisions: Mapping[str, dict]) -> list[dict]:
+    """Findings grouped by the area of their first copy in ``side``, largest group first, with the choices."""
     by_area: dict[str, list[dict]] = defaultdict(list)
-    for item in items.values():
-        first = item[a][0]["path"] if item[a] else ""
+    for item in items:
+        first = item[side][0]["path"] if item[side] else ""
         by_area[area_of(first)].append(item)
     areas = [{"area": area, "count": len(found), "methods": dict(Counter(i["method"] for i in found)),
               "items": sorted(found, key=lambda i: -i["score"])[:MAX_LISTED],
               "decision": decisions.get(f"area:{area}")} for area, found in by_area.items()]
     areas.sort(key=lambda g: (-g["count"], g["area"]))
     return areas
+
+
+def within_areas(conn: sqlite3.Connection, project: str, decisions: Mapping[str, dict]) -> list[dict]:
+    """The stored overlap findings whose every copy is inside ``project``, grouped by the first copy's area."""
+    rows = conn.execute(
+        "SELECT f.finding_id, f.fingerprint, f.method, f.score, l.path, l.start_line FROM findings f "
+        "JOIN finding_locations l ON l.finding_id = f.finding_id WHERE f.kind = 'overlap' AND f.finding_id IN "
+        "(SELECT finding_id FROM finding_locations GROUP BY finding_id HAVING MIN(repo) = ? AND MAX(repo) = ?) "
+        "ORDER BY f.finding_id, l.path", (project, project)).fetchall()
+    items: dict[int, dict] = {}
+    for finding_id, fingerprint, method, score, path, line in rows:
+        item = items.setdefault(finding_id, {"fingerprint": fingerprint, "method": method,
+                                             "score": round(score, 2), project: [], "others": []})
+        item[project].append({"repo": project, "path": path, "line": line})
+    return _by_area(items.values(), project, decisions)

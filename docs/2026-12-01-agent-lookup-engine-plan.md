@@ -2403,6 +2403,26 @@ lookup index reads are still built by each repository's own hooks; this
 change does not touch them. Next: the rest of M2 (plain folders, document
 groups A and B).
 
+Plain folders and inside one project, built on Windows on 2026-12-09:
+
+- A folder in the lookup index that is not a git repository is walked
+  instead of listed with `git ls-files` (`findings.list_folder`): the same
+  skipped folders, secret-looking names and minified files, plus hidden
+  entries, links and cloud-only files, which are never opened because
+  reading one downloads it. The walk stops at 50,000 files. The project
+  checks (readme, tests, hooks and so on) are about code projects, so a
+  plain folder skips them all. Such a folder is indexed with
+  `index add ROOT --graph <its map build>/graph.json`.
+- Overlaps and gaps answers a pair with a plain folder from the stored
+  findings alone, since there is no history to compare.
+- Overlap findings whose every copy is in one project were stored but
+  never shown: 219 of them across 11 projects. `/pairs` now returns them
+  apart from the pairs (`within`), and the screen lists them under
+  "Inside one project", grouped by area with the same keep one copy, keep
+  both or ignore choices, kept in the decisions file under the project's
+  own name.
+- Still in M2: document text groups A and B.
+
 M3 built on Windows on 2026-12-09, waiting for the owner's look:
 
 - `backend/services/map_about.py` answers from the graph alone:
@@ -2746,3 +2766,7 @@ when they are reached.
   rebuild through the running cockpit completed with no skipped folders;
   a file listing with modification times of the chosen folder was the same
   before and after, and its git status unchanged.
+- 2026-12-09T15:01:28-06:00: M2, plain folders and inside one project. Backend suite: 523
+  passed (four new tests). Frontend build passed. Overlaps and gaps
+  checked in a headless browser at 1440 by 900 and 390 wide against the
+  real index: 11 projects listed under "Inside one project".

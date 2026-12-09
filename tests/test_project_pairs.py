@@ -279,3 +279,41 @@ def test_a_common_word_gets_no_mentions() -> None:
     docs["docs/2026-01-01-room.md"] = "The engage room is planned.\n"
     assert pp.mentions(docs, "lib/email") == []
     assert [m["path"] for m in pp.mentions(docs, "engage")] == ["docs/2026-01-01-room.md"]
+
+
+# -------------------------------------------- inside one project, plain folders (M2)
+
+
+def test_findings_wholly_inside_one_project_are_listed_apart_from_the_pairs(tmp_path: Path) -> None:
+    (tmp_path / "alpha").mkdir()
+    (tmp_path / "beta").mkdir()
+    conn = _index(tmp_path, {"alpha": tmp_path / "alpha", "beta": tmp_path / "beta"})
+    _finding(conn, "exact_file:1", "exact_file", 1.0, ("alpha", "docs/a.md"), ("alpha", "old/a.md"))
+    _finding(conn, "near_duplicate:2", "near_duplicate", 0.7, ("alpha", "docs/b.md"), ("alpha", "docs/c.md"))
+    _finding(conn, "exact_file:3", "exact_file", 1.0, ("alpha", "x.md"), ("beta", "x.md"))
+    store = _store(tmp_path)
+    store.set_decision("alpha", "alpha", "area:docs", "one_copy")
+
+    listed = pp.list_pairs(conn, store)
+    assert [(p["a"], p["b"], p["overlaps"]) for p in listed["pairs"]] == [("alpha", "beta", 1)]
+    assert listed["within"] == [{"project": "alpha", "overlaps": 2, "decided": 1,
+                                 "methods": {"exact_file": 1, "near_duplicate": 1}}]
+
+    detail = pp.pair_detail(conn, store, "alpha", "alpha")
+    assert detail["relation"]["kind"] == "within" and detail["decided"] == 1 and detail["local"] == {}
+    assert [(a["area"], a["count"]) for a in detail["shared"]] == [("docs", 2)]
+    assert detail["shared"][0]["decision"]["decision"] == "one_copy"
+    paths = {tuple(loc["path"] for loc in item["alpha"]) for item in detail["shared"][0]["items"]}
+    assert paths == {("docs/a.md", "old/a.md"), ("docs/b.md", "docs/c.md")}
+
+
+def test_a_pair_with_a_plain_folder_shows_what_they_share_without_reading_git(tmp_path: Path, copied: dict) -> None:
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    conn = _index(tmp_path, {"new": copied["new"], "plain": plain})
+    _finding(conn, "exact_file:1", "exact_file", 1.0, ("new", "docs/notes.md"), ("plain", "notes.md"))
+
+    detail = pp.pair_detail(conn, _store(tmp_path), "new", "plain")
+    assert detail["relation"]["kind"] == "separate" and detail["relation"]["plain"] == ["plain"]
+    assert "plain folder" in detail["relation"]["why"] and detail["local"] == {}
+    assert [(a["area"], a["count"]) for a in detail["shared"]] == [("docs", 1)]

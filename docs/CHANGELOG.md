@@ -6,6 +6,16 @@ changed, or fixed in that chunk.
 
 ---
 
+## Inside one project, and plain folders, part of M2 (2026-12-09)
+
+- Overlaps and gaps has an **Inside one project** list: files repeated
+  within a single project, grouped by area, with keep one copy, keep both
+  or ignore. These findings were stored before but never shown.
+- A folder that is not a git repository is compared by walking it, under
+  the same rules as tracked files; hidden, linked and cloud-only files are
+  left out unopened. Project checks are skipped for it, and a pair with it
+  shows the files they share.
+
 ## Map builds write nothing into the chosen folders, part of M2 (2026-12-09)
 
 - Building the code map no longer creates a `graphify-out` folder inside

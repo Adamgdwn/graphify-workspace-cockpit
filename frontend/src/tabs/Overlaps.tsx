@@ -12,6 +12,7 @@ interface PairRow {
   a: string; b: string; detected: Detected; relation: "replaces" | "separate" | null;
   keeper: string | null; overlaps: number; methods: Record<string, number>; decided: number;
 }
+interface WithinRow { project: string; overlaps: number; methods: Record<string, number>; decided: number }
 interface Mention { path: string; line: number; text: string }
 interface GapFile {
   path: string; lines: number | null; category: string;
@@ -32,8 +33,9 @@ interface LocalWork {
 interface PairDetail {
   a: string; b: string; decided: number;
   relation: {
-    kind: "replaces" | "separate" | "same_project"; detected: Detected; set_by_owner: boolean; why: string;
+    kind: "replaces" | "separate" | "same_project" | "within"; detected: Detected | "within"; set_by_owner: boolean; why: string;
     keeper?: string; retiring?: string | null; split?: { commit: string; date: string; subject: string };
+    plain?: string[];
   };
   keeper?: string; retiring?: string;
   lines_up?: { files: number; by_state: Record<string, number>; areas: { area: string; files: number }[] };
@@ -70,6 +72,7 @@ function plural(n: number, word: string): string {
 
 export function Overlaps() {
   const [pairs, setPairs] = useState<PairRow[] | null>(null);
+  const [within, setWithin] = useState<WithinRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [chosen, setChosen] = useState<[string, string] | null>(pairFromHash);
   const [detail, setDetail] = useState<PairDetail | null>(null);
@@ -79,9 +82,11 @@ export function Overlaps() {
   useEffect(() => {
     apiFetch("/pairs")
       .then(async (r) => (r.ok ? r.json() : Promise.reject(await apiErrorMessage(r, "Could not list the project pairs"))))
-      .then((d: { pairs: PairRow[] }) => {
+      .then((d: { pairs: PairRow[]; within?: WithinRow[] }) => {
+        const inside = d.within ?? [];
         setPairs(d.pairs);
-        setChosen((current) => current ?? (d.pairs[0] ? [d.pairs[0].a, d.pairs[0].b] : null));
+        setWithin(inside);
+        setChosen((current) => current ?? (d.pairs[0] ? [d.pairs[0].a, d.pairs[0].b] : inside[0] ? [inside[0].project, inside[0].project] : null));
       })
       .catch((e) => setError(String(e)));
   }, []);
@@ -100,7 +105,7 @@ export function Overlaps() {
     if (chosen) loadDetail(chosen);
   }, [chosen, loadDetail]);
 
-  function choose(pair: PairRow) {
+  function choose(pair: { a: string; b: string }) {
     setChosen([pair.a, pair.b]);
     window.history.replaceState(null, "", `#overlaps/${encodeURIComponent(pair.a)}/${encodeURIComponent(pair.b)}`);
   }
@@ -125,7 +130,9 @@ export function Overlaps() {
     if (!r.ok) { setDetailError(await apiErrorMessage(r, "Could not save the decision")); return; }
     const record: DecisionRecord = decision ? { decision } : null;
     setDetail((d) => (d ? withDecision(d, item, record) : d));
-    setPairs((rows) => rows?.map((p) => (samePair(p, chosen) ? { ...p, decided: countDecided(withDecision(detail, item, record)) } : p)) ?? rows);
+    const decided = countDecided(withDecision(detail, item, record));
+    if (chosen[0] === chosen[1]) setWithin((rows) => rows.map((w) => (w.project === chosen[0] ? { ...w, decided } : w)));
+    else setPairs((rows) => rows?.map((p) => (samePair(p, chosen) ? { ...p, decided } : p)) ?? rows);
   }
 
   return (
@@ -133,16 +140,17 @@ export function Overlaps() {
       <div className="gf-page-head">
         <div>
           <h1>Overlaps and gaps</h1>
-          <p>Projects that share history or files. Choose a pair to see where they line up, what only one of them has, and what to decide.</p>
+          <p>Projects that share history or files, and files repeated inside one project. Choose one to see where they line up, what only one of them has, and what to decide.</p>
         </div>
       </div>
       {error && <p className="gf-message" data-tone="danger">{error}</p>}
       {!pairs && !error && <p className="gf-message" role="status">Finding which projects share files. This takes a few seconds.</p>}
-      {pairs && pairs.length === 0 && (
+      {pairs && pairs.length === 0 && within.length === 0 && (
         <p className="gf-message">No projects share history or files yet. Build the index on <a href="#findings">Findings →</a>, then come back.</p>
       )}
       {pairs && pairs.length > 0 && <PairList pairs={pairs} chosen={chosen} onChoose={choose} />}
-      {loading && <p className="gf-message" role="status">Comparing the two projects. This reads both projects' git history and takes a few seconds.</p>}
+      {within.length > 0 && <WithinList rows={within} chosen={chosen} onChoose={(project) => choose({ a: project, b: project })} />}
+      {loading && <p className="gf-message" role="status">{chosen && chosen[0] === chosen[1] ? "Reading what repeats inside the project." : "Comparing the two projects. This reads both projects' git history and takes a few seconds."}</p>}
       {detailError && <p className="gf-message" data-tone="danger">{detailError}</p>}
       {detail && !loading && <PairView detail={detail} onRelation={setRelation} onDecide={decide} />}
     </div>
@@ -199,11 +207,37 @@ function PairList({ pairs, chosen, onChoose }: { pairs: PairRow[]; chosen: [stri
   );
 }
 
+function WithinList({ rows, chosen, onChoose }: { rows: WithinRow[]; chosen: [string, string] | null; onChoose: (project: string) => void }) {
+  return (
+    <section className="gf-panel" aria-labelledby="within-title">
+      <div className="gf-panel-head"><span className="gf-panel-title" id="within-title">Inside one project</span>
+        <span className="overlaps-muted">files that repeat within the same project</span></div>
+      <table className="overlaps-table">
+        <thead><tr><th>Project</th><th>What repeats</th><th className="num">Overlaps</th><th className="num">Decided</th></tr></thead>
+        <tbody>
+          {rows.map((w) => {
+            const selected = chosen !== null && chosen[0] === w.project && chosen[1] === w.project;
+            return (
+              <tr key={w.project} className={selected ? "is-selected" : undefined}>
+                <td><button type="button" className="overlaps-pair" aria-pressed={selected} onClick={() => onChoose(w.project)}>{w.project}</button></td>
+                <td>{Object.entries(w.methods).map(([m, n]) => `${n} ${m.replace("_", " ")}`).join(", ")}</td>
+                <td className="num">{w.overlaps.toLocaleString()}</td>
+                <td className="num">{w.decided || "—"}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 function PairView({ detail, onRelation, onDecide }: {
   detail: PairDetail; onRelation: (r: "replaces" | "separate" | null, keeper: string | null) => void;
   onDecide: (item: string, decision: Decision | null) => void;
 }) {
   const { relation } = detail;
+  const fixed = relation.kind === "within" || (relation.plain?.length ?? 0) > 0;  // nothing in git to choose between
   return (
     <>
       <section className="gf-panel" aria-labelledby="relation-title">
@@ -211,26 +245,27 @@ function PairView({ detail, onRelation, onDecide }: {
         <div className="gf-panel-body overlaps-relation">
           <p className="overlaps-lead">
             {relation.kind === "replaces" ? <><strong>{relation.keeper}</strong> is kept; <strong>{relation.retiring}</strong> retires.</>
+              : relation.kind === "within" ? <>Files repeated inside <strong>{detail.a}</strong>.</>
               : relation.kind === "separate" ? <>{detail.a} and {detail.b} are separate projects.</>
               : <>{detail.a} and {detail.b} are copies of one project.</>}
           </p>
           <p className="overlaps-muted">{relation.why}{relation.split ? `. They split at ${relation.split.commit.slice(0, 8)} on ${relation.split.date}: “${relation.split.subject}”.` : "."}</p>
-          <div className="overlaps-actions">
+          {!fixed && <div className="overlaps-actions">
             {relation.kind === "replaces" && <button type="button" className="gf-btn" onClick={() => onRelation("replaces", relation.retiring ?? null)}>Keep {relation.retiring} instead</button>}
             {relation.kind !== "separate" && <button type="button" className="gf-btn" onClick={() => onRelation("separate", null)}>Mark as separate projects</button>}
             {relation.kind === "separate" && [detail.a, detail.b].map((keeper) => (
               <button key={keeper} type="button" className="gf-btn" onClick={() => onRelation("replaces", keeper)}>Keep {keeper}, retire the other</button>
             ))}
             {relation.set_by_owner && <button type="button" className="gf-btn" onClick={() => onRelation(null, null)}>Go back to what git shows</button>}
-          </div>
+          </div>}
         </div>
       </section>
       {relation.kind === "replaces" && <Replacing detail={detail} onDecide={onDecide} />}
-      {relation.kind === "separate" && <Shared detail={detail} onDecide={onDecide} />}
+      {(relation.kind === "separate" || relation.kind === "within") && <Shared detail={detail} onDecide={onDecide} />}
       {relation.kind === "same_project" && (
         <p className="gf-message">These folders hold the same project. Compare the copies on <a href="#findings">Findings → Working copies →</a></p>
       )}
-      <LocalPanel detail={detail} />
+      {Object.keys(detail.local).length > 0 && <LocalPanel detail={detail} />}
     </>
   );
 }
@@ -362,11 +397,13 @@ function GapRow({ gap, keeper, onDecide }: { gap: GapArea; keeper: string; onDec
 
 function Shared({ detail, onDecide }: { detail: PairDetail; onDecide: (item: string, d: Decision | null) => void }) {
   const shared = detail.shared ?? [];
+  const inside = detail.a === detail.b;
+  const repos = inside ? [detail.a] : [detail.a, detail.b];
   return (
     <section className="gf-panel" aria-labelledby="shared-title">
-      <div className="gf-panel-head"><span className="gf-panel-title" id="shared-title">What they share</span>
+      <div className="gf-panel-head"><span className="gf-panel-title" id="shared-title">{inside ? "What repeats" : "What they share"}</span>
         <span className="overlaps-muted">by area in {detail.a}</span></div>
-      {shared.length === 0 && <div className="gf-panel-body"><p className="overlaps-muted">The last scan found nothing these two share.</p></div>}
+      {shared.length === 0 && <div className="gf-panel-body"><p className="overlaps-muted">{inside ? "The last scan found nothing repeated inside this project." : "The last scan found nothing these two share."}</p></div>}
       <ul className="overlaps-areas">
         {shared.map((s) => (
           <li key={s.area} className="overlaps-area">
@@ -382,8 +419,8 @@ function Shared({ detail, onDecide }: { detail: PairDetail; onDecide: (item: str
               <ul className="overlaps-files">
                 {s.items.map((item) => (
                   <li key={item.fingerprint}>
-                    {([detail.a, detail.b] as const).map((repo) => ((item[repo] as { path: string }[]) ?? []).map((loc) => (
-                      <span key={repo + loc.path} className="gf-mono" title={`${repo}: ${loc.path}`}>{repo}: {shortPath(loc.path)}</span>
+                    {repos.map((repo) => ((item[repo] as { path: string }[]) ?? []).map((loc) => (
+                      <span key={repo + loc.path} className="gf-mono" title={`${repo}: ${loc.path}`}>{inside ? "" : `${repo}: `}{shortPath(loc.path)}</span>
                     )))}
                     <span className="overlaps-muted">{item.method.replace("_", " ")} {item.score.toFixed(2)}</span>
                   </li>

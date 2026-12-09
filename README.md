@@ -95,7 +95,7 @@ The cockpit is a UI layer on top of that graph. All credit for the core extracti
 | Surface | What it does |
 |---------|--------------|
 | **Start here** | My workspace: what Graphify does, one search box, and counts for overlaps, stale copies and the last document scan. Without your own data it opens the fictional Harbor example |
-| **Overlaps and gaps** | Project pairs that share history or files; for a pair, what only one has and what to bring across, leave behind or decide later |
+| **Overlaps and gaps** | Project pairs that share history or files; for a pair, what only one has and what to bring across, leave behind or decide later. Below the pairs, **Inside one project** lists files repeated within a single project. A folder that is not a git project is compared by its files alone |
 | **Stale copies** | Copies of one project across folders: which to keep, which hold unique work, which are behind; then project checks and overlapping files |
 | **Search** | One search over your indexed projects (files, functions, headings) and your document listing (names and folders) |
 | **More** | Evidence maps, Scan changes, Documents, Ask, Command Center, Decisions, Recommendations, Work Queue, Scope, Importance criteria and Settings |

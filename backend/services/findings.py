@@ -22,7 +22,14 @@ boilerplate and ignored.
 
 Gaps are failed checks. Each check is a named expectation. It applies to every
 repository unless the manifest beside the index skips it, and the manifest
-can add the optional checks.
+can add the optional checks. The checks are about code projects, so a plain
+folder skips them all.
+
+A repository's files are its tracked files (``git ls-files``). A plain folder,
+one that is not a git repository (slice M2), is walked instead under the same
+rules: generated folders, likely secrets and minified files are left out, and
+so are hidden entries, links and cloud-only files, because reading a
+cloud-only file downloads it. The walk opens no file.
 
 A baseline file beside the index records the fingerprints already known, so
 that answers can show only new findings.
@@ -57,6 +64,7 @@ DOC_MIN_SHARED = 5  # fingerprints in a document block; the share rule below doe
 BOILERPLATE_FILES = 50  # a fingerprint in more files than this is ignored
 NEAR_DUPLICATE_SCORE = 0.5  # share of the smaller document's fingerprints
 GIT_TIMEOUT_S = 60
+MAX_FOLDER_FILES = 50_000  # files listed from one plain folder; the walk stops there
 FOLDER_COPY = "folder_copy"  # findings written by the copy scan (working_copies.py), not by this one
 
 Method = Literal["exact_file", "exact_section", "token_clone", "near_duplicate", "semantic"]
@@ -132,11 +140,12 @@ class SourceFile:
 
 @dataclass(frozen=True)
 class RepoListing:
-    """A repository's tracked paths, or ``paths`` None when git could not list them."""
+    """A repository's tracked paths, or a plain folder's files; ``paths`` None when they could not be listed."""
 
     name: str
     root: Path
     paths: tuple[str, ...] | None
+    git: bool = True
 
 
 @dataclass(frozen=True)
@@ -214,7 +223,14 @@ def scan(conn: sqlite3.Connection, manifest: Manifest | None = None,
     return result
 
 
+def is_git_folder(root: Path) -> bool:
+    """A git working tree: ``.git`` is a folder, or a file in a linked worktree."""
+    return (root / ".git").exists()
+
+
 def list_repo(name: str, root: Path) -> RepoListing:
+    if not is_git_folder(root):
+        return RepoListing(name, root, list_folder(root), git=False)
     try:
         done = subprocess.run(
             ["git", "-C", str(root), "ls-files", "-z"], capture_output=True, timeout=GIT_TIMEOUT_S, check=True
@@ -223,6 +239,37 @@ def list_repo(name: str, root: Path) -> RepoListing:
         return RepoListing(name, root, None)
     paths = tuple(sorted(part.decode("utf-8", "replace") for part in done.stdout.split(b"\0") if part))
     return RepoListing(name, root, paths)
+
+
+def list_folder(root: Path, limit: int = MAX_FOLDER_FILES) -> tuple[str, ...] | None:
+    """A plain folder's files worth comparing, from directory listings alone; None when it cannot be read."""
+    from . import working_copies as wc  # working_copies imports this module
+
+    if not root.is_dir():
+        return None
+    skipped_attrs = wc._HIDDEN | wc._SYSTEM | wc.CLOUD_ONLY
+    found: list[str] = []
+    stack: list[tuple[Path, str]] = [(root, "")]
+    while stack and len(found) < limit:
+        path, rel = stack.pop()
+        try:
+            with os.scandir(path) as listing:
+                entries = sorted(listing, key=lambda entry: entry.name)
+        except OSError:
+            continue
+        for entry in entries:
+            if entry.name.startswith(".") or wc._link(entry):
+                continue
+            # The listing carries the attributes on Windows; elsewhere this is lstat. Neither opens the file.
+            if wc.stat_attrs(entry.stat(follow_symlinks=False)) & skipped_attrs:
+                continue
+            child = f"{rel}/{entry.name}" if rel else entry.name
+            if entry.is_dir(follow_symlinks=False):
+                if entry.name.lower() not in SKIP_DIRS and not _SECRET_NAME.search(entry.name):
+                    stack.append((Path(entry.path), child))
+            elif wanted_path(child):
+                found.append(child)
+    return tuple(sorted(found[:limit]))
 
 
 def read_files(listings: Iterable[RepoListing]) -> tuple[list[SourceFile], int]:
@@ -622,7 +669,7 @@ def run_checks(
     statuses: dict[tuple[str, str], CheckStatus] = {}
     for listing in listings:
         for name, check in CHECKS.items():
-            if not manifest.applies(listing.name, name):
+            if not listing.git or not manifest.applies(listing.name, name):
                 statuses[(listing.name, name)] = "skip"
                 continue
             passed = check.test(listing, problems)
