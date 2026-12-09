@@ -6,6 +6,20 @@ changed, or fixed in that chunk.
 
 ---
 
+## The outside ring finds the links it was missing (2026-12-09)
+
+- A folder is also found by its name without the number in front, so
+  "01. Site Builder" matches where files say "Site Builder". Each link keeps
+  its file:line examples, so a mention of the same words as a company or
+  product name can be told apart.
+- Git worktrees of a project and shortcuts to it count as that project: they
+  no longer show as separate points, and their names and paths count as
+  mentions of it.
+- Paths match through subfolders of the parent folder, not just its top
+  level.
+- A GitHub address of a project on this computer counts as that project, so
+  the project appears once on the ring instead of twice.
+
 ## Click anything on the 3D map to see what connects it, slice M3 (2026-12-09)
 
 - A click on a line between two points lists the links behind it, each way:

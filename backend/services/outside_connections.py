@@ -5,10 +5,17 @@ code map shows links inside the scanned folders only. This module reads the
 git-tracked text of every project under the scope's parent folder and reports,
 for each chosen project:
 
-- other projects it mentions, and other projects that mention it;
+- other projects it mentions, and other projects that mention it, by name
+  (also without the number in front: "01. Site Builder" is "Site Builder"),
+  by path, or by GitHub address;
 - the machines its documentation names (Windows, Mac, Linux);
-- GitHub repositories (its git remotes and github.com links);
+- GitHub repositories that are not a project here (its git remotes and
+  github.com links);
 - OneDrive.
+
+A git worktree of a project, and a shortcut to one, are that project: their
+names and paths count for it, and they are not read again on their own
+(owner decision, 2026-12-09).
 
 Each connection keeps the files and line numbers it came from, never the text
 of the line. Mentions found only in archive folders (any folder whose name
@@ -71,7 +78,7 @@ MACHINE_PREFILTER = ("Windows", "Mac", "Linux")
 ONEDRIVE_PREFILTER = ("OneDrive",)
 GITHUB_PREFILTER = ("github.com",)
 # Raise when the matching rules change, so kept results are read again.
-OUTSIDE_RULES_VERSION = 2
+OUTSIDE_RULES_VERSION = 3
 
 
 @dataclass(frozen=True)
@@ -79,30 +86,39 @@ class Project:
     name: str
     path: Path
     github: tuple[str, ...]  # "owner/repo", from the git remotes
+    # Other folders that are this project: git worktrees of it, and shortcuts
+    # (junctions or symbolic links) to it. Their names and paths count as
+    # mentions of this project; they are not read separately.
+    copies: tuple[Path, ...] = ()
 
-    def matcher(self, parent_name: str) -> re.Pattern[str]:
-        """How another file refers to this project.
+    def names(self) -> list[str]:
+        """The names a file may use for this project, longest first.
 
         A distinctive name (several words, a digit or separator, or an inner
-        capital such as "CodeMap") matches on its own. A one-word name that
-        could be an ordinary word matches only as part of a path under the
-        parent folder.
+        capital such as "CodeMap") counts on its own, and so does the name
+        without its number in front ("01. Site Builder" is also "Site
+        Builder"), when what is left is still distinctive. A one-word name
+        that could be an ordinary word counts only as part of a path.
         """
-        alternatives = [_path_form(parent_name, self.name)]
-        names = [self.name] if _is_distinctive(self.name) else []
+        names: set[str] = set()
+        for folder in (self.name, *(copy.name for copy in self.copies)):
+            for name in (folder, _plain(folder)):
+                if _is_distinctive(name):
+                    names.add(name)
         for slug in self.github:
             repo = slug.split("/", 1)[1]
             if _is_distinctive(repo) or (names and _squash(repo) == _squash(self.name)):
-                names.append(repo)
-        alternatives.extend(
-            r"(?<![\w-])" + re.escape(name) + r"(?![\w-])"
-            for name in sorted(set(names), key=len, reverse=True)
-        )
+                names.add(repo)
+        return sorted(names, key=len, reverse=True)
+
+    def matcher(self, root: Path) -> re.Pattern[str]:
+        """How another file refers to this project: by a name, or by a path under ``root``."""
+        alternatives = [_path_form(root, folder) for folder in (self.path, *self.copies)]
+        alternatives.extend(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])" for name in self.names())
         return re.compile("|".join(alternatives), re.IGNORECASE)
 
-    def prefilter(self, parent_name: str) -> tuple[str, ...]:
-        terms = {self.name}
-        terms.update(slug.split("/", 1)[1] for slug in self.github)
+    def prefilter(self) -> tuple[str, ...]:
+        terms = {self.name, *self.names(), *(copy.name for copy in self.copies)}
         return tuple(sorted(terms))
 
 
@@ -159,8 +175,21 @@ def _is_distinctive(name: str) -> bool:
     return bool(re.search(r"[\s_.\d-]", name) or re.search(r"[a-z][A-Z]", name))
 
 
-def _path_form(parent_name: str, name: str) -> str:
-    return re.escape(parent_name) + r"[\\/]+" + re.escape(name) + r"(?![\w-])"
+NUMBER_IN_FRONT = re.compile(r"^\d+[.)]?\s+")
+
+
+def _plain(name: str) -> str:
+    """A folder name without its number in front: "01. Site Builder" -> "Site Builder"."""
+    return NUMBER_IN_FRONT.sub("", name, count=1)
+
+
+def _path_form(root: Path, folder: Path) -> str:
+    """The folder written as a path from the parent folder, with either slash."""
+    try:
+        parts = (root.name, *folder.relative_to(root).parts)
+    except ValueError:
+        parts = (root.name, folder.name)
+    return r"[\\/]+".join(re.escape(part) for part in parts) + r"(?![\w-])"
 
 
 ARCHIVE_WORD = re.compile(r"\barchived?\b", re.IGNORECASE)
@@ -216,35 +245,101 @@ def _is_git_repo(path: Path) -> bool:
     return (path / ".git").exists()
 
 
+def _same_place(path: Path | str) -> str:
+    return os.path.normcase(os.path.realpath(path))
+
+
+def _worktree_of(folder: Path) -> Path | None:
+    """The main repository a git worktree belongs to, or None for an ordinary repository."""
+    git = folder / ".git"
+    if not git.is_file():
+        return None
+    try:
+        first = git.read_text(encoding="utf-8", errors="replace").splitlines()[0]
+    except (OSError, IndexError):
+        return None
+    gitdir = first.removeprefix("gitdir:").strip().replace("\\", "/")
+    main, marker, _ = gitdir.rpartition("/.git/worktrees/")
+    return Path(main) if marker else None
+
+
+def _is_shortcut(entry: os.DirEntry, path: Path) -> bool:
+    return entry.is_symlink() or bool(getattr(path, "is_junction", lambda: False)())
+
+
 def find_projects(parent: Path, *, max_depth: int = PROJECT_SEARCH_DEPTH) -> list[Project]:
-    """Git repositories under the parent folder, without entering one repository's folders."""
+    """Git repositories under the parent folder, without entering one repository's folders.
+
+    A git worktree of a repository found here, and a shortcut (junction or
+    symbolic link) to one, are not projects of their own: they are listed as
+    copies of the repository they belong to.
+    """
     found: list[Project] = []
+    copies: list[tuple[Path, Path]] = []  # (copy, the folder it belongs to)
     onedrive_roots = _onedrive_root_keys()
 
     def walk(folder: Path, depth: int) -> None:
         if _is_git_repo(folder):
+            main = _worktree_of(folder)
+            if main is not None:
+                copies.append((folder, main))
             found.append(Project(folder.name, folder, _github_remotes(folder)))
             return
         if depth >= max_depth:
             return
         try:
             with os.scandir(folder) as entries:
-                children = sorted(
-                    (entry for entry in entries if entry.is_dir(follow_symlinks=False)),
-                    key=lambda entry: entry.name.lower(),
-                )
+                children = sorted(entries, key=lambda entry: entry.name.lower())
         except OSError:
             return
         for entry in children:
             child = Path(entry.path)
             if entry.name.startswith(".") or entry.name in EXCLUDED_DIR_REASONS:
                 continue
-            if getattr(child, "is_junction", lambda: False)() or os.path.normcase(str(child)) in onedrive_roots:
+            try:
+                if _is_shortcut(entry, child):
+                    copies.append((child, Path(os.path.realpath(child))))
+                    continue
+                if not entry.is_dir(follow_symlinks=False):
+                    continue
+            except OSError:
+                continue
+            if os.path.normcase(str(child)) in onedrive_roots:
                 continue
             walk(child, depth + 1)
 
     walk(parent, 0)
-    return found
+    return _fold_copies(found, copies)
+
+
+def _fold_copies(found: list[Project], copies: list[tuple[Path, Path]]) -> list[Project]:
+    """Attach each copy to the project it belongs to; a copy of nothing found stays as it was."""
+    def key(path: Path) -> str:  # where the folder itself sits, not where a shortcut leads
+        return os.path.normcase(os.path.abspath(path))
+
+    worktrees = {key(copy) for copy, _ in copies}
+    owners = {_same_place(project.path): project for project in found if key(project.path) not in worktrees}
+    held: dict[str, list[Path]] = {}
+    folded: set[str] = set()
+    for copy, belongs_to in copies:
+        target = _same_place(belongs_to)
+        owner = owners.get(target) or next(
+            (project for place, project in owners.items() if target.startswith(place + os.sep)), None
+        )
+        if owner is None:
+            continue
+        held.setdefault(key(owner.path), []).append(copy)
+        folded.add(key(copy))
+    return [
+        Project(
+            project.name,
+            project.path,
+            project.github,
+            tuple(sorted(held.get(key(project.path), []), key=lambda path: path.name.lower())),
+        )
+        for project in found
+        if key(project.path) not in folded
+    ]
 
 
 def _candidate_files(repo: Path, terms: Iterable[str]) -> list[str]:
@@ -282,6 +377,7 @@ def chosen_projects(profile: Mapping, projects: list[Project]) -> tuple[list[Pro
             if project.path == included
             or _path_is_within(included, project.path)
             or _path_is_within(project.path, included)
+            or any(copy == included or _path_is_within(included, copy) for copy in project.copies)
         ]
         if not matches:
             not_git.append(str(included))
@@ -332,7 +428,7 @@ class _Collector:
 def _outgoing(
     project: Project,
     others: list[Project],
-    parent_name: str,
+    root: Path,
     github_owners: dict[str, Project],
     archived: Mapping[Path, bool],
     collector: _Collector,
@@ -343,10 +439,10 @@ def _outgoing(
             Connection("github", slug, "mentions", from_remote=True),
         )
 
-    matchers = [(other, other.matcher(parent_name)) for other in others]
+    matchers = [(other, other.matcher(root)) for other in others]
     terms = [*MACHINE_PREFILTER, *ONEDRIVE_PREFILTER, *GITHUB_PREFILTER]
     for other in others:
-        terms.extend(other.prefilter(parent_name))
+        terms.extend(other.prefilter())
 
     for relative_file in _candidate_files(project.path, terms):
         lines = _read_lines(project.path, relative_file)
@@ -354,14 +450,7 @@ def _outgoing(
             continue
         is_doc = os.path.splitext(relative_file)[1].lower() in DOC_EXTENSIONS
         for number, text in enumerate(lines, start=1):
-            for other, matcher in matchers:
-                if matcher.search(text):
-                    collector.add(
-                        Connection("project", other.name, "mentions", target_path=str(other.path)),
-                        relative_file,
-                        number,
-                        archived=archived[other.path],
-                    )
+            named = {other.path for other, matcher in matchers if matcher.search(text)}
             if is_doc:
                 for machine, pattern in MACHINE_PATTERNS.items():
                     if pattern.search(text):
@@ -373,22 +462,30 @@ def _outgoing(
                 if not slug or slug in project.github:
                     continue
                 local = github_owners.get(slug.lower())
-                collector.add(
-                    Connection("github", slug, "mentions", local_project=local.name if local else None),
-                    relative_file,
-                    number,
-                )
+                if local is None:
+                    collector.add(Connection("github", slug, "mentions"), relative_file, number)
+                elif local.path != project.path:
+                    # A project's GitHub address is that project: one point, not two.
+                    named.add(local.path)
+            for other in others:
+                if other.path in named:
+                    collector.add(
+                        Connection("project", other.name, "mentions", target_path=str(other.path)),
+                        relative_file,
+                        number,
+                        archived=archived[other.path],
+                    )
 
 
 def _incoming(
     project: Project,
     others: list[Project],
-    parent_name: str,
+    root: Path,
     archived: Mapping[Path, bool],
     collector: _Collector,
 ) -> list[dict]:
-    matcher = project.matcher(parent_name)
-    terms = project.prefilter(parent_name)
+    matcher = project.matcher(root)
+    terms = project.prefilter()
     errors: list[dict] = []
     for other in others:
         try:
@@ -429,10 +526,10 @@ def outside_connections(profile: Mapping, *, projects: list[Project] | None = No
         collector = _Collector()
         errors: list[dict] = []
         try:
-            _outgoing(project, others, root.name, github_owners, archived, collector)
+            _outgoing(project, others, root, github_owners, archived, collector)
         except (OSError, subprocess.SubprocessError) as exc:
             errors.append({"project": project.name, "error": str(exc)})
-        errors.extend(_incoming(project, others, root.name, archived, collector))
+        errors.extend(_incoming(project, others, root, archived, collector))
         connections, hidden = collector.result()
         results.append({
             "name": project.name,

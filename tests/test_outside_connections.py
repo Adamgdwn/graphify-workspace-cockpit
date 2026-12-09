@@ -6,6 +6,7 @@ Synthetic repositories only. Real project names stay out of this public repo.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -95,9 +96,9 @@ def test_outside_connections_reads_both_directions_and_hides_archive(tmp_path: P
     links = _by_key(project)
 
     assert links[("github", "example/bridge-tool", "mentions")]["from_remote"] is True
-    site_link = links[("github", "example/site-builder", "mentions")]
-    assert site_link["local_project"] == "Site Builder"
-    assert site_link["evidence"] == [{"file": "README.md", "line": 5}]
+    # A project's GitHub address counts for the project: one point, not two.
+    assert ("github", "example/site-builder", "mentions") not in links
+    assert links[("project", "Site Builder", "mentions")]["evidence"] == [{"file": "README.md", "line": 5}]
     assert not [key for key in links if key[0] == "github" and key[1].startswith("en/")]
 
     # Machines come from documentation, not from code that checks the system.
@@ -136,6 +137,76 @@ def test_outside_connections_covers_projects_inside_a_chosen_folder(tmp_path: Pa
     links = _by_key(result["projects"][0])
     assert links[("project", "Bridge Tool", "mentions")]["mentions"] == 2
     assert links[("project", "Bridge Tool", "mentioned_by")]["evidence"][0]["project"] == "Bridge Tool"
+
+
+def _shortcut(link: Path, target: Path) -> bool:
+    """A junction (Windows) or symbolic link from ``link`` to ``target``; False if neither can be made."""
+    try:
+        os.symlink(target, link, target_is_directory=True)
+        return True
+    except OSError:
+        pass
+    try:
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+        return True
+    except (ImportError, OSError):
+        return False
+
+
+def _commit(path: Path) -> None:
+    subprocess.run(
+        ["git", "-C", str(path), "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "start"],
+        check=True,
+    )
+
+
+def test_plain_names_working_copies_and_shortcuts_count_for_their_project(tmp_path: Path) -> None:
+    code = tmp_path / "code"
+    harbor = _repo(
+        code / "03. Sites" / "01. Harbor Desk",
+        {"README.md": "Harbor Desk is built with the Bridge Tool.\n"},
+        remote="https://github.com/example/harbor-desk.git",
+    )
+    _commit(harbor)
+    subprocess.run(["git", "-C", str(harbor), "worktree", "add", "-q", str(code / "03. Sites" / "harbor-fix")], check=True)
+    (code / "Apps").mkdir()
+    has_shortcut = _shortcut(code / "Apps" / "Harbor Workbench", harbor)
+    _repo(
+        code / "Apps" / "Bridge Tool",
+        {
+            "README.md": (
+                "# Bridge Tool\n"
+                "Feeds Harbor Desk.\n"
+                "The app lives in ../Harbor Workbench/.\n"
+                "Notes: code/03. Sites/01. Harbor Desk/README.md\n"
+                "Source: https://github.com/example/harbor-desk\n"
+                "Fixes go in harbor-fix first.\n"
+                "A harbor desk is also furniture.\n"
+            ),
+        },
+    )
+
+    projects = {project.name: project for project in find_projects(code)}
+
+    # The worktree and the shortcut are copies of Harbor Desk, not projects of their own.
+    assert set(projects) == {"01. Harbor Desk", "Bridge Tool"}
+    copies = {copy.name for copy in projects["01. Harbor Desk"].copies}
+    assert copies == ({"harbor-fix", "Harbor Workbench"} if has_shortcut else {"harbor-fix"})
+
+    [project] = outside_connections(_profile(code, "Apps/Bridge Tool"))["projects"]
+    links = _by_key(project)
+    outgoing = links[("project", "01. Harbor Desk", "mentions")]
+    lines = [item["line"] for item in outgoing["evidence"]]
+    # Plain name (any case), nested path, GitHub address and the worktree's name all count.
+    assert lines == ([2, 3, 4, 5, 6, 7] if has_shortcut else [2, 4, 5, 6, 7])
+    assert not [key for key in links if key[0] == "github" and key[1] == "example/harbor-desk"]
+
+    # The worktree holds the same file, but it is read once, as Harbor Desk.
+    incoming = links[("project", "01. Harbor Desk", "mentioned_by")]
+    assert incoming["mentions"] == 1
+    assert not [key for key in links if key[1] == "harbor-fix"]
 
 
 def test_outside_connections_endpoint_keeps_the_result_until_the_scope_changes(

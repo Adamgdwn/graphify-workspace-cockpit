@@ -2057,6 +2057,15 @@ Decisions:
 - Projects are matched by folder name or GitHub repository name. A
   one-word name that is also an ordinary word (for example a folder called
   `agents`) matches only as part of a path.
+- Owner decision, 2026-12-09, after the owner's look at a one-folder scope
+  whose ring missed most of its links: a folder name also matches without
+  its number in front ("01. Site Builder" is "Site Builder") when what is
+  left is still distinctive, even where the words are also a company or
+  product name; the file:line examples let the owner judge them. Git
+  worktrees of a project and shortcuts (junctions, symbolic links) to it
+  count as that project and are not read again; a path matches from the
+  parent folder through every subfolder; and a GitHub address of a local
+  project counts as that project, so each appears once on the ring.
 
 Steps:
 
@@ -2303,6 +2312,14 @@ M3 built on Windows on 2026-12-09, waiting for the owner's look:
   still covers part of the side panel (design guide row 3), which matters
   more now that the panel carries the answers. The old 2D map stays until
   the owner has looked at M3, then goes in one change.
+- During the owner's look (2026-12-09) the outside ring was found to miss
+  most of a one-folder scope's links: on the measured folder, a sibling
+  project naming it in 33 files was counted in 2, the folder's own docs
+  naming that project in 65 files were counted in 12, a shortcut to the
+  maintained application was skipped, and one project showed as six
+  points (its folder, its GitHub address and four worktrees). The rules
+  above were corrected (outside rules version 3); this is a fix to M1's
+  ring, not a new slice.
 
 Total about 10 to 14 sessions. The remaining screens of the design guide
 (rows 3 to 8) follow, and the Findings, Decisions, Recommendations and
