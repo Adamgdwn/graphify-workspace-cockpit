@@ -2,40 +2,43 @@
 
 Created: 2026-12-09
 Last updated: 2026-12-09
-Why: the owner is restarting Windows for an update. This note is enough to
-resume without the chat thread.
+Why: end of the day's work (first written midday for a Windows restart,
+updated at the end of the day). This note is enough to resume without the
+chat thread.
 
-## State at shutdown
+## State at the end of the day
 
-- `main` is at `24e5575`. It is pushed and the working tree is clean.
-- All 492 backend tests pass and the frontend builds.
+- `main` is at `7ea0644`. It is pushed and the working tree is clean.
+- All 576 backend tests pass and the frontend builds.
 - No test servers or background processes are left running.
-- After the restart, start the cockpit with `launcher/launch-cockpit.ps1`
-  (backend on 8000, frontend on 5173). Use `-Restart` if an old copy is still
-  running; the owner's last "looks the same as before" turned out to be an
-  old backend.
+- Start the cockpit with `launcher/launch-cockpit.ps1` (backend on 8000,
+  frontend on 5173). Use `-Restart` if an old copy is still running.
 
 ## Where the plan stands ("The map as a working tool", M1–M8)
 
 - **M1 (3D map):** complete.
-- **M3 (click a point, a link or an item):** built in `27fdfc8`. The owner
-  is still reviewing it for usability.
-- **No drift.** Today's two commits fixed M1's outside ring, found while the
-  owner was reviewing M3. The plan has a decision bullet under "Outside
-  connections" and a note under M3:
-  - `78d2596`: the ring now finds the links it was missing. It matches plain
-    folder names (without the number in front), counts worktrees and
-    shortcuts as their project, and counts a local project's GitHub address
-    as that project. Outside-connection rules version is 4.
-  - `24e5575`: with one folder chosen, each outside line starts at the part
-    of the folder whose files make the link. Links from outside to the
-    folder as a whole start at the map's centre. Panels show up to 10
-    file:line examples.
-- **Order the owner approved:** M3, then M5 (overlaps as a work list), then
-  the M2 piece "building a map writes nothing into the chosen folders", then
-  the rest of M2, M4, M6, M7, M8.
+- **M2 to M8 are all built and waiting for the owner's look:** M3 (look at
+  one thing), M5 (overlaps and gaps), M2 (no writes into chosen folders,
+  plain folders, repeats inside one project), M4 (folders not chosen), M6
+  (Clean-up), M7 (options with cost and benefit, asked through the owner's
+  own login) and M8 (Progress: what is new and what is gone since the last
+  check). The front door (home, menu, one search, help) is also waiting.
+- Each slice's section in `docs/2026-12-01-agent-lookup-engine-plan.md`
+  records what was built, any drift from the plan text and the real runs;
+  design guide rows 3 and 10 to 14 hold the screens waiting for a look.
+- M8: no progress check has been marked on the owner's data; the first
+  **Mark as checked** is the owner's.
 
-## Owner feedback today (end of session)
+## Next, in order
+
+1. **The owner's look** at M2 to M8 and the front door, starting with
+   Progress (`#progress`), Clean-up (`#waste`) and Overlaps (`#overlaps`).
+   Fix what they find; close each slice with a one-line milestone status.
+2. **Remove the old 2D map (`#map-2d`)** in one change once the owner signs
+   off M3, repointing Findings, Recommendations and Decisions.
+3. The remaining design guide rows (4 to 9), one screen at a time.
+
+## Owner feedback earlier today
 
 - "The look and feel is quite a bit better."
 - "I'm still not at a decision-making level with this." The map does not yet
