@@ -4208,7 +4208,16 @@ body {
   font-size: 11px;
 }
 
-/* ── Connection status dot ───────────────────────────────────────────────── */
+/* ── Connection status: a dot and a word (design guide row 3) ──────────── */
+.conn-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--gf-text-sm);
+  color: var(--gf-muted);
+  white-space: nowrap;
+}
+
 .conn-dot {
   width: 8px;
   height: 8px;
@@ -4217,20 +4226,9 @@ body {
   transition: background 0.3s, box-shadow 0.3s;
 }
 
-.conn-ok {
-  background: #4ade80;
-  box-shadow: 0 0 6px rgba(74, 222, 128, 0.6);
-}
-
-.conn-degraded {
-  background: #f5a623;
-  box-shadow: 0 0 6px rgba(245, 166, 35, 0.6);
-}
-
-.conn-offline {
-  background: #f87171;
-  box-shadow: 0 0 6px rgba(248, 113, 113, 0.6);
-}
+.conn-ok { background: var(--gf-good); }
+.conn-degraded { background: var(--gf-warn); }
+.conn-offline { background: var(--gf-danger); }
 
 /* ── Toast notifications ─────────────────────────────────────────────────── */
 .toast-container {
@@ -5059,30 +5057,48 @@ body {
 }
 
 /* ── AI Copilot floating panel (Chunk Seventeen) ─────────────────────────── */
+/* The AI button lives in a home slot (the map's title row, otherwise the top
+   bar) and floats only where the owner drags it. Design guide row 3. */
 .copilot-toggle-btn {
-  position: fixed;
-  z-index: 500;
-  width: 48px;
-  height: 48px;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
   border-radius: 50%;
-  background: #1a3060;
-  border: 1px solid #2a4080;
-  color: #6b8cff;
-  cursor: pointer;
+  background: var(--gf-surface-raised);
+  border: 1px solid var(--gf-line-strong);
+  color: var(--gf-link);
+  cursor: grab;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
-  transition: background 0.15s;
+  transition: background 0.15s, border-color 0.15s;
   user-select: none;
 }
-.copilot-toggle-btn:hover { background: #203878; }
+.copilot-toggle-btn:hover { background: var(--gf-hover); border-color: var(--gf-link); }
+.copilot-toggle-btn:focus-visible { outline: 2px solid var(--gf-focus); outline-offset: 2px; }
+.copilot-toggle-btn[aria-expanded="true"] {
+  background: var(--gf-selected-bg);
+  border-color: var(--gf-selected-line);
+  color: var(--gf-selected-ink);
+}
+.copilot-toggle-btn.floating {
+  position: fixed;
+  z-index: 500;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
+}
+.copilot-toggle-btn.copilot-ai-off { color: var(--gf-muted); border-style: dashed; }
+.copilot-home-bar,
+.map3d-copilot-home { display: flex; align-items: center; }
+.copilot-home-bar:empty,
+.map3d-copilot-home:empty { display: none; }
+.copilot-home-bar .copilot-toggle-btn { width: 32px; height: 32px; }
 
 .copilot-toggle-label {
-  font-size: 11px;
+  font-size: var(--gf-text-xs);
   font-weight: 700;
   letter-spacing: 0.06em;
-  color: #6b8cff;
+  color: inherit;
 }
 
 .copilot-panel {
@@ -5155,8 +5171,8 @@ body {
 .copilot-empty {
   margin: auto;
   text-align: center;
-  font-size: 12px;
-  color: #2a3a58;
+  font-size: var(--gf-text-sm);
+  color: var(--gf-muted);
   line-height: 1.6;
   padding: 24px 16px;
 }
@@ -5243,7 +5259,7 @@ body {
   scrollbar-color: #1a2840 transparent;
 }
 .copilot-input:focus { border-color: #243868; }
-.copilot-input::placeholder { color: #1e2d48; }
+.copilot-input::placeholder { color: var(--gf-faint); }
 .copilot-input:disabled { opacity: 0.45; }
 
 .copilot-send-btn {

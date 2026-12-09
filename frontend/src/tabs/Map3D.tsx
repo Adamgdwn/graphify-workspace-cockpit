@@ -115,9 +115,11 @@ async function getJson<T>(path: string): Promise<T> {
 type Props = {
   activeContext?: ActiveCockpitContext | null;
   onActiveContextChange?: ActiveCockpitContextHandler;
+  /** Receives the slot in the title row where the AI button lives. */
+  copilotHome?: (slot: HTMLElement | null) => void;
 };
 
-export function Map3D({ activeContext, onActiveContextChange }: Props) {
+export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Props) {
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<MapScene | null>(null);
   const [folder, setFolder] = useState<string | null>(null);
@@ -491,6 +493,7 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
             <a href="#scope">Change&nbsp;folders&nbsp;→</a> · <a href="#map-2d">Old&nbsp;2D&nbsp;map&nbsp;→</a>
           </p>
         </div>
+        <div className="map3d-copilot-home" ref={copilotHome} />
         <div className="map3d-search" role="search">
           <input
             id="map3d-search"

@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { apiFetch } from "./api/client";
 import { personalWorkspace } from "./config";
-import { AICopilot } from "./components/AICopilot";
+import { AICopilot, type ConnStatus } from "./components/AICopilot";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { DataSource, GuideNav, workspaceTools } from "./components/GuideNav";
 import { HelpModal } from "./components/HelpModal";
@@ -30,8 +30,6 @@ function navigate(tab: Tab) {
   window.location.hash = tab;
 }
 
-type ConnStatus = "ok" | "degraded" | "offline";
-
 export default function App({ route }: { route: string }) {
   const page = route === "scan-example" ? "changes" : route === "first-project" ? "documents" : route;
   const tool = workspaceTools.find(item => item.id === page);
@@ -43,6 +41,10 @@ export default function App({ route }: { route: string }) {
   const [showHelp, setShowHelp] = useState(false);
   const [activeContext, setActiveContext] = useState<ActiveCockpitContext | null>(null);
   const askRef = useRef<HTMLTextAreaElement | null>(null);
+  // The AI button's home: the slot a page offers in its title row (the map),
+  // otherwise the top bar.
+  const [pageCopilotHome, setPageCopilotHome] = useState<HTMLElement | null>(null);
+  const [barCopilotHome, setBarCopilotHome] = useState<HTMLElement | null>(null);
 
   // Connection status + graph setup poll (15s)
   useEffect(() => {
@@ -93,17 +95,23 @@ export default function App({ route }: { route: string }) {
     connStatus === "degraded" ? "conn-dot conn-degraded" :
     "conn-dot conn-offline";
 
+  const connLabel =
+    connStatus === "ok" ? "Connected" :
+    connStatus === "degraded" ? "AI offline" :
+    "Backend offline";
+
   const connTitle =
-    connStatus === "ok" ? "Backend + Ollama connected" :
-    connStatus === "degraded" ? "Backend up — Ollama unreachable" :
-    "Backend unreachable";
+    connStatus === "ok" ? "The backend and the local AI service (Ollama) are answering" :
+    connStatus === "degraded" ? "The backend is answering; the local AI service (Ollama) is not" :
+    "The backend is not answering";
 
   return (
     <ToastProvider>
       <div className="cockpit">
         <GuideNav page={active === "map-2d" ? "map" : active}>
+          <span className="copilot-home-bar" ref={setBarCopilotHome} />
           <button className="help-btn" type="button" onClick={() => setShowHelp(true)} title="Help" aria-label="Open help">?</button>
-          <span className={connDotClass} title={connTitle} aria-label={connTitle} />
+          <span className="conn-status" title={connTitle} role="status"><span className={connDotClass} aria-hidden="true" />{connLabel}</span>
         </GuideNav>
         <HelpModal open={showHelp} onClose={() => setShowHelp(false)} />
         {personalWorkspace && (active === "documents" || active === "search") && <nav className="guide-toolbar guide-source" aria-label="Search in">
@@ -149,7 +157,7 @@ export default function App({ route }: { route: string }) {
             {(active === "documents" || active === "changes") && <ErrorBoundary tabName="Documents"><Documents key={route} /></ErrorBoundary>}
             {active === "scope" && <ErrorBoundary tabName="Workspace Scope"><WorkspaceScope onGenerated={() => navigate("map")} /></ErrorBoundary>}
             {active === "importance" && <ErrorBoundary tabName="Importance Criteria Table"><FileImportance /></ErrorBoundary>}
-            {active === "map" && <ErrorBoundary tabName="Map"><Map3D activeContext={activeContext} onActiveContextChange={setActiveContext} /></ErrorBoundary>}
+            {active === "map" && <ErrorBoundary tabName="Map"><Map3D activeContext={activeContext} onActiveContextChange={setActiveContext} copilotHome={setPageCopilotHome} /></ErrorBoundary>}
             {active === "map-2d" && <ErrorBoundary tabName="Old 2D map"><Map activeContext={activeContext} onNavigateScope={() => navigate("scope")} onActiveContextChange={setActiveContext} /></ErrorBoundary>}
             {active === "findings" && <ErrorBoundary tabName="Findings"><Findings /></ErrorBoundary>}
             {active === "decisions" &&<ErrorBoundary tabName="Decisions"><Decisions onActiveContextChange={setActiveContext} /></ErrorBoundary>}
@@ -158,7 +166,7 @@ export default function App({ route }: { route: string }) {
             {active === "settings" && <ErrorBoundary tabName="Settings"><Settings onNavigateScope={() => navigate("scope")} /></ErrorBoundary>}
           </Suspense>
         </main>
-        <AICopilot activeContext={activeContext} onNavigateSettings={() => navigate("settings")} />
+        <AICopilot activeContext={activeContext} onNavigateSettings={() => navigate("settings")} home={pageCopilotHome ?? barCopilotHome} connStatus={connStatus} />
       </div>
     </ToastProvider>
   );

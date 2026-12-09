@@ -1,6 +1,6 @@
 # Cockpit design guide
 
-Last updated: 2026-12-08
+Last updated: 2026-12-09
 Status: active. The owner chose one look for the whole cockpit on 2026-12-07
 (direction A below). Screens move to it one at a time; the table at the end
 shows which are done.
@@ -163,12 +163,20 @@ not cover. When a screen moves over, delete its old rules from
 - **File paths.** Show the portable handle or the last two parts of the
   path, in `--gf-font-mono`. Put the full path in a `title` attribute or
   behind a copy button. Never repeat the same full path in running text.
-- **The AI assistant button.** Bottom-right corner, 24 px from the edges,
-  with room left under content so it never covers text. When the local model
-  service is offline, the button says so on hover and the panel explains how
-  to start it.
+- **The AI assistant button.** A 40 px round "AI" button with a home slot
+  in the page: on the map, in the title row between the title and the search
+  box (the owner's choice, 2026-12-09); on screens without a slot, in the top
+  bar beside help. It moves with the page, so it never covers content. The
+  owner can drag it anywhere; it then floats at that spot (saved in the
+  browser as `copilot_float_pos`), and the house button in the open panel
+  puts it back home. The panel opens under the button and closes with
+  Escape. When the local model service is offline, the button is dashed, says
+  so on hover, and the empty panel explains how to start it. A screen that
+  wants the button in its own title row renders an empty slot and passes it
+  up (see `copilotHome` in `tabs/Map3D.tsx`).
 - **Connection status.** A dot with a text label ("Connected", "AI
-  offline", "Backend offline"), not a bare coloured dot.
+  offline", "Backend offline"), not a bare coloured dot. The dot uses
+  `--gf-good`, `--gf-warn` and `--gf-danger`.
 
 ## Accessibility
 
@@ -217,7 +225,7 @@ the same screen.
 | — | Search records | `#search`, `#harbor-search` | Done | — |
 | 1 | Scope | `#scope` | Built 2026-12-07; owner looked 2026-12-07 | Tree checkboxes float away from their folders; the list scrolls inside the page; no guide strip; full Windows paths |
 | 2 | Code map, rebuilt as the 3D map | `#map` | Built 2026-12-08 as the 3D map (slice M1 of "The map as a working tool" in the plan); owner looked again 2026-12-09, M1 done. Slice M3 (click a point, link or result to see what connects it) built 2026-12-09, waiting for the owner's look; the old 2D map is removed after that look. The map's head is one row (title and scope line, search, view buttons) so the canvas gets the height: a deliberate exception to a separate toolbar row. The old 2D map stays at `#map-2d` until M3 and is not restyled | Old look; about 15 controls in one row; does not name the scope it shows; shows only the inside of the chosen folders |
-| 3 | AI button and connection status | all screens | In progress (Claude, 2026-12-09) | Button covers content mid-screen; status is an unlabelled dot |
+| 3 | AI button and connection status | all screens | Built 2026-12-09: button in the map's title row (top bar elsewhere), still draggable; status labelled. Waiting for the owner's look | Button covers content mid-screen; status is an unlabelled dot |
 | 4 | Command Center | `#dashboard` | To do | Narrow, left-aligned; title-case labels; older colours |
 | 5 | Findings and Working copies | `#findings` | To do | Tiny text; content in a small scrolling box; long paths repeated in next steps |
 | 6 | Documents and Scan changes | `#documents`, `#changes` | To do | Blue-purple Search button; small form text |
