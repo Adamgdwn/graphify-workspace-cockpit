@@ -15,6 +15,8 @@ Run from the repository root with the backend environment's Python:
     python -m backend.lookup pairs [A B] [--json]
     python -m backend.lookup elsewhere [--refresh] [--json]
     python -m backend.lookup waste [--kind KIND] [--refresh] [--json]
+    python -m backend.lookup suggest ITEM | --pair A B ITEM [--ask [--refresh]] [--json]
+    python -m backend.lookup choose ITEM CHOICE|none [--note TEXT]
     python -m backend.lookup mcp
 
 The query commands and the MCP server only read the index. The ``index``
@@ -45,7 +47,10 @@ from backend.config import (
     OUTSIDE_CONNECTIONS_FILE,
     OVERLAP_STATUS_FILE,
     PROJECT_PAIRS_FILE,
+    SUGGESTIONS_FILE,
     WASTE_CHECK_FILE,
+    WASTE_CHOICES_FILE,
+    AGENT_RUNS_DIR,
     WORKSPACE_SCOPE_FILE,
 )
 from backend.services import business_documents as documents
@@ -242,6 +247,23 @@ def build_parser() -> argparse.ArgumentParser:
     clean.add_argument("--refresh", action="store_true", help="check again instead of the answer kept for an hour")
     clean.add_argument("--json", action="store_true", help="the full answer as JSON")
 
+    advise = commands.add_parser("suggest", help="what to do about one clean-up or overlap item: options with cost, "
+                                                 "benefit and risk, always including Ignore")
+    advise.add_argument("item", nargs="?", help="a clean-up item's key, or its path (path:line for a function)")
+    advise.add_argument("--pair", nargs=3, metavar=("A", "B", "ITEM"),
+                        help="an overlap item instead: the two projects and area:NAME or file:PATH")
+    advise.add_argument("--ask", action="store_true", help="tailor the options with the owner's own agent login "
+                                                           "(Claude Code or Codex, never an API key); kept, so the "
+                                                           "same facts are not asked twice")
+    advise.add_argument("--refresh", action="store_true", help="with --ask: ask again even if an answer is kept")
+    advise.add_argument("--json", action="store_true", help="the full answer as JSON")
+
+    choose = commands.add_parser("choose", help="record the owner's choice for a clean-up item; ignore takes it "
+                                                "off the list, none clears the choice")
+    choose.add_argument("item", help="a clean-up item's key, or its path (path:line for a function)")
+    choose.add_argument("choice", help="an option id from suggest, or none")
+    choose.add_argument("--note", default="", help="a short note kept with the choice")
+
     commands.add_parser("mcp", help="run the read-only MCP server on stdio")
     return parser
 
@@ -280,6 +302,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _elsewhere(args)
     if args.command == "waste":
         return _waste(args)
+    if args.command in ("suggest", "choose"):
+        return _suggest(args)
     fields = {name: getattr(args, name) for name in _QUERY_FIELDS if getattr(args, name, None) is not None}
     try:
         request = _REQUESTS[args.command](**fields)
@@ -572,9 +596,9 @@ def _elsewhere(args: argparse.Namespace) -> int:
     return 0
 
 
-def _waste(args: argparse.Namespace) -> int:
-    """The cockpit's clean-up list as a short answer (plan slice M6)."""
-    from backend.services import waste
+def _waste_answer(args: argparse.Namespace, refresh: bool = False) -> dict | int:
+    """The kept clean-up list with the owner's choices, or the exit code after saying why there is none."""
+    from backend.services import suggestions, waste
     from backend.services.working_copy_report import load_reviews
     from backend.state_store import write_json_atomic
     from backend.workspace_scope import WorkspaceScopeError, load_workspace_scope_profile
@@ -589,16 +613,71 @@ def _waste(args: argparse.Namespace) -> int:
         return 1
     try:
         result = waste.saved_check(profile, args.index, load_reviews(OVERLAP_STATUS_FILE), WASTE_CHECK_FILE,
-                                   write_json_atomic, refresh=args.refresh)
+                                   write_json_atomic, refresh=refresh)
     except waste.ScopeMissing as error:
         print(error, file=sys.stderr)
         return 1
+    return suggestions.with_choices(result, suggestions.ChoiceStore(WASTE_CHOICES_FILE, write_json_atomic).load(),
+                                    suggestions.SuggestionStore(SUGGESTIONS_FILE, write_json_atomic).load())
+
+
+def _waste(args: argparse.Namespace) -> int:
+    """The cockpit's clean-up list as a short answer (plan slice M6)."""
+    from backend.services import waste
+
+    result = _waste_answer(args, refresh=args.refresh)
+    if isinstance(result, int):
+        return result
     if args.json:
         if args.kind:
             result = {**result, "kinds": [k for k in result["kinds"] if k["kind"] == args.kind]}
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
         print("\n".join(waste.lines(result, args.kind)))
+    return 0
+
+
+def _suggest(args: argparse.Namespace) -> int:
+    """Options with cost and benefit for one item, and the owner's choice for a clean-up item (plan slice M7)."""
+    from backend.services import owner_agent, suggestions
+    from backend.services.lookup_query import open_index
+    from backend.state_store import write_json_atomic
+
+    store = suggestions.SuggestionStore(SUGGESTIONS_FILE, write_json_atomic)
+    choices = suggestions.ChoiceStore(WASTE_CHOICES_FILE, write_json_atomic)
+    try:
+        if getattr(args, "pair", None):
+            conn = open_index(args.index)
+            if conn is None:
+                print("the lookup index is not built yet; run: python -m backend.lookup index scan", file=sys.stderr)
+                return 1
+            try:
+                subject = suggestions.pair_subject(conn, pairs.DecisionStore(PROJECT_PAIRS_FILE, write_json_atomic),
+                                                   *args.pair)
+            finally:
+                conn.close()
+        elif args.item:
+            answer = _waste_answer(args)
+            if isinstance(answer, int):
+                return answer
+            subject = suggestions.waste_subject(answer, suggestions.find_waste_item(answer, args.item), choices.load())
+        else:
+            print("name a clean-up item (its key or path) or an overlap item with --pair A B ITEM", file=sys.stderr)
+            return 2
+        if args.command == "choose":
+            choice = None if args.choice == "none" else args.choice
+            choices.set(subject.key, choice, args.note)
+            print(f"{subject.key}: {choice or 'choice cleared'}")
+            return 0
+        result = (suggestions.ask(subject, store, AGENT_RUNS_DIR, refresh=args.refresh) if args.ask
+                  else suggestions.suggestion(subject, store))
+    except (suggestions.SuggestionError, pairs.PairError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    except (owner_agent.AgentUnavailable, owner_agent.AgentFailed) as error:
+        print(error, file=sys.stderr)
+        return 3
+    print(json.dumps(result, indent=2, ensure_ascii=False) if args.json else "\n".join(suggestions.lines(result)))
     return 0
 
 

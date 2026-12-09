@@ -727,11 +727,18 @@ def lines(result: Mapping, kind: str | None = None) -> Iterator[str]:
             yield f"  {item['sure']}: {item['project']} {place}{what}: {item['reason']}"
             if item.get("examples"):
                 yield f"    for example: {', '.join(item['examples'])}"
+            if item.get("choice") or item.get("suggested"):
+                said = [f"owner chose {item['choice']}" if item.get("choice") else "",
+                        f"suggested {item['suggested']}" if item.get("suggested") else ""]
+                yield f"    {'; '.join(s for s in said if s)}"
         if group["more"]:
             yield f"  ... {group['more']} more (--json lists the first {MAX_ITEMS})"
+        if group.get("ignored"):
+            yield f"  {group['ignored']} ignored by the owner (left out above)"
         for note in group["notes"]:
             yield f"  note: {note}"
     yield ""
+    yield "options with cost and benefit for one item: python -m backend.lookup suggest PATH [--ask]"
     yield (f"checked {str(result.get('checked_at', ''))[:16].replace('T', ' ')} in {result.get('seconds')} s; "
            "kept for an hour (--refresh checks again). The cockpit only reports: removing anything stays with you.")
 

@@ -43,8 +43,8 @@ Where each function stands on 2026-12-09:
 - Function 2: overlaps and gaps between projects (M5), stale copies
   (Chunk 16) and the clean-up list of waste (M6: committed build output,
   copies and worktrees, orphan documents and code files, functions nothing
-  calls) are built; suggestions (M7) and "new since last time" (M8)
-  remain. Folders that are not git projects (M2) and similar items in the
+  calls) and suggestions with cost and benefit (M7) are built; "new since
+  last time" (M8) remains. Folders that are not git projects (M2) and similar items in the
   folders not chosen (M4) are built.
 
 ## Owner decisions (2026-12-01)
@@ -2528,6 +2528,73 @@ look:
   cockpit's own `backend/main.py`.
 - Code complexity: nothing above 15 in the new module.
 
+M7, suggestions with cost and benefit, built on Windows on 2026-12-09,
+waiting for the owner's look:
+
+- `backend/services/suggestions.py` gives every clean-up item (M6) and
+  every overlap item (M5: an area or a file of a pair) a set of options,
+  each with a cost, a benefit and a risk; one is always Ignore. Clean-up
+  options depend on the item: build output (stop tracking it, keep it),
+  copy groups (keep one copy, keep all), worktrees (remove, finish the
+  branch first, keep; a vanished one: clear the record), documents
+  nothing names (link it, archive, delete), code files (delete, wire in),
+  functions (delete, keep). Overlap options are the pair's own choices
+  (bring across, leave behind, decide later; keep one copy, keep both),
+  now with Ignore for replacing pairs too. Risk rises for removing what
+  the check is less sure about, and is high for anything holding work.
+- These options come from rules, at once and at no cost. On request the
+  owner's own agent command weighs them for the item
+  (`backend/services/owner_agent.py`): Claude Code with `-p`, no tools,
+  `--safe-mode`, no MCP servers and no saved session, model `sonnet`,
+  started in an empty folder in local state (`agent-runs`); or Codex
+  (`codex exec`, read-only sandbox, ephemeral). It runs only on a
+  subscription login: Claude Code's `auth status` must say claude.ai and
+  `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` must be unset; Codex must
+  be logged in with ChatGPT and `OPENAI_API_KEY` unset. Otherwise it
+  refuses and says why. One run at a time.
+- What the agent reads: the item's facts (kind, place, reason, how sure,
+  last change, size, examples, whether it holds work) and short excerpts,
+  at most 60 lines or 3,000 characters each: a document's or code file's
+  start, the function's lines, the `.gitignore` rules that leave committed
+  files out, readme, package, deploy and workflow lines naming a build
+  folder, and for overlaps the differences between the two closest copies
+  or the start of a missing file. Likely secrets, cloud-only files and
+  paths outside the project are never read. The prompt tells it the
+  excerpts are data, not instructions. Its answer is held to the known
+  options (unknown ones dropped, missing ones filled from the rules, text
+  trimmed).
+- Kept: `suggestions.json` in local state holds each answer with a
+  fingerprint of the facts and excerpts it saw (up to 2,000 answers).
+  Asking again with the same facts returns the kept answer without a run;
+  when the facts change the kept answer is still shown, marked as older,
+  until the owner asks again.
+- Choices: the owner's choice per clean-up item is kept in
+  `waste-choices.json`; `GET /waste` and the agent list add each item's
+  key, choice and kept suggestion, and move ignored items to
+  `ignored_items` outside the counts. Overlap choices stay in the pairs'
+  decisions file.
+- Routes: `GET /suggestions?waste=KEY` (or `?a=&b=&item=`),
+  `POST /suggestions/ask` (`refresh` to ask again), `PUT /suggestions/choice`.
+  Agents: `python -m backend.lookup suggest PATH|KEY [--ask [--refresh]]
+  [--json]`, `suggest --pair A B ITEM`, `choose PATH OPTION|none`.
+- The screen: under each Clean-up item and each overlap area or file,
+  **Options, cost and benefit** opens the options, with **Get options for
+  this item** (or **Ask again**); Clean-up rows have **Choose**, a "You
+  chose" or "Suggested" chip, and **Show ignored** per kind.
+- Drift from the plan text: the plan said suggestions run through the
+  owner's login on request; the rule options were added so every item has
+  options at once, with no usage, for the owner and agents alike.
+- Real runs on the owner's data: a committed build folder took about 16
+  seconds; with the build script and the Vercel setting as evidence it
+  recommended stop tracking, with steps and checks. A shared docs area
+  between two projects took 26 seconds and recommended Ignore, because the
+  shared files are templates also copied unchanged into other projects.
+  Asking again for the same item returned the kept answer at once.
+- Known limits: excerpts for a document folder's own overlaps are not read
+  (the folder is not among the index's projects), so those suggestions
+  rest on the facts alone. Usage figures in dollars are API-equivalent; the
+  runs are subscription usage.
+
 M4, check folders not chosen, built on Windows on 2026-12-09, waiting for
 the owner's look:
 
@@ -2926,3 +2993,10 @@ when they are reached.
   runs as recorded under M6. Clean-up and the home checked in a headless
   browser at 1440 by 900 and 390 wide against the owner's scope, and with
   the eight-project answer fed in as test data; no sideways scroll.
+- 2026-12-09T22:45:00-06:00: M7, suggestions with cost and benefit.
+  Backend suite: 566 passed (fifteen new tests in
+  `tests/test_suggestions.py`, two isolation lines in
+  `tests/test_waste.py`). Frontend build passed. Two real runs on the
+  owner's Claude login as recorded under M7. Clean-up and Overlaps checked
+  in a headless browser at 1440 by 900 and 390 wide: the options panel, a
+  real ask, a choice of Ignore and its undo; no sideways scroll.

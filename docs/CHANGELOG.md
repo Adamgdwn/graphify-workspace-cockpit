@@ -6,6 +6,25 @@ changed, or fixed in that chunk.
 
 ---
 
+## Suggestions with cost and benefit: M7 (2026-12-09)
+
+- Every clean-up item and every overlap item has **Options, cost and
+  benefit**: what the owner could do, each with a cost, a benefit and a
+  risk, always including Ignore. The options come from rules at once.
+- **Get options for this item** asks the owner's own agent command (Claude
+  Code on a claude.ai login, or Codex on a ChatGPT login; never an API key,
+  and it refuses to run when one is set) to weigh the options against the
+  item's facts and short excerpts, with a recommendation, steps and what to
+  check first. The answer is kept with a fingerprint of the facts, so the
+  same question is not paid for twice; when the item changes it says so.
+- Clean-up keeps the owner's choice per item; ignored items move under
+  **Show ignored** and leave the counts. Overlaps gains Ignore for pairs
+  where one project replaces the other.
+- Agents: `python -m backend.lookup suggest PATH|KEY [--ask [--refresh]]`,
+  `suggest --pair A B ITEM`, `choose PATH OPTION|none`; the server answers
+  `GET /suggestions`, `POST /suggestions/ask`, `PUT /suggestions/choice`.
+- The cockpit still only advises: it never changes the owner's files.
+
 ## Clean-up list of waste: M6 (2026-12-09)
 
 - New **Clean-up** screen (`#waste`): waste in the chosen folders, one

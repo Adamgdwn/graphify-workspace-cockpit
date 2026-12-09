@@ -214,6 +214,8 @@ def test_the_screen_and_agents_get_the_same_answer(project, tmp_path, monkeypatc
     monkeypatch.setattr(main, "WASTE_CHECK_FILE", cache)
     monkeypatch.setattr(main, "LOOKUP_INDEX_FILE", index)
     monkeypatch.setattr(main, "OVERLAP_STATUS_FILE", reviews)
+    monkeypatch.setattr(main, "WASTE_CHOICES_FILE", tmp_path / "state" / "waste-choices.json")
+    monkeypatch.setattr(main, "SUGGESTIONS_FILE", tmp_path / "state" / "suggestions.json")
     monkeypatch.setattr(main, "API_KEY", "")
     response = TestClient(main.app).get("/waste")
     assert response.status_code == 200, response.text
@@ -223,6 +225,8 @@ def test_the_screen_and_agents_get_the_same_answer(project, tmp_path, monkeypatc
     monkeypatch.setattr(lookup, "WORKSPACE_SCOPE_FILE", scope_file)
     monkeypatch.setattr(lookup, "WASTE_CHECK_FILE", cache)
     monkeypatch.setattr(lookup, "OVERLAP_STATUS_FILE", reviews)
+    monkeypatch.setattr(lookup, "WASTE_CHOICES_FILE", tmp_path / "state" / "waste-choices.json")
+    monkeypatch.setattr(lookup, "SUGGESTIONS_FILE", tmp_path / "state" / "suggestions.json")
     assert lookup.main(["--index", str(index), "waste", "--kind", "uncalled"]) == 0
     text = capsys.readouterr().out
     assert text.startswith("waste in the chosen folders (service-desk): 9 items")

@@ -1,0 +1,39 @@
+/* Suggestions under a clean-up or overlap item (plan slice M7). Shared classes come from ui.css.
+   Rules: docs/2026-12-07-cockpit-design-guide.md. */
+
+.sg { margin-top: var(--gf-space-2); }
+.sg-toggle {
+  padding: 0; border: 0; background: none; cursor: pointer;
+  color: var(--gf-link); font: inherit; font-size: var(--gf-text-sm);
+}
+.sg-toggle::before { content: "▸ "; }
+.sg-toggle[aria-expanded="true"]::before { content: "▾ "; }
+.sg-panel {
+  display: flex; flex-direction: column; gap: var(--gf-space-3);
+  margin-top: var(--gf-space-2); padding: var(--gf-space-3) var(--gf-space-4);
+  border: 1px solid var(--gf-line); border-radius: var(--gf-radius-panel); background: var(--gf-surface-raised);
+  max-width: 110ch;
+}
+.sg-panel p { margin: 0; }
+.sg-note { color: var(--gf-muted); font-size: var(--gf-text-sm); }
+.sg-why { color: var(--gf-ink); font-size: var(--gf-text-sm); }
+.sg-options { display: flex; flex-direction: column; gap: var(--gf-space-2); margin: 0; padding: 0; list-style: none; }
+.sg-option { padding: var(--gf-space-2) var(--gf-space-3); border: 1px solid var(--gf-line); border-radius: var(--gf-radius-control); background: var(--gf-surface); }
+.sg-option[data-chosen] { border-color: var(--gf-good); }
+.sg-option-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gf-space-2); }
+.sg-choose { margin-left: auto; }
+.sg-option dl {
+  display: grid; grid-template-columns: max-content 1fr; gap: 2px var(--gf-space-3);
+  margin: var(--gf-space-1) 0 0; font-size: var(--gf-text-sm);
+}
+.sg-option dt { color: var(--gf-muted); }
+.sg-option dd { margin: 0; color: var(--gf-ink-soft); }
+.sg-list { font-size: var(--gf-text-sm); color: var(--gf-ink-soft); }
+.sg-list ol, .sg-list ul { margin: var(--gf-space-1) 0 0; padding-left: var(--gf-space-5); }
+.sg-ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gf-space-2) var(--gf-space-3); }
+.sg-ask .sg-note { flex: 1 1 260px; }
+@media (max-width: 600px) {
+  .sg-panel { padding: var(--gf-space-3); }
+  .sg-option dl { grid-template-columns: 1fr; }
+  .sg-option dt { margin-top: var(--gf-space-1); }
+}

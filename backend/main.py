@@ -42,6 +42,7 @@ try:
     from backend.routes import map_space as _map_space_routes
     from backend.routes import project_pairs as _project_pairs_routes
     from backend.routes import waste as _waste_routes
+    from backend.routes import suggestions as _suggestion_routes
     from backend.services import elsewhere as _elsewhere
     from backend.services import evidence_graph as _evidence
     from backend.services import map_about as _map_about_service
@@ -52,6 +53,7 @@ try:
     from backend.services import lookup_tools as _lookup_tools
     from backend.services import working_copy_report as _copy_report
     from backend.services import waste as _waste
+    from backend.services import suggestions as _suggestions
     from backend.services.outside_connections import outside_connections as _outside_connections
     from backend.routes import runtime as _runtime_routes
     from backend.routes import workspace_scope as _workspace_scope_routes
@@ -97,6 +99,7 @@ except ModuleNotFoundError:
     from routes import map_space as _map_space_routes
     from routes import project_pairs as _project_pairs_routes
     from routes import waste as _waste_routes
+    from routes import suggestions as _suggestion_routes
     from services import elsewhere as _elsewhere
     from services import evidence_graph as _evidence
     from services import map_about as _map_about_service
@@ -107,6 +110,7 @@ except ModuleNotFoundError:
     from services import lookup_tools as _lookup_tools
     from services import working_copy_report as _copy_report
     from services import waste as _waste
+    from services import suggestions as _suggestions
     from services.outside_connections import outside_connections as _outside_connections
     from routes import runtime as _runtime_routes
     from routes import workspace_scope as _workspace_scope_routes
@@ -211,6 +215,9 @@ PROJECT_PAIRS_FILE = _config.PROJECT_PAIRS_FILE
 OUTSIDE_CONNECTIONS_FILE = _config.OUTSIDE_CONNECTIONS_FILE
 ELSEWHERE_CHECK_FILE = _config.ELSEWHERE_CHECK_FILE
 WASTE_CHECK_FILE = _config.WASTE_CHECK_FILE
+WASTE_CHOICES_FILE = _config.WASTE_CHOICES_FILE
+SUGGESTIONS_FILE = _config.SUGGESTIONS_FILE
+AGENT_RUNS_DIR = _config.AGENT_RUNS_DIR
 MAP_LAYOUT_FILE = _config.MAP_LAYOUT_FILE
 _CHAT_DEFAULT_SYSTEM_PROMPT = _config.CHAT_DEFAULT_SYSTEM_PROMPT
 _USERS_FILE = _config.USERS_FILE
@@ -1580,7 +1587,8 @@ app.include_router(_project_pairs_routes.create_project_pairs_router(_project_pa
 
 
 def _waste_list(refresh: bool) -> dict:
-    """The clean-up list for the chosen folders (plan slice M6), kept for an hour."""
+    """The clean-up list for the chosen folders (plan slice M6), kept for an hour, with the owner's choices and
+    kept suggestions (M7); ignored items are set apart."""
     try:
         profile = load_workspace_scope_profile(WORKSPACE_SCOPE_FILE)
     except WorkspaceScopeError as exc:
@@ -1588,13 +1596,30 @@ def _waste_list(refresh: bool) -> dict:
     if not profile:
         raise HTTPException(status_code=404, detail="No workspace folders are saved yet. Choose them on Scope first.")
     try:
-        return _waste.saved_check(profile, LOOKUP_INDEX_FILE, _load_overlap_statuses(), WASTE_CHECK_FILE,
-                                  write_json_atomic, refresh=refresh)
+        answer = _waste.saved_check(profile, LOOKUP_INDEX_FILE, _load_overlap_statuses(), WASTE_CHECK_FILE,
+                                    write_json_atomic, refresh=refresh)
     except _waste.ScopeMissing as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return _suggestions.with_choices(answer, _choice_store().load(), _suggestion_store().load())
+
+
+def _choice_store() -> _suggestions.ChoiceStore:
+    return _suggestions.ChoiceStore(WASTE_CHOICES_FILE, write_json_atomic)
+
+
+def _suggestion_store() -> _suggestions.SuggestionStore:
+    return _suggestions.SuggestionStore(SUGGESTIONS_FILE, write_json_atomic)
 
 
 app.include_router(_waste_routes.create_waste_router(lambda: _waste_routes.WasteDeps(waste=_waste_list)))
+app.include_router(_suggestion_routes.create_suggestions_router(lambda: _suggestion_routes.SuggestionDeps(
+    waste=lambda: _waste_list(False),
+    open_index=lambda: _lookup_query.open_index(LOOKUP_INDEX_FILE),
+    pair_store=lambda: _project_pairs.DecisionStore(PROJECT_PAIRS_FILE, write_json_atomic),
+    store=_suggestion_store,
+    choices=_choice_store,
+    work_dir=AGENT_RUNS_DIR,
+)))
 
 
 @app.get("/graph/evidence")

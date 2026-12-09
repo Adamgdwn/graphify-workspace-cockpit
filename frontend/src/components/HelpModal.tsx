@@ -17,11 +17,11 @@ const SECTIONS = [
   },
   {
     title: "Overlaps and gaps",
-    body: "Project pairs that share history or files, most shared first. Choose a pair to see which one is kept, what only the other has (features first), and changes made only in the one retiring. Mark each area Bring across, Leave behind or Decide later; your choices are remembered. Below the pairs, Inside one project lists files repeated within one project, and documents in your document folder that have the same or nearly the same text.",
+    body: "Project pairs that share history or files, most shared first. Choose a pair to see which one is kept, what only the other has (features first), and changes made only in the one retiring. Mark each area Bring across, Leave behind, Decide later or Ignore; your choices are remembered. Under each item, Options, cost and benefit says what each choice costs and gains. Below the pairs, Inside one project lists files repeated within one project, and documents in your document folder that have the same or nearly the same text.",
   },
   {
     title: "Clean-up",
-    body: "What may be waste in the folders you chose, one panel per kind: build output committed to git, stale copies and extra worktrees (ones holding work first), documents and code files nothing names, and functions nothing calls. Each item says why it is listed and how sure the check is; functions are only ever worth a look, because a framework or another project may call them. Check again runs it now; otherwise the answer is kept for an hour.",
+    body: "What may be waste in the folders you chose, one panel per kind: build output committed to git, stale copies and extra worktrees (ones holding work first), documents and code files nothing names, and functions nothing calls. Each item says why it is listed and how sure the check is; functions are only ever worth a look, because a framework or another project may call them. Check again runs it now; otherwise the answer is kept for an hour. Under each item, Options, cost and benefit lists what you could do, always including Ignore; Get options for this item asks your own Claude Code (or Codex) login, never an API key, to weigh the options against the item's files, and the answer is kept. Choose records your choice; ignored items move under Show ignored.",
   },
   {
     title: "Stale copies (under More)",

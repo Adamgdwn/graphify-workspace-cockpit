@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiErrorMessage, apiFetch } from "../api/client";
+import { Suggestions } from "../components/Suggestions";
 import "./overlaps.css";
 
 // Project pairs (plan slice M5): GET /pairs, GET /pairs/detail, PUT /pairs/relation and /pairs/decision.
@@ -53,7 +54,7 @@ const STATE_WORDS: Record<string, string> = {
   same: "the same", moved: "moved", newer_in_keeper: "newer in the keeper",
   left_behind_change: "changed only here", changed_in_both: "changed in both",
 };
-const REPLACING_CHOICES: [Decision, string][] = [["take", "Bring across"], ["leave", "Leave behind"], ["later", "Decide later"]];
+const REPLACING_CHOICES: [Decision, string][] = [["take", "Bring across"], ["leave", "Leave behind"], ["later", "Decide later"], ["ignore", "Ignore"]];
 const SEPARATE_CHOICES: [Decision, string][] = [["one_copy", "Keep one copy"], ["keep_both", "Keep both"], ["ignore", "Ignore"]];
 
 function pairFromHash(): [string, string] | null {
@@ -317,7 +318,7 @@ function Replacing({ detail, onDecide }: { detail: PairDetail; onDecide: (item: 
           <div key={role} className="overlaps-group">
             <h2>{role === "feature" ? "Features" : role === "support" ? "Tests, scripts and data" : "Documents"}</h2>
             <ul className="overlaps-areas">
-              {areas.map((g) => <GapRow key={g.area} gap={g} keeper={detail.keeper ?? ""} onDecide={onDecide} />)}
+              {areas.map((g) => <GapRow key={g.area} gap={g} keeper={detail.keeper ?? ""} pair={detail} onDecide={onDecide} />)}
             </ul>
           </div>
         ))}
@@ -334,6 +335,7 @@ function Replacing({ detail, onDecide }: { detail: PairDetail; onDecide: (item: 
                   <span className="gf-mono" title={c.path}>{shortPath(c.path)}</span>
                   <span className="gf-chip" data-tone="warn">changed only in {detail.retiring}</span>
                   <Choices choices={REPLACING_CHOICES} current={c.decision} label={`Decision for ${c.path}`} onPick={(d) => onDecide(`file:${c.path}`, d)} />
+                  <div className="overlaps-suggest"><Suggestions itemRef={{ a: detail.a, b: detail.b, item: `file:${c.path}` }} choice={c.decision?.decision ?? null} /></div>
                 </li>
               ))}
             </ul>
@@ -345,6 +347,7 @@ function Replacing({ detail, onDecide }: { detail: PairDetail; onDecide: (item: 
                     <li key={c.path}>
                       <span className="gf-mono" title={c.path}>{shortPath(c.path)}</span>
                       <Choices choices={REPLACING_CHOICES} current={c.decision} label={`Decision for ${c.path}`} onPick={(d) => onDecide(`file:${c.path}`, d)} />
+                      <div className="overlaps-suggest"><Suggestions itemRef={{ a: detail.a, b: detail.b, item: `file:${c.path}` }} choice={c.decision?.decision ?? null} /></div>
                     </li>
                   ))}
                 </ul>
@@ -372,7 +375,9 @@ function Replacing({ detail, onDecide }: { detail: PairDetail; onDecide: (item: 
   );
 }
 
-function GapRow({ gap, keeper, onDecide }: { gap: GapArea; keeper: string; onDecide: (item: string, d: Decision | null) => void }) {
+function GapRow({ gap, keeper, pair, onDecide }: {
+  gap: GapArea; keeper: string; pair: { a: string; b: string }; onDecide: (item: string, d: Decision | null) => void;
+}) {
   return (
     <li className="overlaps-area">
       <div className="overlaps-area-head">
@@ -383,6 +388,7 @@ function GapRow({ gap, keeper, onDecide }: { gap: GapArea; keeper: string; onDec
         </div>
         <Choices choices={REPLACING_CHOICES} current={gap.decision} label={`Decision for ${gap.area}`} onPick={(d) => onDecide(`area:${gap.area}`, d)} />
       </div>
+      <Suggestions itemRef={{ a: pair.a, b: pair.b, item: `area:${gap.area}` }} choice={gap.decision?.decision ?? null} />
       {gap.mentions.length > 0 && (
         <ul className="overlaps-mentions" aria-label={`Where ${keeper}'s documents name ${gap.area}`}>
           {gap.mentions.map((m) => (
@@ -425,6 +431,7 @@ function Shared({ detail, onDecide }: { detail: PairDetail; onDecide: (item: str
               </div>
               <Choices choices={SEPARATE_CHOICES} current={s.decision} label={`Decision for ${s.area}`} onPick={(d) => onDecide(`area:${s.area}`, d)} />
             </div>
+            <Suggestions itemRef={{ a: detail.a, b: detail.b, item: `area:${s.area}` }} choice={s.decision?.decision ?? null} />
             <details className="gf-details">
               <summary>Show the {plural(s.count, "item")}</summary>
               <ul className="overlaps-files">

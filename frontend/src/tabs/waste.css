@@ -27,3 +27,4 @@
 .waste-project { color: var(--gf-muted); font-size: var(--gf-text-sm); }
 .waste-facts, .waste-item .waste-examples { color: var(--gf-muted); }
 .waste-item > a { display: inline-block; margin-top: var(--gf-space-1); font-size: var(--gf-text-sm); }
+.waste-ignored { opacity: 0.8; }
