@@ -36,7 +36,10 @@ Where each function stands on 2026-12-09:
   the service as accurate as plain search at 95% of its tokens, short of
   the 75% target, so plain search stays the agent default. Its own limits
   note that deeper questions (impact across many files, large unfamiliar
-  projects) were not tested. No slice since has worked on this function.
+  projects) were not tested. Chunk 8b then measured 10 two-level impact
+  questions: both arms were fully correct and the service used 96% of
+  native's tokens (about 30% faster, fewer calls), so it failed the same
+  target and plain search stays the default.
 - Function 2: overlaps and gaps between projects (M5) and stale copies
   (Chunk 16) are built; orphans, committed generated files and unused
   functions (M6), folders that are not git projects (M2) and "new since
@@ -777,6 +780,31 @@ Findings to carry forward:
   - If it passes, the owner decides whether to make the service the agent
     default for impact questions; plain search stays the default for exact
     strings either way.
+- Result (run 2026-12-09, 60 sessions, 0 errors, 0 permission denials):
+
+  | Arm | Mean score | Median tokens | Mean tool calls | Mean seconds | Cost, API equivalent |
+  |---|---|---|---|---|---|
+  | native | 1.00 | 73,012 | 9.3 | 40 | $7.73 |
+  | service | 1.00 | 70,228 (96%) | 6.8 | 28 | $6.52 |
+
+- Verdict: **service FAIL** (correctness yes; tokens 96% of native, target
+  75%). Plain search stays the agent default for impact questions too.
+- Why: every one of the 60 answers named every listed file, so the index
+  bought no accuracy. Per question the service used 83% to 110% of native's
+  tokens (cheaper on 6 of 10, none at or under 75%). Most of a session's
+  tokens are the fixed context every session carries (median input about
+  67,000 tokens in both arms), so saving a few searches moves the total
+  little. The service did need fewer calls and finished about 30% faster,
+  and its tool results were about 13% shorter. It leaned on `trace` (102
+  calls) and still used Grep (65) and Read (19) to confirm.
+- Limits: scores do not penalise extra files; a hand check of three
+  questions found the extra names were files the answers correctly listed as
+  excluded (tests, re-export lists, docs). Questions were chosen to be
+  answerable by text search (generic names avoided), which favours native;
+  impact on generic names, dynamic calls or projects the agent has never seen
+  is still untested. One model (Opus, high effort) only.
+- Owner decision needed: none from this run. Function 1 stays unproven on
+  tokens; speed (fewer calls, shorter runs) is the only measured gain.
 
 ### Chunk 9: Findings pipeline for overlaps and gaps
 
@@ -2679,3 +2707,7 @@ when they are reached.
   documents) after one scan was discarded for a single synced entry. The
   Windows backend suite passed with 466 tests (4 new); the publication test
   now discards on a bulk change of 51 entries instead of one.
+- 2026-12-09T12:57:10-06:00: Chunk 8b. 60 headless sessions on the
+  subscription login (no API key set), 0 errors, 0 denials; harness summary
+  and verdict as recorded under Chunk 8b. Harness tests: 10 passed. The
+  question file and transcripts stay in git-ignored local state.

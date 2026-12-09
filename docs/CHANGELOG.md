@@ -6,6 +6,14 @@ changed, or fixed in that chunk.
 
 ---
 
+## Deeper-question measurement, Chunk 8b (2026-12-09)
+
+- The benchmark harness judges a run that has only lookup questions, and
+  accepts a relative output folder.
+- Measured 10 two-level impact questions in 60 sessions: plain search and
+  the lookup service were both fully correct, and the service used 96% of
+  plain search's tokens (target 75%). Plain search stays the agent default.
+
 ## Overlaps and gaps between projects, slice M5 (2026-12-09)
 
 - Overlap findings are now grouped by pair of projects, so two projects that
