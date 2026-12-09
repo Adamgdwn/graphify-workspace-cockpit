@@ -33,6 +33,7 @@ type Space = {
 };
 
 type Evidence = { file: string; line: number; project?: string };
+type Between = { source: string; target: string; found_in: string; mentions: number; files: number; evidence: Evidence[] };
 
 type OutsideLink = {
   from: string | null;
@@ -56,6 +57,10 @@ type OutsidePoint = {
 type Outside = {
   points: OutsidePoint[];
   hidden_archive: { connections: number; mentions: number };
+  /** The computer the folders are on: counted, not drawn as outside. */
+  this_machine?: { label: string; mentions: number; files: number } | null;
+  /** One chosen folder naming another: drawn between their points, not on the ring. */
+  between?: Between[];
   errors: { project: string; error: string }[];
 };
 
@@ -191,6 +196,8 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
   }, []);
 
   const outsideShown = useMemo(() => (space?.level === "top" && outside ? outside.points : []), [space, outside]);
+  const betweenShown = useMemo(() => (space?.level === "top" && outside?.between ? outside.between : []), [space, outside]);
+  const pointLabel = (id: string) => space?.points.find((p) => p.id === id)?.label ?? id;
   const drawnSpace = useRef<Space | null>(null);
 
   const maxWeight = useMemo(() => Math.max(1, ...(space?.links ?? []).map((l) => l.weight)), [space]);
@@ -225,13 +232,16 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
         if (link.from) links.push({ source: link.from, target: o.id, strength: 0.6, outside: true, color: OUTSIDE_COLORS[o.kind] });
       }
     }
+    for (const link of betweenShown) {
+      links.push({ source: link.source, target: link.target, strength: 0.6, outside: true, color: OUTSIDE_COLORS.project });
+    }
     scene.setData(points, links);
     // A new level starts from the home view; outside points arriving later keep the camera where it is.
     if (drawnSpace.current !== space) {
       drawnSpace.current = space;
       scene.home();
     }
-  }, [space, outsideShown, maxWeight]);
+  }, [space, outsideShown, betweenShown, maxWeight]);
 
   useEffect(() => {
     sceneRef.current?.setHidden(hiddenPoints);
@@ -359,25 +369,21 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
 
   return (
     <div className="gf-page map3d-page">
-      <div className="gf-page-head">
-        <div>
+      <div className="gf-page-head map3d-head">
+        <div className="map3d-title">
           <h1>Code map</h1>
           <p>
-            {scope?.name ? <>Showing <strong>{scope.name}</strong>: {plural(scope.chosen, "folder")} chosen in <span className="gf-mono" title={scope.root}>{pathTail(scope.root)}</span>. </> : null}
-            <a href="#scope">Change&nbsp;folders&nbsp;→</a>
+            {scope?.name ? <><strong>{scope.name}</strong>: {plural(scope.chosen, "folder")} in <span className="gf-mono" title={scope.root}>{pathTail(scope.root)}</span> · </> : null}
+            <a href="#scope">Change&nbsp;folders&nbsp;→</a> · <a href="#map-2d">Old&nbsp;2D&nbsp;map&nbsp;→</a>
           </p>
         </div>
-        <a className="map3d-old" href="#map-2d">Old 2D map →</a>
-      </div>
-
-      <div className="map3d-toolbar" role="toolbar" aria-label="Map controls">
-        <div className="map3d-search">
-          <label className="gf-label" htmlFor="map3d-search">Find on the map</label>
+        <div className="map3d-search" role="search">
           <input
             id="map3d-search"
             className="gf-input"
             type="search"
-            placeholder="A file, function or document name"
+            aria-label="Find on the map"
+            placeholder="Find a file, function or document"
             value={query}
             autoComplete="off"
             onChange={(event) => setQuery(event.target.value)}
@@ -544,8 +550,30 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
                         ))}
                       </ul>
                       {outside.points.length === 0 && <p className="gf-help">No outside connections found.</p>}
+                      {betweenShown.length > 0 && (
+                        <>
+                          <h3>Between the chosen folders</h3>
+                          {betweenShown.map((link) => (
+                            <div className="map3d-outside-link" key={`${link.source}->${link.target}`}>
+                              <p>
+                                <strong>{pointLabel(link.source)}</strong> mentions <strong>{pointLabel(link.target)}</strong> {plural(link.mentions, "time")} in {plural(link.files, "file")}.
+                              </p>
+                              <ul className="map3d-evidence">
+                                {link.evidence.map((item) => (
+                                  <li key={`${item.project ?? ""}${item.file}:${item.line}`} className="gf-mono">
+                                    {item.project ? `${item.project}: ` : ""}{item.file}:{item.line}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          ))}
+                        </>
+                      )}
                       {outside.hidden_archive.connections > 0 && (
                         <p className="gf-help">{plural(outside.hidden_archive.connections, "connection")} found only in archive folders {outside.hidden_archive.connections === 1 ? "is" : "are"} hidden.</p>
+                      )}
+                      {outside.this_machine && outside.this_machine.mentions > 0 && (
+                        <p className="gf-help">{outside.this_machine.label} is this computer, so its {plural(outside.this_machine.mentions, "mention")} in {plural(outside.this_machine.files, "file")} are not drawn as outside.</p>
                       )}
                     </>
                   )}

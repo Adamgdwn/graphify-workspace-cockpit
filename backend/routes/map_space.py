@@ -15,9 +15,9 @@ from pathlib import Path
 from fastapi import APIRouter
 
 try:
-    from backend.services.map_space import LayoutStore, map_space, outside_points
+    from backend.services.map_space import LayoutStore, map_space, outside_points, this_machine
 except ModuleNotFoundError:  # launched from inside backend/ (uvicorn main:app)
-    from services.map_space import LayoutStore, map_space, outside_points
+    from services.map_space import LayoutStore, map_space, outside_points, this_machine
 
 
 @dataclass(frozen=True)
@@ -45,7 +45,7 @@ def create_map_space_router(deps_factory: Callable[[], MapSpaceDeps]) -> APIRout
         deps = deps_factory()
         top = deps.summary(None, False)
         labels = {str(n["id"]): str(n.get("label") or n["id"]) for n in top.get("nodes") or [] if n.get("id")}
-        return outside_points(deps.outside_connections(refresh), labels)
+        return outside_points(deps.outside_connections(refresh), labels, this_machine())
 
     @router.get("/map/locate")
     def get_map_locate(node_id: str) -> dict:

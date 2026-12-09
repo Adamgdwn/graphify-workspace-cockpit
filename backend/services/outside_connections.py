@@ -61,12 +61,17 @@ GITHUB_URL_PATTERN = re.compile(
     r"(?<![\w.-])(?:www\.)?github\.com[/:]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?(?=[/\s)\]\"'#?>`,;]|$)",
     re.IGNORECASE,
 )
-GITHUB_NON_REPO_OWNERS = {"orgs", "settings", "features", "marketplace", "topics", "about", "login", "sponsors"}
+GITHUB_NON_REPO_OWNERS = {
+    "orgs", "settings", "features", "marketplace", "topics", "about", "login", "sponsors",
+    "advisories", "apps", "collections", "enterprise", "security", "users",
+}
 
 # Fixed strings for the quick `git grep` pass that picks candidate files.
 MACHINE_PREFILTER = ("Windows", "Mac", "Linux")
 ONEDRIVE_PREFILTER = ("OneDrive",)
 GITHUB_PREFILTER = ("github.com",)
+# Raise when the matching rules change, so kept results are read again.
+OUTSIDE_RULES_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -459,15 +464,21 @@ def saved_outside_connections(
     """The outside connections of ``profile``, kept in ``cache_file`` until the scope changes.
 
     Reading the files takes several seconds, so the cockpit, the 3D map and the
-    agent command all share this kept result; ``refresh`` reads them again.
+    agent command all share this kept result; ``refresh`` reads them again, and
+    so does a change of ``OUTSIDE_RULES_VERSION``.
     """
     if not refresh:
         try:
             cached = json.loads(cache_file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             cached = None
-        if isinstance(cached, dict) and cached.get("profile") == profile and isinstance(cached.get("result"), dict):
+        if (
+            isinstance(cached, dict)
+            and cached.get("rules") == OUTSIDE_RULES_VERSION
+            and cached.get("profile") == profile
+            and isinstance(cached.get("result"), dict)
+        ):
             return cached["result"]
     result = (compute or outside_connections)(profile)
-    write_json_atomic(cache_file, {"profile": profile, "result": result})
+    write_json_atomic(cache_file, {"rules": OUTSIDE_RULES_VERSION, "profile": profile, "result": result})
     return result

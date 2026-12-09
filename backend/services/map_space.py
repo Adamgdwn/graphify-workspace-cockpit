@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import platform
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
@@ -27,6 +28,8 @@ KEPT_LAYOUTS = 24
 OUTSIDE_RING_RADIUS = 1.6
 OUTSIDE_KIND_ORDER = ("project", "github", "machine", "onedrive")
 EVIDENCE_PER_LINK = 3
+# platform.system() names, as the outside scan names machines.
+MACHINE_NAMES = {"Windows": "Windows", "Darwin": "Mac", "Linux": "Linux"}
 
 Position = tuple[float, float, float]
 
@@ -189,18 +192,31 @@ def _ring_position(index: int, count: int) -> Position:
     )
 
 
-def outside_points(outside: Mapping, point_labels: Mapping[str, str]) -> dict:
+def this_machine() -> str | None:
+    """The machine the cockpit runs on, named as the outside scan names machines."""
+    return MACHINE_NAMES.get(platform.system())
+
+
+def outside_points(outside: Mapping, point_labels: Mapping[str, str], machine: str | None = None) -> dict:
     """The scope's outside connections as points on a ring around the map.
 
     ``point_labels`` maps each map point's id to its label. A chosen project
     whose name matches a point links from that point; otherwise its links
-    start at the centre of the map (``from`` is null).
+    start at the centre of the map (``from`` is null). Two kinds of mention
+    are not outside and stay off the ring:
+
+    - a chosen folder naming another chosen folder becomes one entry in
+      ``between`` (source is the folder that mentions, target the one named);
+    - ``machine``, the computer the chosen folders are on, is counted in
+      ``this_machine``.
     """
     by_label = {label.casefold(): point_id for point_id, label in point_labels.items()}
     merged: dict[tuple[str, str], dict] = {}
     hidden_connections = 0
     hidden_mentions = 0
     errors: list[dict] = []
+    home = {"label": machine, "mentions": 0, "files": 0} if machine else None
+    between: dict[tuple[str, str], dict] = {}
     for project in outside.get("projects") or []:
         errors.extend(project.get("errors") or [])
         start = by_label.get(str(project.get("name") or "").casefold())
@@ -210,6 +226,15 @@ def outside_points(outside: Mapping, point_labels: Mapping[str, str]) -> dict:
         for connection in project.get("connections") or []:
             kind, target = str(connection.get("kind") or ""), str(connection.get("target") or "")
             if not kind or not target:
+                continue
+            if home is not None and kind == "machine" and target == machine:
+                home["mentions"] += int(connection.get("mentions") or 0)
+                home["files"] += int(connection.get("files") or 0)
+                continue
+            inside = by_label.get(target.casefold()) if kind == "project" else None
+            if inside is not None:
+                if start is not None and start != inside:
+                    _add_between(between, start, inside, project.get("name"), connection)
                 continue
             entry = merged.setdefault(
                 (kind, target),
@@ -246,4 +271,24 @@ def outside_points(outside: Mapping, point_labels: Mapping[str, str]) -> dict:
         "hidden_archive": {"connections": hidden_connections, "mentions": hidden_mentions},
         "not_git": list(outside.get("not_git") or []),
         "errors": errors,
+        "this_machine": home,
+        "between": sorted(between.values(), key=lambda b: (-b["mentions"], b["source"], b["target"])),
+    }
+
+
+def _add_between(between: dict, start: str, inside: str, project: object, connection: Mapping) -> None:
+    """Record one chosen folder naming another once, whichever side's scan found it."""
+    mentioned_by = connection.get("direction") == "mentioned_by"
+    source, target = (inside, start) if mentioned_by else (start, inside)
+    mentions = int(connection.get("mentions") or 0)
+    entry = between.get((source, target))
+    if entry is not None and entry["mentions"] >= mentions:
+        return
+    between[(source, target)] = {
+        "source": source,
+        "target": target,
+        "found_in": project,
+        "mentions": mentions,
+        "files": int(connection.get("files") or 0),
+        "evidence": list(connection.get("evidence") or [])[:EVIDENCE_PER_LINK],
     }

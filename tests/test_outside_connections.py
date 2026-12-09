@@ -194,3 +194,10 @@ def test_saved_result_is_shared_and_the_agent_answer_is_one_line_per_connection(
     assert "<- project Site Builder  2 mentions in 1 files  Site Builder: docs/links.md:1" in text
     assert "-> machine Mac  1 mentions in 1 files  README.md:2" in text
     assert "found only in archive folders are hidden" in text
+
+
+def test_github_pages_that_are_not_repositories_are_not_read_as_repositories() -> None:
+    from backend.services.outside_connections import _github_slug
+
+    assert _github_slug("https://github.com/advisories/GHSA-f88m-g3jw-g9cj") is None
+    assert _github_slug("https://github.com/example/site-builder") == "example/site-builder"

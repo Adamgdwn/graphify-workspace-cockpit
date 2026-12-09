@@ -6,6 +6,18 @@ changed, or fixed in that chunk.
 
 ---
 
+## The 3D map after the owner's first look (2026-12-09)
+
+- The map's title, scope line, search and view buttons now share one row, so
+  the map starts about 170 px higher and fills the rest of the window.
+- The computer the cockpit runs on is no longer an outside point; the side
+  panel counts its mentions instead.
+- When one chosen folder names another, the map draws a link between the two
+  and lists it under "Between the chosen folders", instead of showing the
+  chosen folder again on the outside ring.
+- GitHub advisory pages (`github.com/advisories/...`) are no longer read as
+  repositories. Kept outside results are read again when these rules change.
+
 ## A chosen folder no longer drops out of the map unseen (2026-12-08)
 
 - Building a map from Scope read each folder's graph with the Windows default

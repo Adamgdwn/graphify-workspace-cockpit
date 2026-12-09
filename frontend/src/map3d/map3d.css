@@ -1,12 +1,15 @@
 /* The 3D code map. Rules: docs/2026-12-07-cockpit-design-guide.md.
    Shared classes come from ui.css; this file holds only the map's own parts. */
 
-.map3d-page { gap: var(--gf-space-4); }
-.map3d-old { font-size: var(--gf-text-sm); color: var(--gf-link); text-underline-offset: 3px; white-space: nowrap; }
+.map3d-page { gap: var(--gf-space-3); }
 .gf-page-head p a { color: var(--gf-link); text-underline-offset: 3px; }
 
-.map3d-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--gf-space-3); }
-.map3d-search { position: relative; flex: 1 1 320px; max-width: 560px; }
+/* One row: title and scope line, search, then the view buttons. Gives the map the height. */
+.map3d-head { flex-wrap: wrap; align-items: center; gap: var(--gf-space-2) var(--gf-space-4); }
+.map3d-title { flex: 1 1 auto; min-width: 0; }
+.map3d-title p { margin-top: 2px; font-size: var(--gf-text-sm); }
+.map3d-search { position: relative; flex: 1 1 220px; max-width: 460px; margin-left: auto; }
+@media (min-width: 1100px) { .map3d-title p { max-width: none; white-space: nowrap; } }
 .map3d-search .gf-input { width: 100%; box-sizing: border-box; }
 .map3d-actions { display: flex; flex-wrap: wrap; gap: var(--gf-space-2); }
 .map3d-toggle[aria-pressed="true"] { background: var(--gf-selected-bg); border-color: var(--gf-selected-line); color: var(--gf-selected-ink); }
@@ -26,7 +29,7 @@
 
 .map3d-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--gf-space-4); align-items: start; }
 .map3d-stage {
-  position: relative; height: clamp(420px, calc(100vh - 380px), 820px); overflow: hidden;
+  position: relative; height: clamp(420px, calc(100vh - var(--map3d-above, 260px)), 1100px); overflow: hidden;
   border: 1px solid var(--gf-line); border-radius: var(--gf-radius-panel);
   background: radial-gradient(ellipse at 50% 45%, #0f2631 0, #09131c 70%);
 }
@@ -85,4 +88,5 @@
   .map3d-stage { height: 60vh; min-height: 320px; }
   .map3d-side { max-height: none; }
   .gf-page-head { flex-wrap: wrap; }
+  .map3d-search { flex: none; width: 100%; max-width: none; margin-left: 0; }
 }

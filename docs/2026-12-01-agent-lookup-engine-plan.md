@@ -2248,6 +2248,17 @@ M1 built on Windows on 2026-12-08, waiting for the owner's look:
   start from, so they show on the ring without lines; lines appear when
   several projects are chosen. The AI button still covers the top of the
   side panel (design guide row 3).
+- Owner's first look, 2026-12-09, on a four-folder scope: "much better".
+  Changed from it: the title, scope line, search and view buttons share
+  one row, so the map starts about 170 px higher and fills the window;
+  the computer the cockpit runs on is not drawn as an outside machine
+  (`this_machine` counts its mentions instead); a chosen folder named by
+  another chosen folder is a link between their points (`between`), not
+  an outside point; GitHub advisory pages are no longer read as
+  repositories. `OUTSIDE_RULES_VERSION` makes kept outside results read
+  again when such rules change. Still open: the chosen folders' own GitHub
+  copies sit on the ring as GitHub points, and the AI button now covers
+  the last folder's tick box (row 3).
 
 Total about 10 to 14 sessions. The remaining screens of the design guide
 (rows 3 to 8) follow, and the Findings, Decisions, Recommendations and

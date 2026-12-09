@@ -95,6 +95,42 @@ def test_outside_points_merge_by_target_and_start_at_the_matching_point() -> Non
     assert result["errors"] == [{"project": "Notes", "error": "timeout"}]
 
 
+def test_outside_points_count_this_machine_instead_of_drawing_it() -> None:
+    outside = {"projects": [{"name": "Bridge Tool", "connections": [
+        {"kind": "machine", "target": "Windows", "direction": "mentions", "mentions": 7, "files": 3},
+        {"kind": "machine", "target": "Mac", "direction": "mentions", "mentions": 2, "files": 1},
+    ]}]}
+
+    on_windows = outside_points(outside, {}, "Windows")
+    unknown = outside_points(outside, {})
+
+    assert [p["label"] for p in on_windows["points"]] == ["Mac"]
+    assert on_windows["this_machine"] == {"label": "Windows", "mentions": 7, "files": 3}
+    assert [p["label"] for p in unknown["points"]] == ["Windows", "Mac"]
+    assert unknown["this_machine"] is None
+
+
+def test_a_chosen_folder_named_by_another_is_a_link_between_them_not_an_outside_point() -> None:
+    outside = {"projects": [
+        {"name": "Bridge Tool", "connections": [
+            {"kind": "project", "target": "Site Builder", "direction": "mentions", "mentions": 4, "files": 2,
+             "evidence": [{"file": "README.md", "line": 3}]},
+            {"kind": "project", "target": "Far Away", "direction": "mentions", "mentions": 1, "files": 1},
+        ]},
+        {"name": "Site Builder", "connections": [
+            {"kind": "project", "target": "Bridge Tool", "direction": "mentioned_by", "mentions": 4, "files": 2},
+        ]},
+    ]}
+
+    result = outside_points(outside, {"p-bridge": "Bridge Tool", "p-site": "Site Builder"})
+
+    assert [p["label"] for p in result["points"]] == ["Far Away"]
+    assert len(result["between"]) == 1
+    link = result["between"][0]
+    assert (link["source"], link["target"], link["mentions"], link["files"]) == ("p-bridge", "p-site", 4, 2)
+    assert link["evidence"] == [{"file": "README.md", "line": 3}]
+
+
 def _graph(tmp_path: Path) -> Path:
     app_a = tmp_path / "code" / "app-a"
     app_b = tmp_path / "code" / "app-b"
