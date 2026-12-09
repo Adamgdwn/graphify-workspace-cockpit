@@ -6,6 +6,19 @@ changed, or fixed in that chunk.
 
 ---
 
+## Similar items in folders not chosen: M4 (2026-12-09)
+
+- When the code map opens, Graphify checks the other folders under the same
+  parent for files like the chosen ones: identical files, shared
+  paragraphs, shared headings and distinctive file names. Templates and
+  common names are counted, not listed.
+- The map's head shows how many; the side panel lists every match beside
+  its closest chosen file, with **Check again**. The answer is kept for an
+  hour.
+- Agents: `python -m backend.lookup elsewhere [--refresh] [--json]`.
+- Read-only: cloud-only files are never opened, git projects are listed by
+  git, and each folder's listing stops at 10,000 files.
+
 ## Document text, groups A and B: M2 complete (2026-12-09)
 
 - Graphify reads the text of business documents that are on this computer

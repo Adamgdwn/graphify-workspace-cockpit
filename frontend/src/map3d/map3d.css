@@ -114,3 +114,15 @@
   .gf-page-head { flex-wrap: wrap; }
   .map3d-search { flex: none; width: 100%; max-width: none; margin-left: 0; }
 }
+
+/* Similar in folders not chosen (slice M4) */
+.map3d-linkbutton { padding: 0; border: 0; background: none; color: var(--gf-link); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.map3d-linkbutton:disabled { color: var(--gf-muted); cursor: default; text-decoration: none; }
+.map3d-elsewhere-line { color: var(--gf-muted); }
+.map3d-elsewhere-folder { padding-top: var(--gf-space-3); border-top: 1px solid var(--gf-line); margin-top: var(--gf-space-3); }
+.map3d-elsewhere-folder h3 { margin: 0; font-size: var(--gf-text-sm); overflow-wrap: anywhere; }
+.map3d-elsewhere-folder .map3d-sub { margin: 2px 0 var(--gf-space-2); }
+.map3d-elsewhere-matches { list-style: none; margin: 0; padding: 0; }
+.map3d-elsewhere-matches li { display: grid; gap: 2px; padding: 6px 0; border-bottom: 1px solid var(--gf-line); font-size: var(--gf-text-sm); overflow-wrap: anywhere; }
+.map3d-elsewhere-matches li:last-child { border-bottom: 0; }
+.map3d-elsewhere-here { color: var(--gf-muted); font-size: var(--gf-text-xs); }

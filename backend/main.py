@@ -41,6 +41,7 @@ try:
     from backend.routes import graph_query as _graph_query_routes
     from backend.routes import map_space as _map_space_routes
     from backend.routes import project_pairs as _project_pairs_routes
+    from backend.services import elsewhere as _elsewhere
     from backend.services import evidence_graph as _evidence
     from backend.services import map_about as _map_about_service
     from backend.services import findings as _findings_store
@@ -93,6 +94,7 @@ except ModuleNotFoundError:
     from routes import graph_query as _graph_query_routes
     from routes import map_space as _map_space_routes
     from routes import project_pairs as _project_pairs_routes
+    from services import elsewhere as _elsewhere
     from services import evidence_graph as _evidence
     from services import map_about as _map_about_service
     from services import findings as _findings_store
@@ -203,6 +205,7 @@ WORKSPACE_SCOPE_FILE = _config.WORKSPACE_SCOPE_FILE
 OVERLAP_STATUS_FILE = _config.OVERLAP_STATUS_FILE
 PROJECT_PAIRS_FILE = _config.PROJECT_PAIRS_FILE
 OUTSIDE_CONNECTIONS_FILE = _config.OUTSIDE_CONNECTIONS_FILE
+ELSEWHERE_CHECK_FILE = _config.ELSEWHERE_CHECK_FILE
 MAP_LAYOUT_FILE = _config.MAP_LAYOUT_FILE
 _CHAT_DEFAULT_SYSTEM_PROMPT = _config.CHAT_DEFAULT_SYSTEM_PROMPT
 _USERS_FILE = _config.USERS_FILE
@@ -1530,6 +1533,20 @@ def map_about_named(
     return _map_about(node_id=results[0]["id"])
 
 
+def _map_elsewhere(refresh: bool) -> dict:
+    """Similar items in the folders not chosen on Scope (plan slice M4), kept for an hour."""
+    try:
+        profile = load_workspace_scope_profile(WORKSPACE_SCOPE_FILE)
+    except WorkspaceScopeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not profile:
+        raise HTTPException(status_code=404, detail="No workspace folders are saved yet. Choose them on Scope first.")
+    try:
+        return _elsewhere.saved_check(profile, ELSEWHERE_CHECK_FILE, write_json_atomic, refresh=refresh)
+    except _elsewhere.ScopeMissing as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 def _map_space_deps() -> _map_space_routes.MapSpaceDeps:
     return _map_space_routes.MapSpaceDeps(
         summary=lambda folder, include_hidden: graph_summary(folder, 2, include_hidden),
@@ -1538,6 +1555,7 @@ def _map_space_deps() -> _map_space_routes.MapSpaceDeps:
         ),
         locate=_map_locate,
         about=_map_about,
+        elsewhere=_map_elsewhere,
         layout_file=lambda: MAP_LAYOUT_FILE,
         write_json_atomic=write_json_atomic,
     )

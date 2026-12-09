@@ -1,12 +1,14 @@
-// The 3D code map (plan: "The map as a working tool", slices M1 and M3).
+// The 3D code map (plan: "The map as a working tool", slices M1, M3 and M4).
 // The server works out every position (/map/space, /map/outside), does the
-// searching (/graph/search, /map/locate) and says what a point, a link or an
-// item is and what connects it (/map/about); this screen only draws and asks.
+// searching (/graph/search, /map/locate), says what a point, a link or an
+// item is and what connects it (/map/about) and checks the folders not chosen
+// for similar files (/map/elsewhere); this screen only draws and asks.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "../api/client";
 import type { ActiveCockpitContext, ActiveCockpitContextHandler } from "../domain/cockpitContext";
 import { ItemAbout, LinkAbout, PointAbout, type About, type AboutActions, type ItemRef } from "../map3d/AboutPanels";
+import { ElsewhereLine, ElsewherePanel, ElsewhereSummary, type Elsewhere, type ElsewhereState } from "../map3d/Elsewhere";
 import { MAP_CENTRE, MapScene, type LinkEnds, type SceneLabel, type SceneLink, type ScenePoint } from "../map3d/scene";
 import "../map3d/map3d.css";
 
@@ -130,6 +132,10 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
   const [loading, setLoading] = useState(true);
   const [outside, setOutside] = useState<Outside | null>(null);
   const [outsideState, setOutsideState] = useState<"loading" | "ready" | "none" | "error">("loading");
+  const [elsewhere, setElsewhere] = useState<Elsewhere | null>(null);
+  const [elsewhereState, setElsewhereState] = useState<ElsewhereState>("loading");
+  const [elsewhereOpen, setElsewhereOpen] = useState(false);
+  const [rechecking, setRechecking] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedLink, setSelectedLink] = useState<LinkEnds | null>(null);
   const [selectedItem, setSelectedItem] = useState<Picked | null>(null);
@@ -208,6 +214,26 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
     };
   }, []);
 
+  // The folders not chosen are checked on opening; the server keeps the answer for an hour.
+  const loadElsewhere = useCallback((refresh: boolean) => {
+    let cancelled = false;
+    if (refresh) setRechecking(true);
+    getJson<Elsewhere>(`/map/elsewhere${refresh ? "?refresh=true" : ""}`)
+      .then((data) => {
+        if (cancelled) return;
+        setElsewhere(data);
+        setElsewhereState("ready");
+      })
+      .catch((error: Error) => {
+        if (!cancelled) setElsewhereState(error.message.startsWith("No workspace folders") ? "none" : "error");
+      })
+      .finally(() => !cancelled && setRechecking(false));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  useEffect(() => loadElsewhere(false), [loadElsewhere]);
+
   const outsideShown = useMemo(() => (space?.level === "top" && outside ? outside.points : []), [space, outside]);
   const betweenShown = useMemo(() => (space?.level === "top" && outside?.between ? outside.between : []), [space, outside]);
   const pointLabel = (id: string) => space?.points.find((p) => p.id === id)?.label ?? id;
@@ -284,6 +310,7 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
   function show(next: Selection) {
     const current: Selection = { point: selected, link: selectedLink, item: selectedItem };
     if (current.point || current.link || current.item) setTrail((t) => [...t.slice(-19), current]);
+    setElsewhereOpen(false);
     setSelectedItem(next.item);
     setSelectedLink(next.link);
     setSelected(next.point);
@@ -291,6 +318,7 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
 
   function clearSelection() {
     setTrail([]);
+    setElsewhereOpen(false);
     setSelectedItem(null);
     setSelectedLink(null);
     setSelected(null);
@@ -474,6 +502,11 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
   const levelName = space?.level === "project" ? "part" : "folder";
   const sortedPoints = [...(space?.points ?? [])].sort((a, b) => b.items - a.items);
 
+  function openElsewhere() {
+    clearSelection();
+    setElsewhereOpen(true);
+  }
+
   function togglePoint(id: string) {
     setHiddenPoints((current) => {
       const next = new Set(current);
@@ -490,6 +523,7 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
           <h1>Code map</h1>
           <p>
             {scope?.name ? <><strong>{scope.name}</strong>: {plural(scope.chosen, "folder")} in <span className="gf-mono" title={scope.root}>{pathTail(scope.root)}</span> · </> : null}
+            {elsewhereState === "loading" || elsewhereState === "ready" ? <><ElsewhereLine state={elsewhereState} data={elsewhere} onOpen={openElsewhere} /> · </> : null}
             <a href="#scope">Change&nbsp;folders&nbsp;→</a>
           </p>
         </div>
@@ -646,6 +680,11 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
                 </div>
               ))}
             </div>
+          ) : elsewhereOpen && elsewhere ? (
+            <div className="gf-panel-body map3d-detail">
+              <button type="button" className="map3d-back" onClick={() => setElsewhereOpen(false)}>← All points</button>
+              <ElsewherePanel data={elsewhere} checking={rechecking} onRecheck={() => loadElsewhere(true)} />
+            </div>
           ) : (
             <div className="gf-panel-body map3d-detail">
               <h2>{space?.level === "project" ? "Parts of this folder" : "Folders on this map"}</h2>
@@ -666,6 +705,7 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
               </ul>
               {space?.level === "top" && (
                 <>
+                  <ElsewhereSummary state={elsewhereState} data={elsewhere} onOpen={openElsewhere} />
                   <h3>Outside the chosen folders</h3>
                   {outsideState === "loading" && <p className="gf-help" role="status">Finding outside connections… the first time takes up to about 15 seconds.</p>}
                   {outsideState === "none" && <p className="gf-help">Save folders on Scope to see outside connections.</p>}

@@ -6,6 +6,7 @@
 - ``GET /map/locate``: which point, at each level, holds a search result.
 - ``GET /map/about``: what one item, point or link is and what connects it
   (slice M3).
+- ``GET /map/elsewhere``: similar items in the folders not chosen (slice M4).
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ class MapSpaceDeps:
     outside_connections: Callable[[bool], dict]
     locate: Callable[[str], dict]
     about: Callable[..., dict]
+    elsewhere: Callable[[bool], dict]
     layout_file: Callable[[], Path]
     write_json_atomic: Callable[[Path, object], None]
 
@@ -67,5 +69,10 @@ def create_map_space_router(deps_factory: Callable[[], MapSpaceDeps]) -> APIRout
         return deps_factory().about(
             node_id=node_id, point=point, source=source, target=target, folder=folder, include_hidden=include_hidden,
         )
+
+    @router.get("/map/elsewhere")
+    def get_map_elsewhere(refresh: bool = False) -> dict:
+        """The light check of the folders not chosen; kept for an hour unless ``refresh``."""
+        return deps_factory().elsewhere(refresh)
 
     return router

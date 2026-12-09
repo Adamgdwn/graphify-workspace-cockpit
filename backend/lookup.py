@@ -13,6 +13,7 @@ Run from the repository root with the backend environment's Python:
     python -m backend.lookup search "proposal" --kind business [--repo ROOT]
     python -m backend.lookup about NAME [--folder FOLDER] | --link A B [--folder FOLDER]
     python -m backend.lookup pairs [A B] [--json]
+    python -m backend.lookup elsewhere [--refresh] [--json]
     python -m backend.lookup mcp
 
 The query commands and the MCP server only read the index. The ``index``
@@ -37,7 +38,13 @@ from typing import Literal, Sequence
 
 from pydantic import ValidationError
 
-from backend.config import LOOKUP_INDEX_FILE, OUTSIDE_CONNECTIONS_FILE, PROJECT_PAIRS_FILE, WORKSPACE_SCOPE_FILE
+from backend.config import (
+    ELSEWHERE_CHECK_FILE,
+    LOOKUP_INDEX_FILE,
+    OUTSIDE_CONNECTIONS_FILE,
+    PROJECT_PAIRS_FILE,
+    WORKSPACE_SCOPE_FILE,
+)
 from backend.services import business_documents as documents
 from backend.services import findings as findings_store
 from backend.services import light_check
@@ -219,6 +226,11 @@ def build_parser() -> argparse.ArgumentParser:
     pair.add_argument("names", nargs="*", metavar="NAME", help="two indexed projects (default: list every pair)")
     pair.add_argument("--json", action="store_true", help="the full answer as JSON")
 
+    near = commands.add_parser("elsewhere", help="similar items in the folders not chosen on Scope: identical files, "
+                                                 "shared paragraphs, shared headings and distinctive file names")
+    near.add_argument("--refresh", action="store_true", help="check again instead of the answer kept for an hour")
+    near.add_argument("--json", action="store_true", help="the full answer as JSON")
+
     commands.add_parser("mcp", help="run the read-only MCP server on stdio")
     return parser
 
@@ -253,6 +265,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _about(args)
     if args.command == "pairs":
         return _pairs(args)
+    if args.command == "elsewhere":
+        return _elsewhere(args)
     fields = {name: getattr(args, name) for name in _QUERY_FIELDS if getattr(args, name, None) is not None}
     try:
         request = _REQUESTS[args.command](**fields)
@@ -523,6 +537,25 @@ def _outside(args: argparse.Namespace) -> int:
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0
     print(outside_text(result))
+    return 0
+
+
+def _elsewhere(args: argparse.Namespace) -> int:
+    """The map's "similar items in folders not chosen" as a short answer (plan slice M4)."""
+    from backend.services import elsewhere
+    from backend.state_store import write_json_atomic
+    from backend.workspace_scope import WorkspaceScopeError, load_workspace_scope_profile
+
+    try:
+        profile = load_workspace_scope_profile(WORKSPACE_SCOPE_FILE)
+    except WorkspaceScopeError as error:
+        print(error, file=sys.stderr)
+        return 2
+    if not profile:
+        print("no workspace folders are saved yet; choose them on the cockpit's Scope screen", file=sys.stderr)
+        return 1
+    result = elsewhere.saved_check(profile, ELSEWHERE_CHECK_FILE, write_json_atomic, refresh=args.refresh)
+    print(json.dumps(result, indent=2, ensure_ascii=False) if args.json else "\n".join(elsewhere.lines(result)))
     return 0
 
 

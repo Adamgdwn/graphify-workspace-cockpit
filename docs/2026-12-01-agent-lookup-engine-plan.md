@@ -42,8 +42,9 @@ Where each function stands on 2026-12-09:
   target and plain search stays the default.
 - Function 2: overlaps and gaps between projects (M5) and stale copies
   (Chunk 16) are built; orphans, committed generated files and unused
-  functions (M6), folders that are not git projects (M2) and "new since
-  last time" (M8) remain.
+  functions (M6) and "new since last time" (M8) remain. Folders that are
+  not git projects (M2) and similar items in the folders not chosen (M4)
+  are built.
 
 ## Owner decisions (2026-12-01)
 
@@ -2458,6 +2459,42 @@ complete with this, waiting for the owner's look:
   as real repeats: letter-of-intent revisions, one maintenance schedule in
   two folders, standards copied into several project folders.
 
+M4, check folders not chosen, built on Windows on 2026-12-09, waiting for
+the owner's look:
+
+- `backend/services/elsewhere.py` compares the chosen folders' files with
+  the folders not chosen: the scope root's top folders minus the chosen
+  ones, where a folder holding a chosen folder is opened and its other
+  folders checked instead. Four signals: identical bytes (sizes first, then
+  a hash of same-size files), a shared paragraph of 200 or more characters,
+  two or more shared Markdown headings of three or more words, and a
+  distinctive file name (two or more words, not a name every project has).
+- Template and boilerplate are left out: a key found in more than 5 other
+  folders, in more than 10 files elsewhere, or in more than 3 chosen files
+  is counted, not listed. Each file elsewhere is listed once, with its
+  strongest match and the file here it is closest to.
+- Drift from the plan text: the chosen folders are listed live with the
+  same rules, not read from the lookup index, so a chosen folder that is
+  not indexed (or not a git project) is covered too.
+- Listing: git projects by `git ls-files` (tracked, and new files git does
+  not ignore), other folders by directory listing; the scope's ignore
+  patterns, the findings scan's skipped folders and likely secrets are
+  never entered; cloud-only, hidden, system and linked entries are skipped
+  unopened. Each folder stops at 10,000 files, and the answer says where.
+- The answer is kept in `elsewhere-check.json` in local state for an hour,
+  per scope; `GET /map/elsewhere?refresh=true` and **Check again** run it
+  again. The map's head shows "N similar items elsewhere"; the side panel
+  shows the folders with most, and every match on request. Agents run
+  `python -m backend.lookup elsewhere [--refresh] [--json]`.
+- First real run (one project chosen, 28 folders not chosen, 31,057 files
+  listed): 9 files in 3 folders, all shared text (a prospect list copied
+  into six website project folders, and the build-to-sale standard in
+  three places). 179 files matched only on template headings or common
+  names and are not listed. One folder stopped at the limit (a vendored
+  third-party project). Timing: 6 to 9 seconds with the disk warm; the
+  first run after a long pause took about 50 seconds, which the hour-long
+  kept answer covers. Matching by meaning is not part of this check.
+
 M3 built on Windows on 2026-12-09, waiting for the owner's look:
 
 - `backend/services/map_about.py` answers from the graph alone:
@@ -2810,3 +2847,8 @@ when they are reached.
   Frontend build passed. Real run as recorded under "Document text, groups
   A and B". Search and Overlaps and gaps checked in a headless browser at
   1440 by 900 and 390 wide against the real data.
+- 2026-12-09T15:52:44-06:00: M4, similar items in folders not chosen. Backend suite:
+  540 passed (ten new tests in `tests/test_elsewhere.py`). Frontend
+  build passed. Real run as recorded under M4. The map checked in a
+  headless browser at 1440 by 900 and 390 wide: the head line, the side
+  panel summary, every match, and Check again.

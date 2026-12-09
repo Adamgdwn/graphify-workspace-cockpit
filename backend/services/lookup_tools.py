@@ -27,7 +27,8 @@ TOOL_DESCRIPTIONS = {
         "Find symbols, files and document sections by name, path or concept words across the indexed "
         "repositories. Returns ranked repo:path:line handles; exact names come first. Use it to find "
         "where something is before opening files. kind business searches the owner's business documents "
-        "instead, by file name and folder only (their text is not indexed); repo then names a document root."
+        "instead: names and folders first, then matches in the text of documents on this computer, with a "
+        "snippet; repo then names a document root."
     ),
     "trace": (
         "Follow links from one handle: what it calls or imports (direction out), what calls or imports "

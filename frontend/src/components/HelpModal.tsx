@@ -25,7 +25,7 @@ const SECTIONS = [
   },
   {
     title: "Map",
-    body: "The code map of the folders you chose under More → Scope. Drag to turn it, scroll to zoom, and click a point or a line to see what connects it. Projects outside the chosen folders sit on the outer ring.",
+    body: "The code map of the folders you chose under More → Scope. Drag to turn it, scroll to zoom, and click a point or a line to see what connects it. Projects outside the chosen folders sit on the outer ring. The map also checks the folders you did not choose for files like yours and says how many it found; open the count to see each match.",
   },
   {
     title: "Search",

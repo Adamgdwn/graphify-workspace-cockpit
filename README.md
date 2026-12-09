@@ -37,6 +37,8 @@ For your own data, start the [regular cockpit](#quick-start-one-command). The Wi
 
 For the separate code map, choose **Choose code folders**, select a suggested parent folder or paste a local code folder path, then choose **Inspect Folder**. Check the folders to include and choose **Generate Map**. Graphify saves the selection. Building the map writes nothing into the chosen folders: each folder's graph and cache go to `graph-builds/` in the state directory (`workspace/state/` by default). Use **Open code map** to revisit it.
 
+When the map opens it also checks the other folders under the same parent, the ones you did not choose, for files like yours: identical files, shared paragraphs, two or more shared Markdown headings and the same distinctive file name. The head of the map says how many it found; **See every match** lists each one beside its closest file in your folders. The answer is kept for an hour; **Check again** runs it now. Agents get the same answer from `python -m backend.lookup elsewhere`. The check only reads: cloud-only files are never opened, ignored folders and likely secrets are skipped, and each folder's listing stops at 10,000 files and says so.
+
 To use My workspace for existing bookmarks to the regular install, set `VITE_WORKSPACE_HOME=true` in `frontend/.env.production.local` and rebuild the frontend. Only the display preference goes in this file. The backend reads personal evidence from local state when you open a map.
 
 ## Your first project
