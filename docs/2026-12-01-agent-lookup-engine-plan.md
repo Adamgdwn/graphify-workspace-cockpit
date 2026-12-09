@@ -2372,9 +2372,10 @@ Changes this makes to the slices (decided 2026-12-09):
   only in the retiring one (a fix left behind); only in the retiring one
   (a feature left behind: take it or drop it); and only on this machine
   (not on GitHub). Items group by feature area (route or top folder), and
-  functions show under their area. Recorded decisions, whether made in
-  the cockpit or in the project's own capability register, mark an item
-  as decided so it is not asked again.
+  functions show under their area. Decisions made in the cockpit mark an
+  item as decided so it is not asked again; a project's own capability
+  register is shown beside each area (where its documents name the area),
+  not read as decisions, because free-text registers differ per project.
 - Gaps, within such a pair, are what the retiring project has and the
   keeper lacks; each is a candidate to bring across or to drop. The
   repository checks from Chunk 9 (tests, agent instructions) stay as
@@ -2386,6 +2387,52 @@ Changes this makes to the slices (decided 2026-12-09):
 - Test case for the M5 build: the Labs and Journey pair must come out as
   one pair with a short list of decisions, matching the capability
   register's open items, and not as 696 rows.
+
+M5 built on Windows on 2026-12-09, waiting for the owner's look:
+
+- `backend/services/project_pairs.py`. Pairs are every two indexed
+  projects that share a first commit or any overlap finding. The relation
+  comes from git (same GitHub address: one project; shared first commit:
+  copied, keeper suggested by commits since the split; otherwise
+  separate), and the owner's choice overrides it. For one replacing the
+  other, every file of the retiring side is sorted with `git ls-tree` and
+  `git cat-file` (no working files, no checkout): the same, moved, newer
+  in the keeper, changed only in the retiring one, changed in both (against
+  the split commit when the path existed there, else by last-change time),
+  or only in the retiring one. Content is compared with line endings and
+  trailing spaces ignored. Each side is compared at the version with the
+  most work: the fetched upstream when it is further ahead than the local
+  copy, else HEAD. Areas come from folder names (`area_of`: generic
+  containers skipped, buckets such as `docs` and `tests` kept with their
+  next folder) and are ranked features, then support (tests, scripts, sql,
+  migrations), then documents. Notes per area: a distinctive file name
+  elsewhere in the keeper (used at most 3 times there), near-copies from
+  the stored findings, and up to 3 lines where the keeper's documents name
+  the area (skipped for words in more than 5% of them, newest dated
+  document first). Local work per side: files not in the compared version,
+  files that differ from it, commits behind and not pushed.
+- Decisions in `workspace/state/project-pairs.json`: the relation and
+  keeper, and per item (`area:NAME` or `file:PATH`) take, leave or later;
+  for separate projects one_copy, keep_both or ignore.
+- Routes in `backend/routes/project_pairs.py`: `GET /pairs`,
+  `GET /pairs/detail?a=&b=`, `PUT /pairs/relation`, `PUT /pairs/decision`.
+  Agents: `python -m backend.lookup pairs` lists the pairs; `pairs A B`
+  gives one pair as text, or `--json`.
+- The screen: Overlaps and gaps, `#overlaps` (or `#overlaps/A/B`), in the
+  new look (design guide row 10). The map's folder panel links each
+  overlapping folder to its pair.
+- On the owner's index (14 projects): 25 pairs in about 1 s; Labs and
+  Journey in about 3 s. They came out as one copied pair, keeper Labs
+  (389 commits since the split against Journey's 56), 637 files lining up
+  and 18 areas only in Journey, led by the founder-action wrappers, the
+  engagement room, `/ways-to-work-together`, the adoption infographics and
+  `/engage`, each shown with the line of the Labs capability register
+  that covers it. It also found two Journey marketing notes that existed
+  only on this machine, missed by the hand check; they were copied into
+  Labs (Labs PR 92). 25 new tests; 517 backend tests pass.
+- Not yet: "new since the baseline" (M8 covers progress); behaviour that
+  files cannot show, such as a route Labs keeps but redirects; plain
+  folders (M2). Separate pairs list the stored findings only.
 
 Total about 10 to 14 sessions. The remaining screens of the design guide
 (rows 3 to 8) follow, and the Findings, Decisions, Recommendations and

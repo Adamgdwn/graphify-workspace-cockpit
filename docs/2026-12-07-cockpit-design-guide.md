@@ -232,7 +232,7 @@ the same screen.
 | 7 | Decisions, Recommendations, Work queue | `#decisions`, `#recommendations`, `#work-queue` | To do | Full-height empty dark panels; small low-contrast text |
 | 8 | Ask, Importance criteria, Settings | `#ask`, `#importance`, `#settings` | To do | Older colours; Settings in a narrow column |
 | 9 | Browser tab icon | all | To do | No favicon (404) |
-| 10 | Overlaps and gaps (new) | `#overlaps` | In progress: Claude Code, 2026-12-09 (plan slice M5) | New screen, built in the new look from the start |
+| 10 | Overlaps and gaps (new) | `#overlaps` | Built 2026-12-09 in the new look (plan slice M5), checked at 1440 by 900 and 390 wide; waiting for the owner's look | New screen, built in the new look from the start |
 
 When all rows are done, remove the old colour rules from
 `frontend/src/styles.css` and set `body` to the page tokens.

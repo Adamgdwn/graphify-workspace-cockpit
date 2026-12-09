@@ -6,6 +6,38 @@ changed, or fixed in that chunk.
 
 ---
 
+## Overlaps and gaps between projects, slice M5 (2026-12-09)
+
+- Overlap findings are now grouped by pair of projects, so two projects that
+  share hundreds of files are one decision, not hundreds of rows. On the
+  owner's index, Guided AI Labs and Guided AI Journey went from 696 rows to
+  18 areas.
+- How a pair relates comes from git: a shared GitHub address means copies
+  of one project; a shared first commit means one was started from the
+  other, and the side with more commits since they split is suggested as
+  the keeper; otherwise they are separate. The owner can choose the other
+  keeper, or mark any pair as one replacing the other, or as separate.
+- For one replacing the other, every file of the retiring project is
+  sorted: the same, moved, newer in the keeper, changed only in the
+  retiring one, changed in both, or only in the retiring one. Line endings
+  do not count as a change. Each side is compared at the version with the
+  most work, so a local copy behind GitHub is compared at what was last
+  fetched.
+- What only the retiring project has is grouped into areas named from the
+  folders (generic ones such as `src` and `lib` skipped), features first,
+  then tests, scripts and data, then documents. Each area notes a file of
+  the same name elsewhere in the keeper, near-copies the overlap scan found,
+  and where the keeper's own documents name it.
+- Work that exists only on this machine is listed for each side: files not
+  on the compared version, files that differ from it, commits not pushed.
+- Decisions (bring across, leave behind, decide later; for separate
+  projects keep one copy, keep both, ignore) are kept in
+  `workspace/state/project-pairs.json`.
+- The new screen is Overlaps and gaps (`#overlaps`). The map's folder panel
+  links each overlapping folder to it. `GET /pairs`, `GET /pairs/detail`,
+  `PUT /pairs/relation` and `PUT /pairs/decision` serve it, and agents get
+  the same with `python -m backend.lookup pairs [A B]`.
+
 ## The outside ring finds the links it was missing (2026-12-09)
 
 - A folder is also found by its name without the number in front, so

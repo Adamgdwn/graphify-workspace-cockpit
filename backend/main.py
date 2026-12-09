@@ -40,10 +40,12 @@ try:
     from backend.routes import findings as _findings_routes
     from backend.routes import graph_query as _graph_query_routes
     from backend.routes import map_space as _map_space_routes
+    from backend.routes import project_pairs as _project_pairs_routes
     from backend.services import evidence_graph as _evidence
     from backend.services import map_about as _map_about_service
     from backend.services import findings as _findings_store
     from backend.services import overlap_layer as _overlap_layer
+    from backend.services import project_pairs as _project_pairs
     from backend.services import lookup_query as _lookup_query
     from backend.services import lookup_tools as _lookup_tools
     from backend.services import working_copy_report as _copy_report
@@ -90,10 +92,12 @@ except ModuleNotFoundError:
     from routes import findings as _findings_routes
     from routes import graph_query as _graph_query_routes
     from routes import map_space as _map_space_routes
+    from routes import project_pairs as _project_pairs_routes
     from services import evidence_graph as _evidence
     from services import map_about as _map_about_service
     from services import findings as _findings_store
     from services import overlap_layer as _overlap_layer
+    from services import project_pairs as _project_pairs
     from services import lookup_query as _lookup_query
     from services import lookup_tools as _lookup_tools
     from services import working_copy_report as _copy_report
@@ -196,6 +200,7 @@ LOOKUP_INDEX_FILE = _config.LOOKUP_INDEX_FILE
 SCAN_DIRS_FILE = _config.SCAN_DIRS_FILE
 WORKSPACE_SCOPE_FILE = _config.WORKSPACE_SCOPE_FILE
 OVERLAP_STATUS_FILE = _config.OVERLAP_STATUS_FILE
+PROJECT_PAIRS_FILE = _config.PROJECT_PAIRS_FILE
 OUTSIDE_CONNECTIONS_FILE = _config.OUTSIDE_CONNECTIONS_FILE
 MAP_LAYOUT_FILE = _config.MAP_LAYOUT_FILE
 _CHAT_DEFAULT_SYSTEM_PROMPT = _config.CHAT_DEFAULT_SYSTEM_PROMPT
@@ -1538,6 +1543,16 @@ def _map_space_deps() -> _map_space_routes.MapSpaceDeps:
 
 
 app.include_router(_map_space_routes.create_map_space_router(_map_space_deps))
+
+
+def _project_pairs_deps() -> _project_pairs_routes.ProjectPairsDeps:
+    return _project_pairs_routes.ProjectPairsDeps(
+        open_index=lambda: _lookup_query.open_index(LOOKUP_INDEX_FILE),
+        store=lambda: _project_pairs.DecisionStore(PROJECT_PAIRS_FILE, write_json_atomic),
+    )
+
+
+app.include_router(_project_pairs_routes.create_project_pairs_router(_project_pairs_deps))
 
 
 @app.get("/graph/evidence")

@@ -54,6 +54,8 @@ WORKSPACE_SCOPE_FILE = WORKSPACE_STATE / "workspace-scope.json"
 OUTSIDE_CONNECTIONS_FILE = WORKSPACE_STATE / "outside-connections.json"
 MAP_LAYOUT_FILE = WORKSPACE_STATE / "map-layout.json"
 OVERLAP_STATUS_FILE = WORKSPACE_STATE / "overlap-status.json"
+# The owner's choices about project pairs (backend/services/project_pairs.py): keep it.
+PROJECT_PAIRS_FILE = WORKSPACE_STATE / "project-pairs.json"
 # Derived lookup index (backend/services/lookup_index.py); safe to delete and rebuild.
 LOOKUP_INDEX_FILE = WORKSPACE_STATE / "lookup-index.sqlite3"
 

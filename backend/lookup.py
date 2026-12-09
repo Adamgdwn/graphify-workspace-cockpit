@@ -12,6 +12,7 @@ Run from the repository root with the backend environment's Python:
     python -m backend.lookup documents scan [--verify]
     python -m backend.lookup search "proposal" --kind business [--repo ROOT]
     python -m backend.lookup about NAME [--folder FOLDER] | --link A B [--folder FOLDER]
+    python -m backend.lookup pairs [A B] [--json]
     python -m backend.lookup mcp
 
 The query commands and the MCP server only read the index. The ``index``
@@ -36,11 +37,12 @@ from typing import Literal, Sequence
 
 from pydantic import ValidationError
 
-from backend.config import LOOKUP_INDEX_FILE, OUTSIDE_CONNECTIONS_FILE, WORKSPACE_SCOPE_FILE
+from backend.config import LOOKUP_INDEX_FILE, OUTSIDE_CONNECTIONS_FILE, PROJECT_PAIRS_FILE, WORKSPACE_SCOPE_FILE
 from backend.services import business_documents as documents
 from backend.services import findings as findings_store
 from backend.services import light_check
 from backend.services import outside_connections as outside
+from backend.services import project_pairs as pairs
 from backend.services import lookup_index as index
 from backend.services import semantic_findings
 from backend.services import working_copies as copies
@@ -206,6 +208,11 @@ def build_parser() -> argparse.ArgumentParser:
     about.add_argument("--hidden", action="store_true", help="count hidden items (tests, archive copies) too")
     about.add_argument("--json", action="store_true", help="the full answer as JSON")
 
+    pair = commands.add_parser("pairs", help="projects that share history or overlap; with two names, how they "
+                                             "relate, what lines up, what only the retiring one has, and notes")
+    pair.add_argument("names", nargs="*", metavar="NAME", help="two indexed projects (default: list every pair)")
+    pair.add_argument("--json", action="store_true", help="the full answer as JSON")
+
     commands.add_parser("mcp", help="run the read-only MCP server on stdio")
     return parser
 
@@ -238,6 +245,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _outside(args)
     if args.command == "about":
         return _about(args)
+    if args.command == "pairs":
+        return _pairs(args)
     fields = {name: getattr(args, name) for name in _QUERY_FIELDS if getattr(args, name, None) is not None}
     try:
         request = _REQUESTS[args.command](**fields)
@@ -615,6 +624,118 @@ def about_text(answer: dict) -> str:
             lines.append(f"  with {partner['repo']}: {partner['count']} "
                          f"({', '.join(f'{n} {m}' for m, n in partner['methods'].items())})")
     return "\n".join(lines)
+
+
+def _pairs(args: argparse.Namespace) -> int:
+    """Project pairs as a short answer (plan: "The map as a working tool", slice M5)."""
+    from backend.state_store import write_json_atomic
+    from backend.services.lookup_query import open_index
+
+    if len(args.names) not in (0, 2):
+        print("name two projects, or none to list the pairs", file=sys.stderr)
+        return 2
+    conn = open_index(args.index)
+    if conn is None:
+        print("the lookup index is not built yet; run: index scan", file=sys.stderr)
+        return 1
+    store = pairs.DecisionStore(PROJECT_PAIRS_FILE, write_json_atomic)
+    try:
+        answer = pairs.pair_detail(conn, store, *args.names) if args.names else pairs.list_pairs(conn, store)
+    except pairs.PairError as error:
+        print(error, file=sys.stderr)
+        return 1
+    finally:
+        conn.close()
+    if args.json:
+        print(json.dumps(answer, indent=2, ensure_ascii=False))
+    else:
+        print(pair_text(answer) if args.names else pairs_text(answer))
+    return 0
+
+
+_RELATION_WORDS = {"copied": "one copied from the other", "same_project": "copies of one project",
+                   "separate": "no shared history"}
+
+
+def pairs_text(answer: dict) -> str:
+    lines = []
+    for p in answer["pairs"]:
+        relation = p["relation"] and ("replaces, keeper " + p["keeper"] if p["relation"] == "replaces"
+                                      else p["relation"])
+        methods = ", ".join(f"{n} {m}" for m, n in sorted(p["methods"].items(), key=lambda kv: -kv[1]))
+        lines.append(f"{p['a']} <> {p['b']}: {p['overlaps']} overlaps{' (' + methods + ')' if methods else ''}; "
+                     f"{relation or _RELATION_WORDS[p['detected']]}"
+                     f"{'; ' + str(p['decided']) + ' decided' if p['decided'] else ''}")
+    return "\n".join(lines) or "no projects share history or overlap"
+
+
+def _decided(item: dict) -> str:
+    decision = item.get("decision")
+    return f"  [{decision['decision']}]" if decision else ""
+
+
+def pair_text(answer: dict) -> str:
+    """One pair: the relation, then what lines up, the gaps, changes left behind and local work."""
+    relation = answer["relation"]
+    lines = [f"{answer['a']} <> {answer['b']}: {relation['kind'].replace('_', ' ')}; {relation['why']}"]
+    if relation.get("split"):
+        split = relation["split"]
+        lines.append(f"  split at {split['commit']} ({split['date']}) {split['subject']}")
+    if relation["kind"] == "replaces":
+        lines += _replacing_text(answer)
+    elif relation["kind"] == "separate":
+        for area in answer.get("shared") or []:
+            methods = ", ".join(f"{n} {m}" for m, n in area["methods"].items())
+            lines.append(f"shared in {area['area']}: {area['count']} ({methods}){_decided(area)}")
+            for item in area["items"][:3]:
+                lines.append(f"  {item['method']} {item['score']:.2f}: "
+                             + ", ".join(f"{loc['repo']}: {loc['path']}" for loc in item[answer['a']] + item[answer['b']]))
+    for name, local in answer["local"].items():
+        lines += _local_text(name, local)
+    return "\n".join(lines)
+
+
+def _replacing_text(answer: dict) -> list[str]:
+    up = answer["lines_up"]
+    states = ", ".join(f"{n} {s.replace('_', ' ')}" for s, n in up["by_state"].items())
+    lines = [f"lines up: {up['files']} files of {answer['retiring']} ({states}); "
+             f"{answer['only_in_keeper']} files only in {answer['keeper']}"]
+    gaps = answer["gaps"]
+    lines.append(f"only in {answer['retiring']}: {sum(g['files_count'] for g in gaps)} files in {len(gaps)} areas")
+    for gap in gaps:
+        lines += _gap_text(gap, answer["keeper"])
+    left = answer["changes_left_behind"]
+    if left:
+        lines.append(f"changes left behind: {sum(c['state'] == 'left_behind_change' for c in left)} changed only in "
+                     f"{answer['retiring']}, {sum(c['state'] == 'changed_in_both' for c in left)} changed in both")
+        for change in left[:15]:
+            lines.append(f"  {change['state'].replace('_', ' ')}: {change['path']}{_decided(change)}")
+    return lines
+
+
+def _gap_text(gap: dict, keeper: str) -> list[str]:
+    where = "missing from" if gap["kind"] == "missing" else "partly in"
+    lines = [f"  {gap['area']} ({gap['role']}): {gap['files_count']} {gap['category']} files, {gap['lines']} lines, "
+             f"{where} {keeper}{_decided(gap)}"]
+    for f in gap["files"][:5]:
+        notes = [f"same name at {p}" for p in f["same_name_in_keeper"][:1]]
+        notes += [f"{s['method']} {s['score']:.2f} with {s['path']}" for s in f["similar_in_keeper"][:1]]
+        lines.append(f"    {f['path']}{'  (' + '; '.join(notes) + ')' if notes else ''}")
+    lines += [f"    named in {m['path']}:{m['line']}  {m['text'][:120]}" for m in gap["mentions"]]
+    return lines
+
+
+def _local_text(name: str, local: dict) -> list[str]:
+    head = f"{name}: compared at {local['compared_at']} {local['commit']}"
+    if local["behind"] or local["unpushed"]:
+        head += f"; this copy is {local['behind']} commits behind and {local['unpushed']} not pushed"
+    lines = [head]
+    if local["only_here_count"] or local["differs_count"]:
+        lines.append(f"  only on this machine: {local['only_here_count']} files; {local['differs_count']} differ "
+                     f"from the compared version ({local['matches_compared']} uncommitted files match it)")
+        lines += [f"    only here: {f['path']}" for f in local["only_here"][:8]]
+        lines += [f"    differs: {f['path']}" for f in local["differs"][:8]]
+    return lines
 
 
 def _list(conn) -> int:

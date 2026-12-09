@@ -178,14 +178,16 @@ export function PointAbout({ about, level, actions }: { about: AboutPoint; level
           <ul className="map3d-rows">
             {about.overlaps.partners.slice(0, 6).map((partner) => (
               <li key={partner.repo}>
-                <strong>With {partner.repo}: {partner.count.toLocaleString()}</strong>
+                <a href={`#overlaps/${encodeURIComponent(about.point.label)}/${encodeURIComponent(partner.repo)}`}>
+                  With {partner.repo}: {partner.count.toLocaleString()} →
+                </a>
                 <span className="map3d-note">
                   {Object.entries(partner.methods).map(([method, n]) => `${n.toLocaleString()} ${methodWords(method, n)}`).join(", ")}
                 </span>
               </li>
             ))}
           </ul>
-          <p className="gf-help"><a href="#findings">See them in Findings →</a></p>
+          <p className="gf-help">Choose a pair to see where they line up and what only one has.</p>
         </>
       )}
     </>

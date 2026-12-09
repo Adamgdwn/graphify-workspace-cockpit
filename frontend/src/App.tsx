@@ -19,6 +19,7 @@ const FileImportance = lazy(() => import("./tabs/FileImportance").then((m) => ({
 const Findings = lazy(() => import("./tabs/Findings").then((m) => ({ default: m.Findings })));
 const Map = lazy(() => import("./tabs/Map").then((m) => ({ default: m.Map })));
 const Map3D = lazy(() => import("./tabs/Map3D").then((m) => ({ default: m.Map3D })));
+const Overlaps = lazy(() => import("./tabs/Overlaps").then((m) => ({ default: m.Overlaps })));
 const Recommendations = lazy(() => import("./tabs/Recommendations").then((m) => ({ default: m.Recommendations })));
 const Settings = lazy(() => import("./tabs/Settings").then((m) => ({ default: m.Settings })));
 const WorkspaceScope = lazy(() => import("./tabs/WorkspaceScope").then((m) => ({ default: m.WorkspaceScope })));
@@ -159,6 +160,7 @@ export default function App({ route }: { route: string }) {
             {active === "importance" && <ErrorBoundary tabName="Importance Criteria Table"><FileImportance /></ErrorBoundary>}
             {active === "map" && <ErrorBoundary tabName="Map"><Map3D activeContext={activeContext} onActiveContextChange={setActiveContext} copilotHome={setPageCopilotHome} /></ErrorBoundary>}
             {active === "map-2d" && <ErrorBoundary tabName="Old 2D map"><Map activeContext={activeContext} onNavigateScope={() => navigate("scope")} onActiveContextChange={setActiveContext} /></ErrorBoundary>}
+            {active === "overlaps" && <ErrorBoundary tabName="Overlaps and gaps"><Overlaps /></ErrorBoundary>}
             {active === "findings" && <ErrorBoundary tabName="Findings"><Findings /></ErrorBoundary>}
             {active === "decisions" &&<ErrorBoundary tabName="Decisions"><Decisions onActiveContextChange={setActiveContext} /></ErrorBoundary>}
             {active === "recommendations" && <ErrorBoundary tabName="Recommendations"><Recommendations onEvidenceNavigate={navigateToMapContext} /></ErrorBoundary>}

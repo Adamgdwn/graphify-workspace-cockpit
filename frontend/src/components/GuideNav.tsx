@@ -6,6 +6,7 @@ export const workspaceTools = [
   { id: "dashboard", label: "Command Center", guide: "Review the latest signals and choose an item that needs attention." },
   { id: "changes", label: "Scan changes", guide: "Compare the last two document listings and follow a changed file into its evidence." },
   { id: "documents", label: "Documents", guide: "Search for a filename or folder, then open its evidence map." },
+  { id: "overlaps", label: "Overlaps and gaps", guide: "Choose two projects to see where they line up, what only one has, and decide what to keep." },
   { id: "findings", label: "Findings", guide: "Inspect overlaps and compare working copies to see which files differ." },
   { id: "decisions", label: "Decisions", guide: "Read the decision history or record why a workspace area needs attention." },
   { id: "recommendations", label: "Recommendations", guide: "Read a proposed action and check the evidence behind it." },
