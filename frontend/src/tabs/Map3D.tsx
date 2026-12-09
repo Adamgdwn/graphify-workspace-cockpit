@@ -1,11 +1,13 @@
-// The 3D code map (plan: "The map as a working tool", slice M1).
-// The server works out every position (/map/space, /map/outside) and does the
-// searching (/graph/search, /map/locate); this screen only draws and asks.
+// The 3D code map (plan: "The map as a working tool", slices M1 and M3).
+// The server works out every position (/map/space, /map/outside), does the
+// searching (/graph/search, /map/locate) and says what a point, a link or an
+// item is and what connects it (/map/about); this screen only draws and asks.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "../api/client";
 import type { ActiveCockpitContext, ActiveCockpitContextHandler } from "../domain/cockpitContext";
-import { MapScene, type SceneLabel, type SceneLink, type ScenePoint } from "../map3d/scene";
+import { ItemAbout, LinkAbout, PointAbout, type About, type AboutActions, type ItemRef } from "../map3d/AboutPanels";
+import { MapScene, type LinkEnds, type SceneLabel, type SceneLink, type ScenePoint } from "../map3d/scene";
 import "../map3d/map3d.css";
 
 type SpacePoint = {
@@ -63,6 +65,10 @@ type Outside = {
   between?: Between[];
   errors: { project: string; error: string }[];
 };
+
+type Picked = { id: string; label: string };
+/** What the details panel shows: a point, a link or one item (the first that is set wins, item first). */
+type Selection = { point: string | null; link: LinkEnds | null; item: Picked | null };
 
 type SearchResult = { id: string; label: string; type: string; repo: string; relative_path: string };
 type Located = { node_id: string; label: string; top: string | null; inner: string | null; hidden: boolean };
@@ -123,6 +129,10 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
   const [outside, setOutside] = useState<Outside | null>(null);
   const [outsideState, setOutsideState] = useState<"loading" | "ready" | "none" | "error">("loading");
   const [selected, setSelected] = useState<string | null>(null);
+  const [selectedLink, setSelectedLink] = useState<LinkEnds | null>(null);
+  const [selectedItem, setSelectedItem] = useState<Picked | null>(null);
+  const [trail, setTrail] = useState<Selection[]>([]);
+  const [about, setAbout] = useState<{ key: string; data: About | null; error: string } | null>(null);
   const [labels, setLabels] = useState<SceneLabel[]>([]);
   const [hiddenPoints, setHiddenPoints] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
@@ -137,7 +147,8 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
   useEffect(() => {
     if (!canvasRef.current) return;
     const scene = new MapScene(canvasRef.current, {
-      onPick: (id) => setSelected(id),
+      onPick: (id) => pickRef.current(id),
+      onPickLink: (link) => pickLinkRef.current(link),
       onOpen: (id) => openRef.current(id),
       onHover: () => undefined,
       onLabels: setLabels,
@@ -258,13 +269,64 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
     if (!point?.can_open) return;
     setFolderLabel(point.label);
     setNotice("");
+    setTrail([]);
+    setSelectedItem(null);
+    setSelectedLink(null);
     setFolder(point.id);
   }, [space]);
   const openRef = useRef(open);
   openRef.current = open;
 
+  // Moving between point, link and item panels keeps a trail for "Back".
+  function show(next: Selection) {
+    const current: Selection = { point: selected, link: selectedLink, item: selectedItem };
+    if (current.point || current.link || current.item) setTrail((t) => [...t.slice(-19), current]);
+    setSelectedItem(next.item);
+    setSelectedLink(next.link);
+    setSelected(next.point);
+  }
+
+  function clearSelection() {
+    setTrail([]);
+    setSelectedItem(null);
+    setSelectedLink(null);
+    setSelected(null);
+  }
+
+  function back() {
+    const previous = trail[trail.length - 1];
+    setTrail((t) => t.slice(0, -1));
+    setSelectedItem(previous?.item ?? null);
+    setSelectedLink(previous?.link ?? null);
+    setSelected(previous?.point ?? null);
+  }
+
+  function showLink(link: LinkEnds) {
+    // A link to the outside ring is explained by its outside point.
+    const outsideEnd = [link.source, link.target].find((id) => id.startsWith("outside:"));
+    if (outsideEnd) show({ point: outsideEnd, link: null, item: null });
+    else show({ point: null, link, item: null });
+  }
+
+  function showItem(item: Picked) {
+    show({ point: selected, link: null, item });
+    void goToNode(item.id, item.label, false);
+  }
+
+  const pickRef = useRef<(id: string | null) => void>(() => undefined);
+  pickRef.current = (id) => (id ? show({ point: id, link: null, item: null }) : clearSelection());
+  const pickLinkRef = useRef<(link: LinkEnds) => void>(() => undefined);
+  pickLinkRef.current = showLink;
+
+  const aboutActions: AboutActions = {
+    onItem: (item: ItemRef) => showItem({ id: item.id, label: item.label }),
+    onPoint: (id) => show({ point: id, link: null, item: null }),
+    onLink: (source, target) => show({ point: null, link: { source, target }, item: null }),
+  };
+
   function backToAll() {
     pendingSelect.current = folder;
+    clearSelection();
     setFolder(null);
     setFolderLabel("");
     setNotice("");
@@ -291,7 +353,7 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
     };
   }, [query]);
 
-  const goToNode = useCallback(async (nodeId: string, label: string) => {
+  const goToNode = useCallback(async (nodeId: string, label: string, announce = true) => {
     try {
       const found = await getJson<Located>(`/map/locate?node_id=${encodeURIComponent(nodeId)}`);
       if (!found.top) {
@@ -302,7 +364,7 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
       const folderName = pathTail(found.top, 1);
       const part = found.inner ? pathTail(found.inner.split("::").pop() ?? "", 1) : "";
       const place = part && part !== found.label ? `${part} in ${folderName}` : folderName;
-      setNotice(`Found ${found.label} in ${place}.${found.hidden ? " It is a hidden item, so hidden items are now shown." : ""}`);
+      if (announce || found.hidden) setNotice(`Found ${found.label} in ${place}.${found.hidden ? " It is a hidden item, so hidden items are now shown." : ""}`);
       if (found.hidden && !includeHidden) setIncludeHidden(true);
       if (found.inner && folder !== found.top) {
         pendingSelect.current = target;
@@ -324,6 +386,7 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
     setResults([]);
     pickedQuery.current = result.label;
     setQuery(result.label);
+    show({ point: selected, link: null, item: { id: result.id, label: result.label } });
     void goToNode(result.id, result.label);
   }
 
@@ -333,7 +396,10 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
     const key = JSON.stringify(activeContext);
     if (handledContext.current === key) return;
     handledContext.current = key;
-    if (activeContext.kind === "node") void goToNode(activeContext.nodeId, activeContext.label ?? activeContext.nodeId);
+    if (activeContext.kind === "node") {
+      setSelectedItem({ id: activeContext.nodeId, label: activeContext.label ?? activeContext.nodeId });
+      void goToNode(activeContext.nodeId, activeContext.label ?? activeContext.nodeId);
+    }
     if (activeContext.kind === "cluster") {
       pendingSelect.current = activeContext.clusterId;
       if (folder !== null) setFolder(null);
@@ -343,16 +409,58 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
 
   const selectedPoint = space?.points.find((p) => p.id === selected) ?? null;
   const selectedOutside = outsideShown.find((p) => p.id === selected) ?? null;
-  const neighbours = useMemo(() => {
-    if (!selectedPoint || !space) return [];
-    const byId = new Map(space.points.map((p) => [p.id, p]));
-    return space.links
-      .filter((l) => l.source === selectedPoint.id || l.target === selectedPoint.id)
-      .map((l) => ({ point: byId.get(l.source === selectedPoint.id ? l.target : l.source), weight: l.weight }))
-      .filter((n): n is { point: SpacePoint; weight: number } => !!n.point)
-      .sort((a, b) => b.weight - a.weight)
-      .slice(0, 6);
-  }, [selectedPoint, space]);
+  const selectedBetween = selectedLink
+    ? betweenShown.find((b) => (b.source === selectedLink.source && b.target === selectedLink.target)
+      || (b.source === selectedLink.target && b.target === selectedLink.source)) ?? null
+    : null;
+
+  // Ask the server about the item, link or point in the panel (item first).
+  const aboutPath = useMemo(() => {
+    const params = new URLSearchParams();
+    if (selectedItem) {
+      params.set("node_id", selectedItem.id);
+      return `/map/about?${params}`;
+    }
+    if (folder) params.set("folder", folder);
+    if (includeHidden) params.set("include_hidden", "true");
+    if (selectedLink && !selectedBetween) {
+      params.set("source", selectedLink.source);
+      params.set("target", selectedLink.target);
+      return `/map/about?${params}`;
+    }
+    if (!selectedLink && selectedPoint) {
+      params.set("point", selectedPoint.id);
+      return `/map/about?${params}`;
+    }
+    return "";
+  }, [selectedItem, selectedLink, selectedBetween, selectedPoint, folder, includeHidden]);
+
+  useEffect(() => {
+    if (!aboutPath) return;
+    let cancelled = false;
+    setAbout({ key: aboutPath, data: null, error: "" });
+    getJson<About>(aboutPath)
+      .then((data) => !cancelled && setAbout({ key: aboutPath, data, error: "" }))
+      .catch((error: Error) => !cancelled && setAbout({ key: aboutPath, data: null, error: error.message }));
+    return () => {
+      cancelled = true;
+    };
+  }, [aboutPath]);
+
+  useEffect(() => {
+    sceneRef.current?.selectLink(selectedLink);
+  }, [selectedLink]);
+
+  const aboutNow = about && about.key === aboutPath ? about : null;
+  const aboutWaiting = !aboutNow || (!aboutNow.data && !aboutNow.error);
+  const aboutStatus = aboutWaiting
+    ? <p className="gf-help" role="status">Reading what connects it…</p>
+    : aboutNow?.error ? <p className="gf-message" data-tone="danger">Could not read it: {aboutNow.error}</p> : null;
+  const backButton = (
+    <button type="button" className="map3d-back" onClick={trail.length ? back : clearSelection}>
+      {trail.length ? "← Back" : "← All points"}
+    </button>
+  );
 
   const scope = space?.scope;
   const levelName = space?.level === "project" ? "part" : "folder";
@@ -428,7 +536,7 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
 
       <div className="map3d-layout">
         <div className="map3d-stage">
-          <div className="map3d-canvas" ref={canvasRef} aria-label="3D map. Drag to turn it, scroll to zoom, click a point to see what it holds, double-click a folder to open it." role="img" />
+          <div className="map3d-canvas" ref={canvasRef} aria-label="3D map. Drag to turn it, scroll to zoom, click a point or a line to see what connects it, double-click a folder to open it." role="img" />
           <div className="map3d-labels" aria-hidden="true">
             {labels.map((label) => (
               <span
@@ -460,9 +568,38 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
         </div>
 
         <aside className="gf-panel map3d-side" aria-label="Details">
-          {selectedPoint ? (
+          {selectedItem ? (
             <div className="gf-panel-body map3d-detail">
-              <button type="button" className="map3d-back" onClick={() => setSelected(null)}>← All points</button>
+              {backButton}
+              <h2>{selectedItem.label}</h2>
+              {aboutNow?.data?.kind === "item" ? <ItemAbout about={aboutNow.data} actions={aboutActions} /> : aboutStatus}
+            </div>
+          ) : selectedLink && selectedBetween ? (
+            <div className="gf-panel-body map3d-detail">
+              {backButton}
+              <h2>{pointLabel(selectedBetween.source)} → {pointLabel(selectedBetween.target)}</h2>
+              <p className="map3d-sub">One chosen folder names another</p>
+              <p className="map3d-text">
+                <strong>{pointLabel(selectedBetween.source)}</strong> mentions <strong>{pointLabel(selectedBetween.target)}</strong> {plural(selectedBetween.mentions, "time")} in {plural(selectedBetween.files, "file")}.
+              </p>
+              <ul className="map3d-evidence">
+                {selectedBetween.evidence.map((item) => (
+                  <li key={`${item.project ?? ""}${item.file}:${item.line}`} className="gf-mono">
+                    {item.project ? `${item.project}: ` : ""}{item.file}:{item.line}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : selectedLink ? (
+            <div className="gf-panel-body map3d-detail">
+              {backButton}
+              <h2>{pointLabel(selectedLink.source)} ↔ {pointLabel(selectedLink.target)}</h2>
+              <p className="map3d-sub">Link between two {levelName}s</p>
+              {aboutNow?.data?.kind === "link" ? <LinkAbout about={aboutNow.data} actions={aboutActions} /> : aboutStatus}
+            </div>
+          ) : selectedPoint ? (
+            <div className="gf-panel-body map3d-detail">
+              {backButton}
               <h2>{selectedPoint.label}</h2>
               <p className="map3d-sub">{space?.level === "project" ? `In ${folderLabel || pathTail(space.folder ?? "", 1)}` : "Folder"}</p>
               <dl className="map3d-facts">
@@ -476,25 +613,11 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
               {selectedPoint.can_open && (
                 <button type="button" className="gf-btn gf-btn-primary" onClick={() => open(selectedPoint.id)}>Open {selectedPoint.label}</button>
               )}
-              {neighbours.length > 0 ? (
-                <>
-                  <h3>Most linked</h3>
-                  <ul className="map3d-list">
-                    {neighbours.map(({ point, weight }) => (
-                      <li key={point.id}>
-                        <button type="button" onClick={() => setSelected(point.id)}>{point.label}</button>
-                        <span>{plural(weight, "link")}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : (
-                <p className="gf-help">Nothing else on this map links to it.</p>
-              )}
+              {aboutNow?.data?.kind === "point" ? <PointAbout about={aboutNow.data} level={levelName} actions={aboutActions} /> : aboutStatus}
             </div>
           ) : selectedOutside ? (
             <div className="gf-panel-body map3d-detail">
-              <button type="button" className="map3d-back" onClick={() => setSelected(null)}>← All points</button>
+              {backButton}
               <h2>{selectedOutside.label}</h2>
               <p className="map3d-sub">{OUTSIDE_NAMES[selectedOutside.kind]}, outside the chosen folders{selectedOutside.local_project ? ` (local project ${selectedOutside.local_project})` : ""}</p>
               {selectedOutside.links.map((link, index) => (
@@ -527,7 +650,7 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
                       onChange={() => togglePoint(point.id)}
                       aria-label={`Show ${point.label}`}
                     />
-                    <button type="button" onClick={() => setSelected(point.id)} disabled={hiddenPoints.has(point.id)}>{point.label}</button>
+                    <button type="button" onClick={() => show({ point: point.id, link: null, item: null })} disabled={hiddenPoints.has(point.id)}>{point.label}</button>
                     <span>{point.items.toLocaleString()}</span>
                   </li>
                 ))}
@@ -544,7 +667,7 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
                         {outside.points.map((point) => (
                           <li key={point.id}>
                             <i className="map3d-swatch" style={{ background: OUTSIDE_COLORS[point.kind] }} aria-hidden="true" />
-                            <button type="button" onClick={() => setSelected(point.id)}>{point.label}</button>
+                            <button type="button" onClick={() => show({ point: point.id, link: null, item: null })}>{point.label}</button>
                             <span>{OUTSIDE_NAMES[point.kind]}</span>
                           </li>
                         ))}

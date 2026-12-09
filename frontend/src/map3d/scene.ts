@@ -1,6 +1,7 @@
 // The 3D map's drawing layer (plan: "The map as a working tool", slice M1).
 // It only draws: positions come from the server (/map/space, /map/outside).
 // It renders when something changes and stops when nothing moves.
+// A click picks a point, or else the link nearest the pointer (slice M3).
 
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -23,10 +24,13 @@ export type SceneLink = {
   color?: string;
 };
 
+export type LinkEnds = { source: string; target: string };
+
 export type SceneLabel = { id: string; label: string; x: number; y: number; outside: boolean; selected: boolean };
 
 type Callbacks = {
   onPick: (id: string | null) => void;
+  onPickLink: (link: LinkEnds) => void;
   onOpen: (id: string) => void;
   onHover: (id: string | null) => void;
   onLabels: (labels: SceneLabel[]) => void;
@@ -37,6 +41,8 @@ const FLY_MS = 550;
 const MAX_LABELS = 36;
 const LABEL_HEIGHT = 19;
 const LINK_COLOR = new THREE.Color("#7fb8c0");
+const LINK_SELECTED = new THREE.Color("#f4fffd");
+const LINK_PICK_PX = 6; // how close to a link, in pixels, a click must land
 
 export class MapScene {
   private renderer: THREE.WebGLRenderer;
@@ -49,6 +55,7 @@ export class MapScene {
   private links: SceneLink[] = [];
   private hidden = new Set<string>();
   private selected: string | null = null;
+  private selectedLink: LinkEnds | null = null;
   private hovered: string | null = null;
   private halo: THREE.Mesh;
   private frame = 0;
@@ -154,6 +161,13 @@ export class MapScene {
     this.requestRender();
   }
 
+  /** Mark one link (either direction) as selected, or none. */
+  selectLink(link: LinkEnds | null): void {
+    this.selectedLink = link;
+    this.buildLinks();
+    this.requestRender();
+  }
+
   home(): void {
     // Step back on tall, narrow screens so the outside ring still fits across.
     const distance = HOME_DISTANCE * Math.max(1, 1.15 / this.camera.aspect);
@@ -209,10 +223,15 @@ export class MapScene {
     const innerColors: number[] = [];
     const outer: number[] = [];
     const outerColors: number[] = [];
+    const chosen: number[] = [];
     for (const link of this.links) {
       const a = this.points.get(link.source);
       const b = this.points.get(link.target);
       if (!a || !b || this.hidden.has(a.id) || this.hidden.has(b.id)) continue;
+      if (this.isSelectedLink(link)) {
+        chosen.push(...a.position, ...b.position);
+        continue;
+      }
       const positions = link.outside ? outer : inner;
       const colors = link.outside ? outerColors : innerColors;
       positions.push(...a.position, ...b.position);
@@ -233,6 +252,15 @@ export class MapScene {
     };
     add(inner, innerColors, false);
     add(outer, outerColors, true);
+    const white: number[] = [];
+    for (let i = 0; i < chosen.length / 3; i += 1) white.push(LINK_SELECTED.r, LINK_SELECTED.g, LINK_SELECTED.b);
+    add(chosen, white, false);
+  }
+
+  private isSelectedLink(link: SceneLink): boolean {
+    const chosen = this.selectedLink;
+    return !!chosen && ((chosen.source === link.source && chosen.target === link.target)
+      || (chosen.source === link.target && chosen.target === link.source));
   }
 
   private updateHalo(): void {
@@ -318,6 +346,33 @@ export class MapScene {
     return hit ? String(hit.object.userData.id) : null;
   }
 
+  /** The drawn link nearest the pointer on screen, within a few pixels. */
+  private pickLink(event: PointerEvent | MouseEvent): LinkEnds | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const project = (position: [number, number, number]) => {
+      const v = new THREE.Vector3(...position).project(this.camera);
+      return { x: ((v.x + 1) / 2) * rect.width, y: ((1 - v.y) / 2) * rect.height, behind: v.z > 1 };
+    };
+    let best: { link: SceneLink; distance: number } | null = null;
+    for (const link of this.links) {
+      const a = this.points.get(link.source);
+      const b = this.points.get(link.target);
+      if (!a || !b || this.hidden.has(a.id) || this.hidden.has(b.id)) continue;
+      const p = project(a.position);
+      const q = project(b.position);
+      if (p.behind || q.behind) continue;
+      const dx = q.x - p.x;
+      const dy = q.y - p.y;
+      const length = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((x - p.x) * dx + (y - p.y) * dy) / length));
+      const distance = Math.hypot(x - (p.x + t * dx), y - (p.y + t * dy));
+      if (distance <= LINK_PICK_PX && (!best || distance < best.distance)) best = { link, distance };
+    }
+    return best ? { source: best.link.source, target: best.link.target } : null;
+  }
+
   private onPointerDown = (event: PointerEvent): void => {
     this.downAt = { x: event.clientX, y: event.clientY };
     this.fly = null;
@@ -329,6 +384,11 @@ export class MapScene {
     this.downAt = null;
     if (moved > 4) return;
     const id = this.pick(event);
+    const link = id ? null : this.pickLink(event);
+    if (link) {
+      this.callbacks.onPickLink(link);
+      return;
+    }
     this.select(id);
     this.callbacks.onPick(id);
   };
@@ -336,9 +396,10 @@ export class MapScene {
   private onPointerMove = (event: PointerEvent): void => {
     if (event.buttons) return;
     const id = this.pick(event);
+    const overLink = !id && !!this.pickLink(event);
+    this.renderer.domElement.style.cursor = id || overLink ? "pointer" : "grab";
     if (id === this.hovered) return;
     this.hovered = id;
-    this.renderer.domElement.style.cursor = id ? "pointer" : "grab";
     this.callbacks.onHover(id);
     this.requestRender();
   };

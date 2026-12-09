@@ -6,6 +6,20 @@ changed, or fixed in that chunk.
 
 ---
 
+## Click anything on the 3D map to see what connects it, slice M3 (2026-12-09)
+
+- A click on a line between two points lists the links behind it, each way:
+  for example "tests uses src: 649 (419 imports, 223 imports from, 7
+  calls)", then each one as "a imports b" with its file and line.
+- A point's panel lists which points it uses and is used by, the items in it
+  that other points use most, and, for a folder, its overlaps with other
+  folders.
+- An item (from search, or any item named in a panel) shows its source, when
+  its file last changed, what it uses, what uses it and where, what holds it,
+  and its known copies. "Back" returns to the previous panel.
+- `GET /map/about` serves these answers, and agents get the same as text
+  with `python -m backend.lookup about NAME` or `about --link A B`.
+
 ## The 3D map after the owner's first look (2026-12-09)
 
 - The map's title, scope line, search and view buttons now share one row, so

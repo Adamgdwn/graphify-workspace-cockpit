@@ -83,6 +83,30 @@
 .map3d-evidence { list-style: none; margin: 0; padding: 0; color: var(--gf-muted); font-size: var(--gf-text-xs); }
 .map3d-evidence li { overflow-wrap: anywhere; }
 
+/* "About" answers (slice M3): rows of items, each with where it is. */
+.map3d-text { margin: 0 0 var(--gf-space-2); font-size: var(--gf-text-sm); color: var(--gf-ink-soft); }
+.map3d-note { color: var(--gf-muted); font-size: var(--gf-text-xs); font-weight: 400; }
+.map3d-rows { list-style: none; margin: 0; padding: 0; }
+.map3d-rows li {
+  display: flex; flex-direction: column; gap: 2px; padding: 6px 0;
+  border-bottom: 1px solid var(--gf-line); font-size: var(--gf-text-sm); color: var(--gf-ink-soft);
+}
+.map3d-rows li:last-child { border-bottom: 0; }
+.map3d-rows strong { color: var(--gf-ink); font-weight: 600; }
+.map3d-sentence { overflow-wrap: anywhere; }
+.map3d-place { color: var(--gf-muted); font-size: var(--gf-text-xs); overflow-wrap: anywhere; }
+.map3d-item {
+  padding: 0; border: 0; background: none; color: var(--gf-ink); font: inherit; text-align: left;
+  cursor: pointer; overflow-wrap: anywhere;
+}
+.map3d-item:hover { color: var(--gf-link); text-decoration: underline; text-underline-offset: 3px; }
+.map3d-excerpt {
+  margin: 0 0 var(--gf-space-3); padding: var(--gf-space-2) var(--gf-space-3); max-height: 220px; overflow: auto;
+  background: var(--gf-input); border: 1px solid var(--gf-line); border-radius: 5px;
+  font-family: var(--gf-font-mono); font-size: var(--gf-text-xs); line-height: 1.5; color: var(--gf-ink-soft); white-space: pre;
+  scrollbar-color: var(--gf-line-strong) transparent;
+}
+
 @media (max-width: 900px) {
   .map3d-layout { grid-template-columns: 1fr; }
   .map3d-stage { height: 60vh; min-height: 320px; }

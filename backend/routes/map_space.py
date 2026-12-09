@@ -4,6 +4,8 @@
   folder) with positions worked out on the server and kept.
 - ``GET /map/outside``: the scope's outside connections on a ring around it.
 - ``GET /map/locate``: which point, at each level, holds a search result.
+- ``GET /map/about``: what one item, point or link is and what connects it
+  (slice M3).
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ class MapSpaceDeps:
     summary: Callable[[str | None, bool], dict]
     outside_connections: Callable[[bool], dict]
     locate: Callable[[str], dict]
+    about: Callable[..., dict]
     layout_file: Callable[[], Path]
     write_json_atomic: Callable[[Path, object], None]
 
@@ -50,5 +53,19 @@ def create_map_space_router(deps_factory: Callable[[], MapSpaceDeps]) -> APIRout
     @router.get("/map/locate")
     def get_map_locate(node_id: str) -> dict:
         return deps_factory().locate(node_id)
+
+    @router.get("/map/about")
+    def get_map_about(
+        node_id: str | None = None,
+        point: str | None = None,
+        source: str | None = None,
+        target: str | None = None,
+        folder: str | None = None,
+        include_hidden: bool = False,
+    ) -> dict:
+        """One item (``node_id``), one point, or the link between ``source`` and ``target``."""
+        return deps_factory().about(
+            node_id=node_id, point=point, source=source, target=target, folder=folder, include_hidden=include_hidden,
+        )
 
     return router

@@ -11,6 +11,7 @@ Run from the repository root with the backend environment's Python:
     python -m backend.lookup copies scan [--verify] | roots | check [FOLDER] [--refresh-after HOURS] [--hook]
     python -m backend.lookup documents scan [--verify]
     python -m backend.lookup search "proposal" --kind business [--repo ROOT]
+    python -m backend.lookup about NAME [--folder FOLDER] | --link A B [--folder FOLDER]
     python -m backend.lookup mcp
 
 The query commands and the MCP server only read the index. The ``index``
@@ -197,6 +198,14 @@ def build_parser() -> argparse.ArgumentParser:
     out.add_argument("--refresh", action="store_true", help="read the files again instead of the kept result")
     out.add_argument("--json", action="store_true", help="the full result as JSON")
 
+    about = commands.add_parser("about", help="what one thing on the cockpit's map is and what connects it, with "
+                                              "file:line: an item, a folder or part, or the link between two points")
+    about.add_argument("name", nargs="?", help="an item (name, path or id), or a folder or part as the map names it")
+    about.add_argument("--folder", help="the folder whose parts NAME and --link name (default: all folders)")
+    about.add_argument("--link", nargs=2, metavar=("A", "B"), help="the link between two points on the level")
+    about.add_argument("--hidden", action="store_true", help="count hidden items (tests, archive copies) too")
+    about.add_argument("--json", action="store_true", help="the full answer as JSON")
+
     commands.add_parser("mcp", help="run the read-only MCP server on stdio")
     return parser
 
@@ -227,6 +236,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _documents(args)
     if args.command == "outside":
         return _outside(args)
+    if args.command == "about":
+        return _about(args)
     fields = {name: getattr(args, name) for name in _QUERY_FIELDS if getattr(args, name, None) is not None}
     try:
         request = _REQUESTS[args.command](**fields)
@@ -516,6 +527,94 @@ def outside_text(result: dict) -> str:
     if result.get("not_git"):
         lines.append(f"{len(result['not_git'])} chosen folders hold no git project")
     return "\n".join(lines) or "no projects in the saved scope"
+
+
+def _about(args: argparse.Namespace) -> int:
+    """The 3D map's details panel as a short answer (plan: "The map as a working tool", slice M3)."""
+    if not (args.name or args.folder or args.link):
+        print("name an item, a folder or a part, or give --link A B", file=sys.stderr)
+        return 2
+    from fastapi import HTTPException
+
+    from backend import main as cockpit  # the map's own grouping rules; loads the cockpit's active graph
+
+    try:
+        answer = cockpit.map_about_named(args.name, folder=args.folder,
+                                         link=tuple(args.link) if args.link else None, include_hidden=args.hidden)
+    except HTTPException as error:
+        print(error.detail, file=sys.stderr)
+        return 1
+    print(json.dumps(answer, indent=2, ensure_ascii=False) if args.json else about_text(answer))
+    return 0
+
+
+def _where(item: dict, line: int | None = None) -> str:
+    at = line if line is not None else item.get("line")
+    return f"{item.get('repo')}: {item.get('path')}" + (f":{at}" if at else "")
+
+
+def _relations(relations: list[dict]) -> str:
+    return ", ".join(f"{r['count']} {r['words']}" for r in relations)
+
+
+def about_text(answer: dict) -> str:
+    """The about answer in a few lines, each place as repository: path:line."""
+    lines: list[str] = []
+    if answer["kind"] == "item":
+        item = answer["item"]
+        lines.append(f"{item['label']} ({item['kind']}{', hidden on the map' if item.get('hidden') else ''})  {_where(item)}")
+        if answer.get("purpose"):
+            lines.append(f"  {answer['purpose']}")
+        if answer.get("last_change"):
+            lines.append(f"  file last changed {answer['last_change'][:10]}")
+        for key, title in (("held_by", "inside"), ("uses", "uses"), ("used_by", "used by")):
+            listed = answer.get(key) or []
+            total = answer.get(f"{key}_total", len(listed))
+            if not listed:
+                continue
+            lines.append(f"{title} ({total}{'; ' + _relations(answer[key + '_relations']) if answer.get(key + '_relations') else ''}):")
+            for other in listed:
+                if key == "used_by":
+                    lines.append(f"  {other['label']} {other['words']} it  {_where(other, other.get('at_line'))}")
+                else:
+                    lines.append(f"  {other['words']} {other['label']}  {_where(other)}")
+        copies = answer.get("copies") or []
+        if copies:
+            lines.append(f"copies ({len(copies)}):")
+            for finding in copies[:5]:
+                others = [loc["handle"] for loc in finding["locations"] if not (loc["repo"] == item["repo"] and loc["path"] == item["path"])]
+                lines.append(f"  {finding['method']} {finding['score']:.2f}: {', '.join(others[:3])}")
+        return "\n".join(lines)
+    if answer["kind"] == "link":
+        lines.append(f"{answer['a']['label']} <-> {answer['b']['label']}: {answer['count']} links")
+        for side in (answer["a_to_b"], answer["b_to_a"]):
+            if not side["count"]:
+                continue
+            names = {answer["a"]["id"]: answer["a"]["label"], answer["b"]["id"]: answer["b"]["label"]}
+            lines.append(f"{names[side['source']]} -> {names[side['target']]} ({side['count']}; {_relations(side['relations'])}):")
+            for example in side["examples"]:
+                lines.append(f"  {example['from']['label']} {example['words']} {example['to']['label']}  "
+                             f"{_where(example['from'], example.get('line'))}")
+        return "\n".join(lines)
+    point = answer["point"]["label"]
+    if answer["uses_total"] or answer["used_by_total"]:
+        lines.append(f"{point}: {answer['uses_total']} links out to other points, {answer['used_by_total']} in")
+    else:
+        lines.append(f"{point}: no links to the other points on this level")
+    for key, title in (("uses", "uses"), ("used_by", "used by")):
+        for other in answer.get(key) or []:
+            lines.append(f"  {title} {other['label']}: {other['count']} ({_relations(other['relations'])})")
+    if answer.get("most_used"):
+        lines.append("most used from other points:")
+        for item in answer["most_used"]:
+            lines.append(f"  {item['label']}  {_where(item)}  {item['count']} links from {', '.join(item['from'])}")
+    overlaps = answer.get("overlaps")
+    if overlaps:
+        lines.append(f"overlaps: {overlaps['count']} ({overlaps['inside']} inside this folder)")
+        for partner in overlaps["partners"]:
+            lines.append(f"  with {partner['repo']}: {partner['count']} "
+                         f"({', '.join(f'{n} {m}' for m, n in partner['methods'].items())})")
+    return "\n".join(lines)
 
 
 def _list(conn) -> int:

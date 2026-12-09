@@ -196,3 +196,44 @@ def test_map_locate_names_the_points_that_hold_a_node(monkeypatch, tmp_path: Pat
     inner_ids = {p["id"] for p in client.get("/map/space", params={"folder": found["top"], "include_hidden": found["hidden"]}).json()["points"]}
     assert found["inner"] in inner_ids
     assert client.get("/map/locate", params={"node_id": "missing"}).status_code == 404
+
+
+def test_map_about_explains_a_link_a_point_and_an_item(monkeypatch, tmp_path: Path) -> None:
+    client = _client(monkeypatch, tmp_path)
+    monkeypatch.setattr(main, "_evidence_cache", None)
+    monkeypatch.setattr(main, "LOOKUP_INDEX_FILE", tmp_path / "missing-index.sqlite3")
+    top = {p["label"]: p["id"] for p in client.get("/map/space").json()["points"]}
+
+    link = client.get("/map/about", params={"source": top["app-a"], "target": top["app-b"]}).json()
+    assert link["kind"] == "link"
+    assert link["count"] == 2
+    assert {r["relation"] for r in link["a_to_b"]["relations"]} == {"imports", "references"}
+    assert link["b_to_a"]["count"] == 0
+
+    point = client.get("/map/about", params={"point": top["app-b"]}).json()
+    assert [(p["label"], p["count"]) for p in point["used_by"]] == [("app-a", 2)]
+    assert point["most_used"][0]["label"] == "config"
+    assert point["overlaps"] == {"count": 0, "inside": 0, "partners": []}  # no index yet
+
+    item = client.get("/map/about", params={"node_id": "b-config"}).json()
+    assert item["kind"] == "item"
+    assert (item["item"]["repo"], item["item"]["path"]) == ("app-b", "backend/config.py")
+    assert [o["label"] for o in item["used_by"]] == ["routes", "README"]  # code before a document's mention
+    assert item["place"]["top"] == top["app-b"]
+
+    assert client.get("/map/about", params={"point": "nowhere"}).status_code == 404
+    assert client.get("/map/about").status_code == 422
+
+
+def test_agents_get_the_same_about_answer_by_name(monkeypatch, tmp_path: Path) -> None:
+    from backend.lookup import about_text
+
+    _client(monkeypatch, tmp_path)
+    monkeypatch.setattr(main, "_evidence_cache", None)
+    monkeypatch.setattr(main, "LOOKUP_INDEX_FILE", tmp_path / "missing-index.sqlite3")
+
+    text = about_text(main.map_about_named(link=("app-a", "app-b")))
+    assert text.splitlines()[0] == "app-a <-> app-b: 2 links"
+    assert "routes imports config  app-a: src/routes.py" in text
+
+    assert about_text(main.map_about_named("config")).startswith("config (code)  app-b: backend/config.py")

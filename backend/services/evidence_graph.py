@@ -11,6 +11,7 @@ payloads, because it knows the cockpit's node conventions.
 from __future__ import annotations
 
 from collections import defaultdict
+import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
@@ -23,6 +24,12 @@ class Edge:
     target: str
     relation: str
     weight: float
+    line: int | None = None  # where the link happens, in the source item's file
+
+
+def _line(location: object) -> int | None:
+    match = re.search(r"L(\d+)", str(location or ""))
+    return int(match.group(1)) if match else None
 
 
 @dataclass(frozen=True)
@@ -71,12 +78,19 @@ class EvidenceGraph:
             self._incident[source].append(len(self.edges))
             if target != source:
                 self._incident[target].append(len(self.edges))
-            self.edges.append(Edge(source, target, str(link.get("relation") or ""), float(link.get("weight", 1.0))))
+            self.edges.append(Edge(
+                source, target, str(link.get("relation") or ""), float(link.get("weight", 1.0)),
+                _line(link.get("source_location")),
+            ))
 
     def _neighbours(self, node_id: str) -> Iterable[str]:
         for index in self._incident.get(node_id, ()):
             edge = self.edges[index]
             yield edge.target if edge.source == node_id else edge.source
+
+    def edges_of(self, node_id: str) -> list[Edge]:
+        """Links into or out of one node, in graph order."""
+        return [self.edges[index] for index in self._incident.get(node_id, ())]
 
     def edges_among(self, ids: set[str]) -> list[Edge]:
         """Links with both ends in `ids`, in graph order."""

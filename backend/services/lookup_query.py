@@ -1022,6 +1022,22 @@ def _stored_findings(conn: sqlite3.Connection, kind: FindingKind, repo: str | No
     return [finding for finding in stored if repo is None or repo in finding.repos]
 
 
+def overlaps_touching(conn: sqlite3.Connection | None, repo: str, path: str | None = None) -> list[dict]:
+    """Stored overlaps with a place in ``repo`` (and at ``path``, if given), strongest first.
+
+    Each is ``as_dict`` without ``known``. An unreadable or missing index gives an empty list.
+    """
+    if conn is None:
+        return []
+    try:
+        stored = _stored_findings(conn, "overlap", repo)
+    except sqlite3.Error:
+        return []
+    if path is not None:
+        stored = [f for f in stored if any(loc[0] == repo and loc[1] == path for loc in f.locations)]
+    return [{k: v for k, v in f.as_dict(False).items() if k != "known"} for f in _ranked_overlaps(stored)]
+
+
 def _ranked_overlaps(stored: Sequence[_StoredFinding]) -> list[_StoredFinding]:
     """Strongest method first, then the most repositories, then the highest score."""
     return sorted(stored, key=lambda f: (_METHOD_ORDER.get(f.method, 9), -len(f.repos), -f.score, f.handles))

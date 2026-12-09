@@ -138,7 +138,7 @@ export default function App({ route }: { route: string }) {
         {active === "map" || active === "map-2d" ? <div className="guide-toolbar">
           <DataSource example={false} view="map"/>
           <p>{active === "map"
-            ? "Drag to turn the map, scroll to zoom, and click a point to see what it holds."
+            ? "Drag to turn the map, scroll to zoom, and click a point or a line to see what connects it."
             : "Select a group to see the files and connections in your workspace graph."}</p>
         </div> : tool && <div className="guide-toolbar"><p><strong>{tool.label}</strong> · {tool.guide}</p></div>}
         <main className="cockpit-content">

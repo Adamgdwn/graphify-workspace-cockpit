@@ -11,7 +11,7 @@ from collections import Counter, defaultdict
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Iterable, Literal, Optional
+from typing import Callable, Iterable, Literal, Mapping, Optional
 
 import dataclasses
 import hashlib
@@ -41,6 +41,7 @@ try:
     from backend.routes import graph_query as _graph_query_routes
     from backend.routes import map_space as _map_space_routes
     from backend.services import evidence_graph as _evidence
+    from backend.services import map_about as _map_about_service
     from backend.services import findings as _findings_store
     from backend.services import overlap_layer as _overlap_layer
     from backend.services import lookup_query as _lookup_query
@@ -90,6 +91,7 @@ except ModuleNotFoundError:
     from routes import graph_query as _graph_query_routes
     from routes import map_space as _map_space_routes
     from services import evidence_graph as _evidence
+    from services import map_about as _map_about_service
     from services import findings as _findings_store
     from services import overlap_layer as _overlap_layer
     from services import lookup_query as _lookup_query
@@ -1368,6 +1370,160 @@ def _map_locate(node_id: str) -> dict:
     return {"node_id": node_id, "label": node.get("label", node_id), "top": top, "inner": inner, "hidden": hidden}
 
 
+def _map_item(node: Mapping) -> dict:
+    """One graph item as the 3D map's details panel names it: kind, folder, path and line."""
+    return {
+        "id": str(node.get("id")),
+        "label": str(node.get("label") or node.get("id")),
+        "kind": str(node.get("file_type") or "code"),
+        "repo": _node_workspace_label(dict(node)),
+        "path": "/".join(_node_relative_source_parts(dict(node))) or str(node.get("source_file") or ""),
+        "line": _line_from_location(str(node.get("source_location") or "")),
+        "hidden": not is_visible_signal_node(node),
+    }
+
+
+def _map_level(index: _evidence.EvidenceGraph, folder: str | None, include_hidden: bool) -> _map_about_service.Level:
+    """The 3D map level for ``folder`` (None for all folders), grouped exactly as /graph/summary groups it."""
+    summary = graph_summary(folder, 2, include_hidden)
+    labels = {str(n["id"]): str(n.get("label") or n["id"]) for n in summary.get("nodes") or [] if n.get("id")}
+    selection = _load_cluster_selection()
+    sources = selection.get("sources", ["local", "sharepoint", "onenote"])
+    clusters = selection.get("clusters")
+
+    def shown(node: Mapping) -> bool:
+        return is_visible_signal_node(node, include_low_signal=include_hidden) and _is_node_selected(node, sources, clusters)
+
+    pool = [n for n in index.nodes.values() if shown(n)]
+    return _map_about_service.Level(group_of=_summary_cluster_getter(pool, folder)[0], labels=labels, visible=shown)
+
+
+def _last_change(node: Mapping) -> str | None:
+    path, _, _ = _resolve_node_source(str(node.get("source_file") or ""), str(node.get("source_root") or ""))
+    if path is None:
+        return None
+    try:
+        return datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc).isoformat(timespec="seconds")
+    except OSError:
+        return None
+
+
+def _overlaps_of(repo: str, path: str | None = None) -> list[dict]:
+    conn = _lookup_query.open_index(LOOKUP_INDEX_FILE)
+    try:
+        return _lookup_query.overlaps_touching(conn, repo, path)
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def _overlap_partners(repo: str, overlaps: list[dict]) -> list[dict]:
+    """Other folders sharing overlaps with ``repo``, most first, with the kinds of match."""
+    partners: dict[str, Counter[str]] = defaultdict(Counter)
+    for finding in overlaps:
+        for other in {loc["repo"] for loc in finding["locations"]} - {repo}:
+            partners[other][finding["method"]] += 1
+    ranked = sorted(partners.items(), key=lambda kv: (-sum(kv[1].values()), kv[0]))
+    return [{"repo": other, "count": sum(methods.values()), "methods": dict(methods.most_common())} for other, methods in ranked]
+
+
+def _map_about(
+    *,
+    node_id: str | None = None,
+    point: str | None = None,
+    source: str | None = None,
+    target: str | None = None,
+    folder: str | None = None,
+    include_hidden: bool = False,
+) -> dict:
+    """One thing on the 3D map: an item (``node_id``), a point, or the link between two points."""
+    _, index = _evidence_graph()
+    if node_id:
+        node = index.nodes.get(node_id)
+        if node is None or str(node.get("signal_tier") or "") == "excluded":
+            raise HTTPException(status_code=404, detail=f"Not on the map: {node_id}")
+        answer = _map_about_service.about_item(index, node_id, _map_item)
+        detail = _evidence_node_detail(dict(node), _map_decision_overlay_context())
+        item = answer["item"]
+        answer.update({
+            "kind": "item",
+            "purpose": detail.get("purpose"),
+            "excerpt": detail.get("source_excerpt"),
+            "last_change": _last_change(node),
+            "copies": _overlaps_of(item["repo"], item["path"]),
+        })
+        try:
+            answer["place"] = _map_locate(node_id)
+        except HTTPException:
+            answer["place"] = None
+        return answer
+    level = _map_level(index, folder, include_hidden)
+    if source and target:
+        for end in (source, target):
+            if end not in level.labels:
+                raise HTTPException(status_code=404, detail=f"Not a point on this level of the map: {end}")
+        return {"kind": "link", "folder": folder, **_map_about_service.about_link(index, level, source, target, _map_item)}
+    if point:
+        if point not in level.labels:
+            raise HTTPException(status_code=404, detail=f"Not a point on this level of the map: {point}")
+        answer = {"kind": "point", "folder": folder, **_map_about_service.about_point(index, level, point, _map_item)}
+        if folder is None:
+            repo = level.labels[point]
+            overlaps = _overlaps_of(repo)
+            inside = sum(1 for f in overlaps if {loc["repo"] for loc in f["locations"]} == {repo})
+            answer["overlaps"] = {"count": len(overlaps), "inside": inside, "partners": _overlap_partners(repo, overlaps)}
+        return answer
+    raise HTTPException(status_code=422, detail="Give node_id, point, or source and target.")
+
+
+def map_about_named(
+    thing: str | None = None,
+    *,
+    folder: str | None = None,
+    link: tuple[str, str] | None = None,
+    include_hidden: bool = False,
+) -> dict:
+    """``_map_about`` by name, for agents (``python -m backend.lookup about``).
+
+    ``folder`` and the names in ``link`` are point labels as the map shows them
+    (or point ids). ``thing`` is a point on the chosen level, or else an item:
+    its id, or the best search match for the text.
+    """
+
+    def point_id(name: str, level: str | None) -> str | None:
+        nodes = graph_summary(level, 2, include_hidden).get("nodes") or []
+        for node in nodes:
+            if name in (node.get("id"), node.get("label")) or name.casefold() == str(node.get("label") or "").casefold():
+                return str(node["id"])
+        return None
+
+    level = None
+    if folder:
+        level = point_id(folder, None)
+        if level is None:
+            raise HTTPException(status_code=404, detail=f"No folder named {folder} on the map")
+    if link:
+        ends = [point_id(name, level) for name in link]
+        missing = [name for name, end in zip(link, ends) if end is None]
+        if missing:
+            raise HTTPException(status_code=404, detail=f"Not a point on this level of the map: {', '.join(missing)}")
+        return _map_about(source=ends[0], target=ends[1], folder=level, include_hidden=include_hidden)
+    if not thing:
+        if level is None:
+            raise HTTPException(status_code=422, detail="Name a folder, a part, an item or a link.")
+        return _map_about(point=level, include_hidden=include_hidden)
+    found = point_id(thing, level)
+    if found is not None:
+        return _map_about(point=found, folder=level, include_hidden=include_hidden)
+    _, index = _evidence_graph()
+    if thing in index.nodes:
+        return _map_about(node_id=thing)
+    results = graph_search(thing, limit=1)["results"]
+    if not results:
+        raise HTTPException(status_code=404, detail=f"Nothing on the map matches {thing}")
+    return _map_about(node_id=results[0]["id"])
+
+
 def _map_space_deps() -> _map_space_routes.MapSpaceDeps:
     return _map_space_routes.MapSpaceDeps(
         summary=lambda folder, include_hidden: graph_summary(folder, 2, include_hidden),
@@ -1375,6 +1531,7 @@ def _map_space_deps() -> _map_space_routes.MapSpaceDeps:
             _workspace_scope_deps(), refresh=refresh
         ),
         locate=_map_locate,
+        about=_map_about,
         layout_file=lambda: MAP_LAYOUT_FILE,
         write_json_atomic=write_json_atomic,
     )

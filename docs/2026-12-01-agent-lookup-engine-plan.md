@@ -2275,7 +2275,34 @@ so M2 would change nothing they see. New order:
 4. The rest of M2 (plain folders, document groups A and B), then M4, M6,
    M7 and M8 as listed.
 
-M3 in progress on Windows, 2026-12-09.
+M3 built on Windows on 2026-12-09, waiting for the owner's look:
+
+- `backend/services/map_about.py` answers from the graph alone:
+  `about_link` (the item links behind one map link, each way, with the
+  line where each happens), `about_point` (which points it uses and is used
+  by, and its items other points use most) and `about_item` (what it uses,
+  what uses it, what holds it and what it holds). Holding links
+  (`contains`, `method`, `defines`, `declares`) are kept apart from use, and
+  mentions from documents are listed after code. Grouping follows
+  `/graph/summary` exactly, so a link's count is the weight the map draws.
+- `GET /map/about` with `node_id`, `point`, or `source` and `target`
+  (plus `folder` and `include_hidden`). An item adds its source excerpt,
+  the file's last change, its copies (stored overlap findings at that
+  path, `overlaps_touching` in `lookup_query.py`) and where it sits on the
+  map; a folder at the top level adds its overlaps by partner folder.
+- Agents: `python -m backend.lookup about NAME [--folder F]` or
+  `about --link A B [--folder F]` gives the same answer as text, each
+  place as `repository: path:line`, or `--json`. It loads the cockpit's
+  active graph (about 5 s).
+- The screen: a click on a line selects it (the nearest link within 6 px);
+  the side panel shows the point, link or item, each item a button that
+  opens it, with "Back" through the trail. Search results open the item.
+  Checked at 1440 by 900 and 390 wide on the owner's four-folder scope.
+- Not yet: which machines hold a copy (the plan's step 5 lists machines);
+  the copy scan knows this per project, but not per item. The AI button
+  still covers part of the side panel (design guide row 3), which matters
+  more now that the panel carries the answers. The old 2D map stays until
+  the owner has looked at M3, then goes in one change.
 
 Total about 10 to 14 sessions. The remaining screens of the design guide
 (rows 3 to 8) follow, and the Findings, Decisions, Recommendations and
