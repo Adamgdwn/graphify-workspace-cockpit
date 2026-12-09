@@ -1,7 +1,7 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-08
+Last updated: 2026-12-09
 Status: Active. Plain search and reading remain the agent default. New cockpit features are paused by owner decision on 2026-12-03. The cockpit's look and feel is being unified (owner decision 2026-12-07; see "Cockpit look and feel"), and the code map is gaining outside connections (owner decision 2026-12-08; see "Outside connections on the code map"). On 2026-12-08 the owner also approved turning the map into a working tool for overlaps and waste, built in 3D (see "The map as a working tool"; slice M1 built 2026-12-08, waiting for the owner's look).
 Progress: Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) integration complete on 2026-12-03; Chunk 14 (retained, verified inventories) integration complete on 2026-12-03; Chunk 15 (Working Copies release comparisons) delivered from retained inventory
 Evidence: `docs/2026-12-01-purpose-audit.md`
@@ -2324,6 +2324,68 @@ M3 built on Windows on 2026-12-09, waiting for the owner's look:
   its count by top folder (`by_folder`), so it starts at the part whose
   files hold it, and a mention of the whole folder by another project
   starts at the map's centre.
+
+Overlaps, gaps and stray folders: owner discussion, 2026-12-09. The owner
+wants a quick reference for where things overlap, where the waste is and
+where the gaps are, and named the case it must handle: Guided AI Labs (the
+final product, `guided-ai-labs-platform`) and Guided AI Journey (the
+project Labs was copied from, which "got out of control"). Labs will take
+the Journey tools the owner selects, then Journey is retired. The tool
+should say where the two line up, what Journey has that Labs lacks, and
+any notes, for this pair and for any pair like it.
+
+What the index showed (read only, 2026-12-09):
+
+- Overlaps already include functions, not just whole files: Chunk 9 finds
+  copied code blocks of about 100 tokens. But 696 of the 968 overlap
+  findings (72%) are this one pair (405 identical files, 279 copied code
+  blocks, 11 near-duplicate documents), so one decision is buried as 696
+  rows.
+- The pair is detectable without new reading: the copy scan records each
+  repository's first commits, and the two share theirs. Labs' history
+  stops at Journey commit `d8982e8` (2026-08-06); Labs then copied chosen
+  Journey code across by hand on 2026-09-13, so commit ancestry alone
+  undercounts what Labs holds.
+- Something missing at Journey's path can exist in Labs under another
+  path (for example `operational-alert-email.ts`). Matching must use name
+  and content as well as path.
+- Labs already keeps a hand-made capability register
+  (`docs/2026-10-22-labs-consolidation-plan.md` in the Labs repository):
+  each Journey capability marked retain, restore, defer or retire, with a
+  recorded reason. Several Journey-only files are retired there on
+  purpose (ten unused founder-action wrappers, the local AI runner).
+- Journey's 100 "uncommitted" files are mostly not unsaved work: 56 match
+  GitHub exactly and most others differ only in line endings, because the
+  local copy is 18 commits behind GitHub and the files were copied
+  between machines outside git. Only a few notes and one script exist
+  nowhere else.
+- Stray folders around the pair: four Labs worktrees (two with
+  uncommitted changes, each with a commit only on this machine), the old
+  Labs site on an unmerged branch, and three July clones of related
+  repositories under `agents/`.
+
+Changes this makes to the slices (decided 2026-12-09):
+
+- M5 starts from project pairs, not single rows. For a pair where one
+  copies the other, it names the keeper and the one retiring, and sorts
+  every shared item into: the same in both; newer in the keeper; changed
+  only in the retiring one (a fix left behind); only in the retiring one
+  (a feature left behind: take it or drop it); and only on this machine
+  (not on GitHub). Items group by feature area (route or top folder), and
+  functions show under their area. Recorded decisions, whether made in
+  the cockpit or in the project's own capability register, mark an item
+  as decided so it is not asked again.
+- Gaps, within such a pair, are what the retiring project has and the
+  keeper lacks; each is a candidate to bring across or to drop. The
+  repository checks from Chunk 9 (tests, agent instructions) stay as
+  they are.
+- Stray folders (worktrees, clones and copies that are not a project's
+  main home) join M6's stale-copy check, ranked by what could be lost:
+  uncommitted or unpushed work first, clean duplicates after. The cockpit
+  lists them; it never deletes them.
+- Test case for the M5 build: the Labs and Journey pair must come out as
+  one pair with a short list of decisions, matching the capability
+  register's open items, and not as 696 rows.
 
 Total about 10 to 14 sessions. The remaining screens of the design guide
 (rows 3 to 8) follow, and the Findings, Decisions, Recommendations and
