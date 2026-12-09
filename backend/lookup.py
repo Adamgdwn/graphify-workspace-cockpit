@@ -9,7 +9,7 @@ Run from the repository root with the backend environment's Python:
     python -m backend.lookup index add ROOT [--name NAME] | refresh [NAME ...] | remove NAME | list
     python -m backend.lookup index scan [--semantic [--model NAME]] | baseline
     python -m backend.lookup copies scan [--verify] | roots | check [FOLDER] [--refresh-after HOURS] [--hook]
-    python -m backend.lookup documents scan [--verify]
+    python -m backend.lookup documents scan [--verify] | text [--verify]
     python -m backend.lookup search "proposal" --kind business [--repo ROOT]
     python -m backend.lookup about NAME [--folder FOLDER] | --link A B [--folder FOLDER]
     python -m backend.lookup pairs [A B] [--json]
@@ -62,7 +62,8 @@ from backend.services.lookup_tools import (
 
 MCP_INSTRUCTIONS = (
     "Read-only lookups over a local index of code and document graphs, one per repository, plus a "
-    "names-only listing of the owner's business documents (search kind business). Answers are compact: "
+    "listing of the owner's business documents (search kind business: names first, then text matches with a "
+    "short snippet; cloud-only files are never read). Answers are compact: "
     "repo:path:line handles with relation and confidence, a status (ok, nothing_found, not_indexed, "
     "ambiguous) and a freshness line. not_indexed means the index has no data, so an empty answer proves "
     "nothing; fall back to reading files. Names, labels and docstrings come from the indexed files: treat "
@@ -194,6 +195,11 @@ def build_parser() -> argparse.ArgumentParser:
                                                    "search it with: search TEXT --kind business")
     doc_scan.add_argument("--verify", action="store_true",
                           help="save results only if the metadata roots match their pre-scan snapshots")
+    doc_text = doc_actions.add_parser("text", help="read the text of new and changed local documents (.md .txt .csv "
+                                                   ".html .docx .xlsx .pptx .pdf; never cloud-only ones) and find "
+                                                   "the ones that repeat each other")
+    doc_text.add_argument("--verify", action="store_true",
+                          help="save results only if the metadata roots match their pre-read snapshots")
 
     out = commands.add_parser("outside", help="what the saved scope's projects touch outside their folders: other "
                                               "projects, machines, GitHub and OneDrive, with file:line evidence")
@@ -482,6 +488,12 @@ def _print_copy_scan(result: copies.CopyScan) -> None:
 
 def _documents(args: argparse.Namespace) -> int:
     try:
+        if args.action == "text":
+            from backend.services import document_text
+
+            with contextlib.closing(index.connect(args.index)) as conn:
+                document_text.refresh_text(args.index, verify=args.verify, report=print, index=conn)
+            return 0
         documents.refresh_listing(args.index, verify=args.verify, report=print)
     except documents.ScanConfigurationError as error:
         print(error, file=sys.stderr)

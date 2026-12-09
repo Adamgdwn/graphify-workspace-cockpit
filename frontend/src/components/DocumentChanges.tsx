@@ -70,8 +70,10 @@ export default function DocumentChanges({ example }: { example: boolean }) {
       });
       if (response.status === 403) throw new Error("Open the live report on the computer running Graphify to scan its folders.");
       if (!response.ok) throw new Error(await apiErrorMessage(response, "Could not complete the scan."));
-      const result: { documents: number } = await response.json();
-      setScanMessage(`Scan verified. ${result.documents.toLocaleString()} documents listed.`);
+      const result: { documents: number; text_read?: number; text_error?: string } = await response.json();
+      const text = result.text_error ? ` ${result.text_error}`
+        : result.text_read !== undefined ? ` Text read from ${result.text_read.toLocaleString()} new or changed documents.` : "";
+      setScanMessage(`Scan verified. ${result.documents.toLocaleString()} documents listed.${text}`);
       setOffset(0);
       setReload(n => n + 1);
     } catch (e) {

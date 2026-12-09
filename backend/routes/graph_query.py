@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 import sqlite3
 from threading import Lock
+from contextlib import closing
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -21,12 +22,16 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 try:
     from backend.config import CORS_ORIGINS
     from backend.services.business_documents import refresh_listing
+    from backend.services.document_text import refresh_text
+    from backend.services.lookup_index import connect as connect_index
     from backend.services.lookup_tools import QueryRequest, answer_payload, run_query
     from backend.services.document_evidence import document_map, saved_document_maps
     from backend.services.document_changes import change_report, example_index, listing_path
 except ModuleNotFoundError:  # launched from inside backend/ (uvicorn main:app)
     from config import CORS_ORIGINS
     from services.business_documents import refresh_listing
+    from services.document_text import refresh_text
+    from services.lookup_index import connect as connect_index
     from services.lookup_tools import QueryRequest, answer_payload, run_query
     from services.document_evidence import document_map, saved_document_maps
     from services.document_changes import change_report, example_index, listing_path
@@ -55,6 +60,16 @@ def _local_cockpit(request: Request) -> bool:
     return (origin in CORS_ORIGINS or origin == same_origin) and urlsplit(origin).hostname in loopback
 
 
+def _read_text(index: Path) -> dict:
+    """After a listing scan, read the text of new and changed local documents. A failure here keeps the scan."""
+    try:
+        with closing(connect_index(index)) as conn:
+            run = refresh_text(index, verify=True, report=lambda _: None, index=conn)
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        return {"text_error": f"The listing is saved, but the document text was not updated: {exc}"}
+    return {"text_read": run.read, "text_overlaps": run.findings}
+
+
 def create_graph_query_router(index_file: Callable[[], Path]) -> APIRouter:
     router = APIRouter()
     scan_lock = Lock()
@@ -69,7 +84,9 @@ def create_graph_query_router(index_file: Callable[[], Path]) -> APIRouter:
             raise HTTPException(409, "A document scan is already running. Reload the report once it finishes.")
         try:
             scan = refresh_listing(index_file(), verify=True, report=lambda _: None)
-            return {"documents": len(scan.documents), "scanned_at": scan.scanned_at}
+            answer: dict = {"documents": len(scan.documents), "scanned_at": scan.scanned_at}
+            answer.update(_read_text(index_file()))
+            return answer
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
         except (OSError, sqlite3.Error) as exc:

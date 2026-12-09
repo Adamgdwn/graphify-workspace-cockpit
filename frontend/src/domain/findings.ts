@@ -82,6 +82,8 @@ const METHOD_LABELS: Record<string, string> = {
   near_duplicate: "Near-duplicate documents",
   semantic: "Similar meaning",
   folder_copy: "Folder copies",
+  document_copy: "Documents with the same text",
+  document_near: "Documents sharing most of their wording",
 };
 
 export function methodLabel(method: string): string {

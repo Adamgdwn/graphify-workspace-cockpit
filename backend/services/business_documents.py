@@ -11,7 +11,8 @@ The walk keeps the Chunk 11 read-only rules: it lists folders and opens no
 file, so nothing is downloaded and nothing under the root changes. It skips
 dot, hidden and system entries, links, excluded and generated folders, git
 folders (code, not documents), Office lock files and secret-looking names.
-Reading document text is out of scope until the owner decides otherwise.
+Document text is read separately (``document_text.py``, slice M2); ``search``
+adds its text matches, with a snippet, after the name matches.
 """
 
 from __future__ import annotations
@@ -338,14 +339,36 @@ def search(path: Path, text: str, *, root: str | None = None, limit: int = 20,
         if len(found) > limit:
             notes.append(f"{len(found)}{'+' if len(found) == FETCH_CAP else ''} matches; raise the limit for more")
         items = [_item(document) for document in found[:limit]]
-        freshness = tuple(f"{label}: {count} business documents listed {scanned_at[:16].replace('T', ' ')}Z "
-                          "(names only; no file is opened)"
+        items += _text_items(path, text, root, limit - len(items), {item.handle for item in items}, notes)
+        text_line = _text_freshness(path)
+        freshness = tuple(f"{label}: {count} business documents listed {scanned_at[:16].replace('T', ' ')}Z"
+                          + ("" if text_line else " (names only; no file is opened)")
                           for label, count, scanned_at in listed if root is None or label == root)
+        freshness += (text_line,) if text_line else ()
         answer = lq.Answer("search", query, "ok" if items else "nothing_found", (), len(items), False, freshness,
                            tuple(notes), budget)
         return lq.fit(answer, items)
     finally:
         conn.close()
+
+
+def _text_items(path: Path, text: str, root: str | None, room: int, seen: set[str], notes: list[str]) -> list[lq.Item]:
+    """Documents whose text has the words, after the name matches, while the limit has room."""
+    from . import document_text
+
+    if room <= 0:
+        return []
+    matches, loose = document_text.text_matches(document_text.text_path(path), text, root=root, limit=room, skip=seen)
+    if matches:
+        notes.append("after the name matches: documents whose text has "
+                     + ("at least one of the words" if loose else "the words") + ", with a snippet")
+    return [document_text.match_item(match) for match in matches]
+
+
+def _text_freshness(path: Path) -> str | None:
+    from . import document_text
+
+    return document_text.freshness(document_text.text_path(path))
 
 
 def count_matches(path: Path, text: str) -> int:

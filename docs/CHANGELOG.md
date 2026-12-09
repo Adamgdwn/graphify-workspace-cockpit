@@ -6,6 +6,19 @@ changed, or fixed in that chunk.
 
 ---
 
+## Document text, groups A and B: M2 complete (2026-12-09)
+
+- Graphify reads the text of business documents that are on this computer
+  (`.md`, `.txt`, `.csv`, `.html`, `.docx`, `.xlsx`, `.pptx`, `.pdf`) into
+  local state. Cloud-only files are never opened; runs are verified and
+  incremental.
+- Search finds words inside documents after name matches, with a snippet.
+- Documents with the same or nearly the same text show under Overlaps and
+  gaps → Inside one project, grouped by their first two folders.
+- **Scan for changes** reads new and changed documents after the listing;
+  `python -m backend.lookup documents text --verify` does the same.
+- New dependency: `pypdf` 6.21.4 (BSD-3-Clause).
+
 ## Inside one project, and plain folders, part of M2 (2026-12-09)
 
 - Overlaps and gaps has an **Inside one project** list: files repeated

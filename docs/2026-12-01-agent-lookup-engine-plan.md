@@ -2421,7 +2421,42 @@ Plain folders and inside one project, built on Windows on 2026-12-09:
   "Inside one project", grouped by area with the same keep one copy, keep
   both or ignore choices, kept in the decisions file under the project's
   own name.
-- Still in M2: document text groups A and B.
+
+Document text, groups A and B, built on Windows on 2026-12-09. M2 is
+complete with this, waiting for the owner's look:
+
+- `backend/services/document_text.py` reads the text of listed documents
+  that are on this computer: group A (`.md`, `.txt`, `.csv`, `.html` as
+  text; `.docx`, `.xlsx`, `.pptx` from their zipped XML with the standard
+  library) and group B (`.pdf` with `pypdf` 6.21.4, BSD-3-Clause, pinned
+  in `backend/requirements.txt`). Group C (Outlook mail) is not read.
+- Read-only rules: a cloud-only file is never opened (the listing's flag,
+  then the file's attributes again just before reading); a file that no
+  longer matches the listing waits for the next scan; files over 50 MB are
+  recorded as too large; a damaged file is recorded, not fatal. With
+  `--verify` the roots are snapshotted before and after, as the listing
+  scan does. The text is kept in `document-text.sqlite3` in local state,
+  with a full-text index, and never goes into git. Runs are incremental by
+  size and modified time; text of an unchanged file that has since become
+  cloud-only is kept.
+- Search kind `business` lists text matches after the name matches, with
+  a 14-word snippet, for the cockpit and agents alike.
+- Overlaps inside the document folder: the same text (`document_copy`) and
+  most of the wording shared (`document_near`, the near-duplicate rule on
+  the first 60,000 characters). They are written to the lookup index's
+  findings, kept when the code overlap scan replaces its own, and listed
+  under "Inside one project", grouped by the first two folders.
+- The cockpit's **Scan for changes** reads the text of new and changed
+  documents after the listing; `documents text [--verify]` does the same
+  from the command line.
+- First real run: 2,669 documents in 588 seconds, verification clean (805
+  cloud-only files before and after, none downloaded, nothing changed);
+  2,473 with text, 193 without (184 of them PDFs, likely scans), 1 too
+  large, 2 unreadable; 268 not read (cloud-only, or changed since the
+  4-day-old listing). 44.6 million characters, a 64 MB store. A second run
+  took 8 seconds. 396 overlaps: 239 identical, 157 similar. A sample read
+  as real repeats: letter-of-intent revisions, one maintenance schedule in
+  two folders, standards copied into several project folders.
 
 M3 built on Windows on 2026-12-09, waiting for the owner's look:
 
@@ -2770,3 +2805,8 @@ when they are reached.
   passed (four new tests). Frontend build passed. Overlaps and gaps
   checked in a headless browser at 1440 by 900 and 390 wide against the
   real index: 11 projects listed under "Inside one project".
+- 2026-12-09T15:24:04-06:00: M2 document text. Backend suite: 530 passed (seven new tests in
+  `tests/test_document_text.py`, one more assertion on the scan button).
+  Frontend build passed. Real run as recorded under "Document text, groups
+  A and B". Search and Overlaps and gaps checked in a headless browser at
+  1440 by 900 and 390 wide against the real data.

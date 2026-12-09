@@ -17,7 +17,7 @@ const SECTIONS = [
   },
   {
     title: "Overlaps and gaps",
-    body: "Project pairs that share history or files, most shared first. Choose a pair to see which one is kept, what only the other has (features first), and changes made only in the one retiring. Mark each area Bring across, Leave behind or Decide later; your choices are remembered.",
+    body: "Project pairs that share history or files, most shared first. Choose a pair to see which one is kept, what only the other has (features first), and changes made only in the one retiring. Mark each area Bring across, Leave behind or Decide later; your choices are remembered. Below the pairs, Inside one project lists files repeated within one project, and documents in your document folder that have the same or nearly the same text.",
   },
   {
     title: "Stale copies",
@@ -29,7 +29,7 @@ const SECTIONS = [
   },
   {
     title: "Search",
-    body: "One box for your indexed projects (files, functions, headings) and your document listing (file and folder names; document text is not read). Open a project result on the map, or a document's evidence map. Ask, under More, traces what a name calls, what calls it, or how two names connect. Ctrl+K opens Ask.",
+    body: "One box for your indexed projects (files, functions, headings) and your documents: names and folders first, then words inside documents on this computer, with a snippet. Cloud-only files are never opened. Open a project result on the map, or a document's evidence map. Ask, under More, traces what a name calls, what calls it, or how two names connect. Ctrl+K opens Ask.",
   },
   {
     title: "More",

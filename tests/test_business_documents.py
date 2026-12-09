@@ -319,7 +319,9 @@ def test_local_scan_button_verifies_and_preserves_report_on_failure(planted, mon
     assert client.post(scan_url, json={"verify": False}).status_code == 422
     assert client.post(scan_url, headers={"Origin": "https://example.org"}, json={}).status_code == 403
     assert not planted["listing"].exists()
-    assert client.post(scan_url, json={}).json()["documents"] == len(LISTED)
+    first = client.post(scan_url, json={}).json()
+    assert first["documents"] == len(LISTED)
+    assert first["text_read"] >= 1 and "text_error" not in first  # the text of local documents follows the listing
     (planted["org"] / "Council pilot").mkdir()
     _settled(planted["org"])
     assert client.post(scan_url, json={}).status_code == 200

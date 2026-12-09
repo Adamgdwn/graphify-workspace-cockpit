@@ -131,6 +131,12 @@ def area_of(path: str) -> str:
     return kept[0]
 
 
+def document_area(path: str) -> str:
+    """A business document's area: its first two folders, since a document folder's top level is too broad."""
+    parts = PurePosixPath(path).parts[:-1]
+    return "/".join(parts[:2]) or "(top level)"
+
+
 def role_of(area: str, category: str) -> Literal["feature", "support", "docs"]:
     """Whether an area is a feature, support for features (tests, scripts, migrations) or documents."""
     if category == "doc":
@@ -558,11 +564,14 @@ def repo_roots(conn: sqlite3.Connection) -> dict[str, Path]:
 
 
 def overlap_counts(conn: sqlite3.Connection) -> dict[tuple[str, str], Counter]:
-    """Overlap findings per pair of projects, by method; ``(a, a)`` counts those wholly inside ``a``."""
+    """Overlap findings per pair of projects, by method; ``(a, a)`` counts those wholly inside ``a``.
+
+    Folder copies are left out: they are whole copies of a project, which Stale copies answers.
+    """
     repos_by_finding: dict[int, tuple[str, set[str]]] = {}
     for finding_id, method, repo in conn.execute(
             "SELECT f.finding_id, f.method, l.repo FROM findings f JOIN finding_locations l "
-            "ON l.finding_id = f.finding_id WHERE f.kind = 'overlap'"):
+            "ON l.finding_id = f.finding_id WHERE f.kind = 'overlap' AND f.method != ?", (fs.FOLDER_COPY,)):
         repos_by_finding.setdefault(finding_id, (method, set()))[1].add(repo)
     counts: dict[tuple[str, str], Counter] = defaultdict(Counter)
     for method, repos in repos_by_finding.values():
@@ -577,7 +586,7 @@ def overlap_counts(conn: sqlite3.Connection) -> dict[tuple[str, str], Counter]:
 
 def list_pairs(conn: sqlite3.Connection, store: DecisionStore) -> dict:
     """Every pair of indexed projects that share history or overlap, most shared first, and apart from
-    them each project with files that repeat inside it."""
+    them each project or document folder with files that repeat inside it."""
     roots = repo_roots(conn)
     identities = {name: wc.git_identity(root, wc.run_git) for name, root in roots.items()}
     counts = overlap_counts(conn)
@@ -588,7 +597,7 @@ def list_pairs(conn: sqlite3.Connection, store: DecisionStore) -> dict:
     saved = store.load()["pairs"]
     within = [{"project": a, "overlaps": sum(found.values()), "methods": dict(found),
                "decided": len(saved.get(pair_key(a, a), {}).get("items") or {})}
-              for (a, b), found in counts.items() if a == b and a in roots]
+              for (a, b), found in counts.items() if a == b]
     within.sort(key=lambda w: (-w["overlaps"], w["project"]))
     pairs = []
     for a, b in candidates:
@@ -608,12 +617,12 @@ def list_pairs(conn: sqlite3.Connection, store: DecisionStore) -> dict:
 
 def pair_detail(conn: sqlite3.Connection, store: DecisionStore, a: str, b: str) -> dict:
     """How two projects relate, and per relation what lines up, what is missing and the notes."""
+    if a == b:  # a document folder is not in the index's projects, so this comes first
+        return within_detail(conn, store, a)
     roots = repo_roots(conn)
     for name in (a, b):
         if name not in roots:
             raise PairError(f"{name} is not in the lookup index")
-    if a == b:
-        return within_detail(conn, store, a)
     if not (fs.is_git_folder(roots[a]) and fs.is_git_folder(roots[b])):
         return plain_pair_detail(conn, store, a, b, roots)
     side_a, side_b = read_side(a, roots[a]), read_side(b, roots[b])
@@ -638,7 +647,7 @@ def within_detail(conn: sqlite3.Connection, store: DecisionStore, project: str) 
     decisions = store.pair(project, project).get("items") or {}
     return {"a": project, "b": project, "local": {}, "decided": len(decisions),
             "relation": {"kind": "within", "detected": "within", "set_by_owner": False,
-                         "why": "Every copy listed here is inside this one project"},
+                         "why": "Every copy listed here is inside this one project or folder"},
             "shared": within_areas(conn, project, decisions)}
 
 
@@ -778,7 +787,8 @@ def _by_area(items: Iterable[dict], side: str, decisions: Mapping[str, dict]) ->
     by_area: dict[str, list[dict]] = defaultdict(list)
     for item in items:
         first = item[side][0]["path"] if item[side] else ""
-        by_area[area_of(first)].append(item)
+        document = item["method"] in (fs.DOCUMENT_COPY, fs.DOCUMENT_NEAR)
+        by_area[document_area(first) if document else area_of(first)].append(item)
     areas = [{"area": area, "count": len(found), "methods": dict(Counter(i["method"] for i in found)),
               "items": sorted(found, key=lambda i: -i["score"])[:MAX_LISTED],
               "decision": decisions.get(f"area:{area}")} for area, found in by_area.items()]
@@ -790,9 +800,10 @@ def within_areas(conn: sqlite3.Connection, project: str, decisions: Mapping[str,
     """The stored overlap findings whose every copy is inside ``project``, grouped by the first copy's area."""
     rows = conn.execute(
         "SELECT f.finding_id, f.fingerprint, f.method, f.score, l.path, l.start_line FROM findings f "
-        "JOIN finding_locations l ON l.finding_id = f.finding_id WHERE f.kind = 'overlap' AND f.finding_id IN "
-        "(SELECT finding_id FROM finding_locations GROUP BY finding_id HAVING MIN(repo) = ? AND MAX(repo) = ?) "
-        "ORDER BY f.finding_id, l.path", (project, project)).fetchall()
+        "JOIN finding_locations l ON l.finding_id = f.finding_id WHERE f.kind = 'overlap' AND f.method != ? "
+        "AND f.finding_id IN (SELECT finding_id FROM finding_locations GROUP BY finding_id "
+        "HAVING MIN(repo) = ? AND MAX(repo) = ?) ORDER BY f.finding_id, l.path",
+        (fs.FOLDER_COPY, project, project)).fetchall()
     items: dict[int, dict] = {}
     for finding_id, fingerprint, method, score, path, line in rows:
         item = items.setdefault(finding_id, {"fingerprint": fingerprint, "method": method,

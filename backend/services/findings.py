@@ -66,6 +66,9 @@ NEAR_DUPLICATE_SCORE = 0.5  # share of the smaller document's fingerprints
 GIT_TIMEOUT_S = 60
 MAX_FOLDER_FILES = 50_000  # files listed from one plain folder; the walk stops there
 FOLDER_COPY = "folder_copy"  # findings written by the copy scan (working_copies.py), not by this one
+DOCUMENT_COPY = "document_copy"  # documents with the same text, written by document_text.py
+DOCUMENT_NEAR = "document_near"  # documents sharing most of their wording, written by document_text.py
+OTHER_SCANS = (FOLDER_COPY, DOCUMENT_COPY, DOCUMENT_NEAR)  # kept when this scan replaces its findings
 
 Method = Literal["exact_file", "exact_section", "token_clone", "near_duplicate", "semantic"]
 CheckStatus = Literal["pass", "fail", "skip", "unknown"]
@@ -692,7 +695,7 @@ def gap_findings(statuses: dict[tuple[str, str], CheckStatus]) -> list[Finding]:
 def write_findings(conn: sqlite3.Connection, result: ScanResult) -> None:
     """Replace this scan's findings, check results and scan record in one transaction.
 
-    Folder copies (``working_copies.METHOD``) come from the separate copy scan and are kept.
+    Folder copies and document overlaps (``OTHER_SCANS``) come from their own scans and are kept.
     """
     meta = {
         "scanned_at": result.scanned_at,
@@ -703,9 +706,10 @@ def write_findings(conn: sqlite3.Connection, result: ScanResult) -> None:
     }
     conn.execute("BEGIN IMMEDIATE")
     try:
+        kept = ", ".join("?" * len(OTHER_SCANS))
         conn.execute("DELETE FROM finding_locations WHERE finding_id IN "
-                     "(SELECT finding_id FROM findings WHERE method != ?)", (FOLDER_COPY,))
-        conn.execute("DELETE FROM findings WHERE method != ?", (FOLDER_COPY,))
+                     f"(SELECT finding_id FROM findings WHERE method NOT IN ({kept}))", OTHER_SCANS)
+        conn.execute(f"DELETE FROM findings WHERE method NOT IN ({kept})", OTHER_SCANS)
         for table in ("finding_checks", "findings_scan"):
             conn.execute(f"DELETE FROM {table}")
         seen: set[str] = set()

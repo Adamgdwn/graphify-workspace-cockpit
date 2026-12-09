@@ -7,7 +7,7 @@ const DocumentEvidence = lazy(() => import("./DocumentEvidence"));
 
 // One search box for the owner (#search/<words>). It sends the agents' lookup `search` twice through
 // /api/graph/query: once over the indexed projects (code, docs, headings) and once over the business
-// document listing (names and folders only), and shows the two answers as two groups.
+// document listing (names and folders, then the text of documents on this computer), and shows the two answers as two groups.
 
 interface Item { handle: string; symbol: string | null; kind: string | null; note: string | null }
 interface Answer {
@@ -97,7 +97,7 @@ export default function Search({ onEvidenceNavigate }: { onEvidenceNavigate?: (c
   return <div className="gf-page search-page">
     <div className="gf-page-head"><div>
       <h1>Search</h1>
-      <p>One search over your indexed projects (files, functions, headings) and your document listing (file names and folders).</p>
+      <p>One search over your indexed projects (files, functions, headings) and your documents (names and folders first, then the text of documents on this computer).</p>
     </div></div>
     <form role="search" onSubmit={submit}>
       <label className="gf-label" htmlFor="search-text">Search projects and documents</label>

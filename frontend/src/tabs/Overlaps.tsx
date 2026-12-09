@@ -70,6 +70,17 @@ function plural(n: number, word: string): string {
   return `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 }
 
+// How each finding method reads in a count: "3 identical files", "1 similar document".
+const METHOD_WORDS: Record<string, string> = {
+  exact_file: "identical file", exact_section: "identical section", token_clone: "copied code block",
+  near_duplicate: "near-duplicate", semantic: "similar meaning", document_copy: "identical document",
+  document_near: "similar document",
+};
+
+function methodCounts(methods: Record<string, number>): string {
+  return Object.entries(methods).map(([m, n]) => (METHOD_WORDS[m] ? plural(n, METHOD_WORDS[m]) : `${n} ${m.replace(/_/g, " ")}`)).join(", ");
+}
+
 export function Overlaps() {
   const [pairs, setPairs] = useState<PairRow[] | null>(null);
   const [within, setWithin] = useState<WithinRow[]>([]);
@@ -211,7 +222,7 @@ function WithinList({ rows, chosen, onChoose }: { rows: WithinRow[]; chosen: [st
   return (
     <section className="gf-panel" aria-labelledby="within-title">
       <div className="gf-panel-head"><span className="gf-panel-title" id="within-title">Inside one project</span>
-        <span className="overlaps-muted">files that repeat within the same project</span></div>
+        <span className="overlaps-muted">files that repeat within one project or document folder</span></div>
       <table className="overlaps-table">
         <thead><tr><th>Project</th><th>What repeats</th><th className="num">Overlaps</th><th className="num">Decided</th></tr></thead>
         <tbody>
@@ -220,7 +231,7 @@ function WithinList({ rows, chosen, onChoose }: { rows: WithinRow[]; chosen: [st
             return (
               <tr key={w.project} className={selected ? "is-selected" : undefined}>
                 <td><button type="button" className="overlaps-pair" aria-pressed={selected} onClick={() => onChoose(w.project)}>{w.project}</button></td>
-                <td>{Object.entries(w.methods).map(([m, n]) => `${n} ${m.replace("_", " ")}`).join(", ")}</td>
+                <td>{methodCounts(w.methods)}</td>
                 <td className="num">{w.overlaps.toLocaleString()}</td>
                 <td className="num">{w.decided || "—"}</td>
               </tr>
@@ -410,7 +421,7 @@ function Shared({ detail, onDecide }: { detail: PairDetail; onDecide: (item: str
             <div className="overlaps-area-head">
               <div>
                 <strong className="gf-mono">{s.area}</strong>
-                <div className="overlaps-muted">{Object.entries(s.methods).map(([m, n]) => `${n} ${m.replace("_", " ")}`).join(", ")}</div>
+                <div className="overlaps-muted">{methodCounts(s.methods)}</div>
               </div>
               <Choices choices={SEPARATE_CHOICES} current={s.decision} label={`Decision for ${s.area}`} onPick={(d) => onDecide(`area:${s.area}`, d)} />
             </div>
@@ -422,7 +433,7 @@ function Shared({ detail, onDecide }: { detail: PairDetail; onDecide: (item: str
                     {repos.map((repo) => ((item[repo] as { path: string }[]) ?? []).map((loc) => (
                       <span key={repo + loc.path} className="gf-mono" title={`${repo}: ${loc.path}`}>{inside ? "" : `${repo}: `}{shortPath(loc.path)}</span>
                     )))}
-                    <span className="overlaps-muted">{item.method.replace("_", " ")} {item.score.toFixed(2)}</span>
+                    <span className="overlaps-muted">{METHOD_WORDS[item.method] ?? item.method.replace(/_/g, " ")} {item.score.toFixed(2)}</span>
                   </li>
                 ))}
               </ul>
