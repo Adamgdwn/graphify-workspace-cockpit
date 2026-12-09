@@ -2259,6 +2259,23 @@ M1 built on Windows on 2026-12-08, waiting for the owner's look:
   again when such rules change. Still open: the chosen folders' own GitHub
   copies sit on the ring as GitHub points, and the AI button now covers
   the last folder's tick box (row 3).
+- Owner's second look, 2026-12-09: "that looks quite a bit better". M1 is
+  complete.
+
+Order changed by the owner, 2026-12-09. The owner asked how the map gets
+used now that it is in place; nothing they chose so far is a plain folder,
+so M2 would change nothing they see. New order:
+
+1. M3, look at one thing, next: clicking a point, a link or a search
+   result says what it is and what connects it, with file and line.
+2. M5, overlaps as a work list.
+3. From M2, only "building a map writes nothing into the chosen folders",
+   because each build changes files in the owner's website repositories
+   and the cockpit is meant to be read-only toward them.
+4. The rest of M2 (plain folders, document groups A and B), then M4, M6,
+   M7 and M8 as listed.
+
+M3 in progress on Windows, 2026-12-09.
 
 Total about 10 to 14 sessions. The remaining screens of the design guide
 (rows 3 to 8) follow, and the Findings, Decisions, Recommendations and
