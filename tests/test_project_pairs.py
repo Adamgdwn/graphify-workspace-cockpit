@@ -107,7 +107,7 @@ def _store(tmp_path: Path) -> pp.DecisionStore:
     ("src/lib/relationship/types.ts", "relationship"),
     ("src/lib/env.ts", "src/lib"),
     ("src/app/api/public/v1/inquiries/route.ts", "api/public"),
-    ("tests/e2e/journey.spec.ts", "tests/e2e"),
+    ("tests/e2e/flow.spec.ts", "tests/e2e"),
     ("tests/foo.test.ts", "tests"),
     ("docs/2026-08-07-bundle/packets/c1.md", "docs/2026-08-07-bundle"),
     ("backend/services/findings.py", "backend/services"),

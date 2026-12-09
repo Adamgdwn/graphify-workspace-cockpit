@@ -13,6 +13,35 @@ more reliable than reading and searching files, and prove it with a
 measurement. Agents are the primary user. The cockpit UI becomes a client of
 the same lookup service.
 
+## Purpose and scope (owner, 2026-12-09)
+
+Enhanced Graphify is a knowledge tool with two functions:
+
+1. Quick lookups for agents, so they spend fewer tokens finding things
+   across the owner's projects (the lookup service, `python -m
+   backend.lookup`, and its MCP server).
+2. For the owner: where projects and folders overlap, where the gaps are,
+   and what is stale (map slices M1 to M8, the Working Copies stale-copy
+   check, and the Overlaps and gaps screen).
+
+Scope: work in this plan changes only this repository. The tool reads
+other projects and never changes, commits to or merges anything in them.
+Acting on what it shows (bringing a feature across, retiring a project,
+cleaning a folder) is content work in that project, done separately and
+only when the owner asks for it there.
+
+Where each function stands on 2026-12-09:
+
+- Function 1 is built but not yet proven. The Chunk 8 measurement found
+  the service as accurate as plain search at 95% of its tokens, short of
+  the 75% target, so plain search stays the agent default. Its own limits
+  note that deeper questions (impact across many files, large unfamiliar
+  projects) were not tested. No slice since has worked on this function.
+- Function 2: overlaps and gaps between projects (M5) and stale copies
+  (Chunk 16) are built; orphans, committed generated files and unused
+  functions (M6), folders that are not git projects (M2) and "new since
+  last time" (M8) remain.
+
 ## Owner decisions (2026-12-01)
 
 - Do the tune-up and build the lookup engine (audit options 1 and 2).
@@ -2327,12 +2356,14 @@ M3 built on Windows on 2026-12-09, waiting for the owner's look:
 
 Overlaps, gaps and stray folders: owner discussion, 2026-12-09. The owner
 wants a quick reference for where things overlap, where the waste is and
-where the gaps are, and named the case it must handle: Guided AI Labs (the
-final product, `guided-ai-labs-platform`) and Guided AI Journey (the
-project Labs was copied from, which "got out of control"). Labs will take
-the Journey tools the owner selects, then Journey is retired. The tool
-should say where the two line up, what Journey has that Labs lacks, and
-any notes, for this pair and for any pair like it.
+where the gaps are, and named the case it must handle: one of the owner's
+private products (here "the keeper") and the earlier project it was copied
+from (here "the retiring project"), which grew out of control. The keeper
+will take the tools the owner selects from the retiring project, which is
+then retired. The tool should say where the two line up, what the retiring
+project has that the keeper lacks, and any notes, for this pair and for
+any pair like it. (This repository is public: private project names, paths
+and features are kept out of it.)
 
 What the index showed (read only, 2026-12-09):
 
@@ -2342,27 +2373,26 @@ What the index showed (read only, 2026-12-09):
   blocks, 11 near-duplicate documents), so one decision is buried as 696
   rows.
 - The pair is detectable without new reading: the copy scan records each
-  repository's first commits, and the two share theirs. Labs' history
-  stops at Journey commit `d8982e8` (2026-08-06); Labs then copied chosen
-  Journey code across by hand on 2026-09-13, so commit ancestry alone
-  undercounts what Labs holds.
-- Something missing at Journey's path can exist in Labs under another
-  path (for example `operational-alert-email.ts`). Matching must use name
-  and content as well as path.
-- Labs already keeps a hand-made capability register
-  (`docs/2026-10-22-labs-consolidation-plan.md` in the Labs repository):
-  each Journey capability marked retain, restore, defer or retire, with a
-  recorded reason. Several Journey-only files are retired there on
-  purpose (ten unused founder-action wrappers, the local AI runner).
-- Journey's 100 "uncommitted" files are mostly not unsaved work: 56 match
+  repository's first commits, and the two share theirs. The keeper's
+  history splits from the retiring project's in August; chosen code was
+  later copied across by hand, so commit ancestry alone undercounts what
+  the keeper holds.
+- Something missing at the retiring project's path can exist in the
+  keeper under another path. Matching must use name and content as well
+  as path.
+- The keeper already has a hand-made capability register in its own
+  documents: each capability of the retiring project marked retain,
+  restore, defer or retire, with a recorded reason. Several files only in
+  the retiring project are retired there on purpose.
+- The retiring project's 100 "uncommitted" files are mostly not unsaved work: 56 match
   GitHub exactly and most others differ only in line endings, because the
   local copy is 18 commits behind GitHub and the files were copied
   between machines outside git. Only a few notes and one script exist
   nowhere else.
-- Stray folders around the pair: four Labs worktrees (two with
-  uncommitted changes, each with a commit only on this machine), the old
-  Labs site on an unmerged branch, and three July clones of related
-  repositories under `agents/`.
+- Stray folders around the pair: four worktrees of the keeper (two with
+  uncommitted changes, each with a commit only on this machine), an older
+  site on an unmerged branch, and three July clones of related
+  repositories.
 
 Changes this makes to the slices (decided 2026-12-09):
 
@@ -2384,7 +2414,7 @@ Changes this makes to the slices (decided 2026-12-09):
   main home) join M6's stale-copy check, ranked by what could be lost:
   uncommitted or unpushed work first, clean duplicates after. The cockpit
   lists them; it never deletes them.
-- Test case for the M5 build: the Labs and Journey pair must come out as
+- Test case for the M5 build: the keeper and retiring pair must come out as
   one pair with a short list of decisions, matching the capability
   register's open items, and not as 696 rows.
 
@@ -2421,17 +2451,16 @@ M5 built on Windows on 2026-12-09, waiting for the owner's look:
 - The screen: Overlaps and gaps, `#overlaps` (or `#overlaps/A/B`), in the
   new look (design guide row 10). The map's folder panel links each
   overlapping folder to its pair.
-- On the owner's index (14 projects): 25 pairs in about 1 s; Labs and
-  Journey in about 3 s. They came out as one copied pair, keeper Labs
-  (389 commits since the split against Journey's 56), 637 files lining up
-  and 18 areas only in Journey, led by the founder-action wrappers, the
-  engagement room, `/ways-to-work-together`, the adoption infographics and
-  `/engage`, each shown with the line of the Labs capability register
-  that covers it. It also found two Journey marketing notes that existed
-  only on this machine, missed by the hand check; they were copied into
-  Labs (Labs PR 92). 25 new tests; 517 backend tests pass.
+- On the owner's index (14 projects): 25 pairs in about 1 s; the test
+  pair in about 3 s. It came out as one copied pair with the right keeper
+  (389 commits since the split against 56), 637 files lining up and 18
+  areas only in the retiring project, features first, each shown with the
+  line of the keeper's capability register that covers it. It also found
+  two notes that existed only on this machine, missed by the hand check;
+  the owner had them copied into the keeper. 25 new tests; 517 backend
+  tests pass.
 - Not yet: "new since the baseline" (M8 covers progress); behaviour that
-  files cannot show, such as a route Labs keeps but redirects; plain
+  files cannot show, such as a route the keeper keeps but redirects; plain
   folders (M2). Separate pairs list the stored findings only.
 
 Total about 10 to 14 sessions. The remaining screens of the design guide

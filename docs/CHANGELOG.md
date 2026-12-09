@@ -10,8 +10,7 @@ changed, or fixed in that chunk.
 
 - Overlap findings are now grouped by pair of projects, so two projects that
   share hundreds of files are one decision, not hundreds of rows. On the
-  owner's index, Guided AI Labs and Guided AI Journey went from 696 rows to
-  18 areas.
+  owner's index, one copied pair went from 696 rows to 18 areas.
 - How a pair relates comes from git: a shared GitHub address means copies
   of one project; a shared first commit means one was started from the
   other, and the side with more commits since they split is suggested as
