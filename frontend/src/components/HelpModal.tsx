@@ -9,7 +9,7 @@ interface HelpModalProps {
 const SECTIONS = [
   {
     title: "What Graphify does",
-    body: "It reads your projects and documents and shows where they overlap, what only one of them has, and which copies have gone stale, so you can decide what to keep. Your agents use the same index for quick lookups. Graphify reports only: it does not move, merge or delete your files. One exception is being removed: building a code map still writes a graphify-out folder inside each chosen folder.",
+    body: "It reads your projects and documents and shows where they overlap, what only one of them has, and which copies have gone stale, so you can decide what to keep. Your agents use the same index for quick lookups. Graphify reports only: it does not move, merge or delete your files, and building a code map writes nothing into the folders you choose.",
   },
   {
     title: "Start here",

@@ -35,7 +35,7 @@ On Windows PowerShell use `npm.cmd` in both commands. Open [Start here](http://1
 
 For your own data, start the [regular cockpit](#quick-start-one-command). The Windows desktop shortcut opens [My workspace](http://localhost:5173/?workspace#start). It says what Graphify does, has one search box over your projects and document names, and shows the two jobs it does for you: **Overlaps and gaps** between projects and **Stale copies**, each with a count and a link, plus how old the last document scan is. Saved evidence maps are under **More → Evidence maps**. A new installation offers document setup from the same page.
 
-For the separate code map, choose **Choose code folders**, select a suggested parent folder or paste a local code folder path, then choose **Inspect Folder**. Check the folders to include and choose **Generate Map**. Graphify saves the selection. Use **Open code map** to revisit it.
+For the separate code map, choose **Choose code folders**, select a suggested parent folder or paste a local code folder path, then choose **Inspect Folder**. Check the folders to include and choose **Generate Map**. Graphify saves the selection. Building the map writes nothing into the chosen folders: each folder's graph and cache go to `graph-builds/` in the state directory (`workspace/state/` by default). Use **Open code map** to revisit it.
 
 To use My workspace for existing bookmarks to the regular install, set `VITE_WORKSPACE_HOME=true` in `frontend/.env.production.local` and rebuild the frontend. Only the display preference goes in this file. The backend reads personal evidence from local state when you open a map.
 

@@ -121,11 +121,14 @@ def run_graphify_update(
     *,
     cwd: str | Path | None = None,
     timeout: int = 300,
+    out_dir: str | Path | None = None,
 ) -> GraphifyCommandResult:
+    """Build ``target``'s code graph; with ``out_dir`` every file Graphify writes goes there."""
     return _run_graphify(
         ["update", str(target), "--no-cluster"],
         cwd=cwd,
         timeout=timeout,
+        out_dir=out_dir,
     )
 
 
@@ -140,6 +143,7 @@ def run_graphify_extract(
     api_timeout: int = 600,
     max_concurrency: int = 2,
     no_cluster: bool = True,
+    out_dir: str | Path | None = None,
 ) -> GraphifyCommandResult:
     args = ["extract", str(target), "--backend", backend]
     if model:
@@ -152,7 +156,7 @@ def run_graphify_extract(
         args.extend(["--api-timeout", str(api_timeout)])
     if no_cluster:
         args.append("--no-cluster")
-    return _run_graphify(args, cwd=cwd, timeout=timeout)
+    return _run_graphify(args, cwd=cwd, timeout=timeout, out_dir=out_dir)
 
 
 def run_graphify_merge(
@@ -172,8 +176,14 @@ def _run_graphify(
     cwd: str | Path | None = None,
     timeout: int,
     check: bool = True,
+    out_dir: str | Path | None = None,
 ) -> GraphifyCommandResult:
+    """Run Graphify. ``out_dir`` sets ``GRAPHIFY_OUT``, which Graphify reads for its
+    graph, cache and manifest, so nothing is written into the folder being read."""
     prefix = _graphify_launch_prefix(executable)
+    env = None
+    if out_dir is not None:
+        env = {**os.environ, "GRAPHIFY_OUT": str(Path(out_dir).resolve())}
     display_command = [executable, *[str(arg) for arg in args]]
     if prefix is None:
         raise GraphifyServiceError(
@@ -190,6 +200,7 @@ def _run_graphify(
             capture_output=True,
             text=True,
             timeout=timeout,
+            env=env,
         )
     except subprocess.TimeoutExpired as exc:
         raise GraphifyServiceError(

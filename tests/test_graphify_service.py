@@ -19,6 +19,11 @@ def _disable_graphify_module(monkeypatch) -> None:
     )
 
 
+@pytest.fixture(autouse=True)
+def _graph_builds_in_tmp(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(main, "GRAPH_BUILDS_DIR", tmp_path / "builds")
+
+
 def test_graphify_status_reports_missing_cli(monkeypatch) -> None:
     _disable_graphify_module(monkeypatch)
     monkeypatch.setattr(service.shutil, "which", lambda _name: None)
@@ -104,6 +109,23 @@ def test_run_graphify_update_maps_timeout(monkeypatch, tmp_path: Path) -> None:
 
     assert exc.value.code == service.GRAPHIFY_TIMEOUT
     assert exc.value.status_code == 504
+
+
+def test_run_graphify_update_sends_output_outside_the_folder(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(service.shutil, "which", lambda _name: "/usr/bin/graphify")
+    seen: list[dict | None] = []
+
+    def fake_run(*_args, **kwargs):
+        seen.append(kwargs.get("env"))
+        return subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(service.subprocess, "run", fake_run)
+
+    service.run_graphify_update(tmp_path, cwd=tmp_path)
+    service.run_graphify_update(tmp_path, cwd=tmp_path, out_dir=tmp_path / "elsewhere")
+
+    assert seen[0] is None
+    assert seen[1]["GRAPHIFY_OUT"] == str((tmp_path / "elsewhere").resolve())
 
 
 def test_run_graphify_update_maps_command_failure(monkeypatch, tmp_path: Path) -> None:
@@ -230,7 +252,7 @@ def test_rebuild_without_workspace_scope_keeps_local_repo_fallback(monkeypatch, 
 
     calls: list[tuple[str, str]] = []
 
-    def fake_run_graphify_update(target, *, cwd=None, timeout=300):
+    def fake_run_graphify_update(target, *, cwd=None, timeout=300, out_dir=None):
         calls.append((str(target), str(cwd)))
         return service.GraphifyCommandResult(["graphify", "update"], 0, "", "")
 
@@ -281,10 +303,10 @@ def test_rebuild_with_workspace_scope_scans_and_activates_filtered_graph(
 
     calls: list[tuple[str, str]] = []
 
-    def fake_run_graphify_update(target, *, cwd=None, timeout=300):
+    def fake_run_graphify_update(target, *, cwd=None, timeout=300, out_dir=None):
         scan_root = Path(cwd)
         calls.append((str(target), str(scan_root)))
-        graph_path = scan_root / "graphify-out" / "graph.json"
+        graph_path = Path(out_dir) / "graph.json"
         graph_path.parent.mkdir(parents=True, exist_ok=True)
         graph_path.write_text(json.dumps({
             "nodes": [
@@ -304,6 +326,8 @@ def test_rebuild_with_workspace_scope_scans_and_activates_filtered_graph(
     main._run_rebuild()
 
     assert calls == [(str(app), str(app))]
+    assert sorted(path.name for path in (app / "graphify-out").iterdir()) == ["cache"]  # the folder's own, untouched
+    assert main._graph_build_dir(app).parent == tmp_path / "builds"
     active_path = json.loads(settings_file.read_text())["graph_path"]
     assert active_path == str(repo_root / "graphify-out" / "merged-graph.json")
     active_graph = json.loads(Path(active_path).read_text())
@@ -367,7 +391,7 @@ def test_scoped_rebuild_elevates_when_local_decider_requests_it(
     update_calls: list[tuple[str, str]] = []
     extract_calls: list[tuple[str, str, str, str]] = []
 
-    def fake_run_graphify_update(target, *, cwd=None, timeout=300):
+    def fake_run_graphify_update(target, *, cwd=None, timeout=300, out_dir=None):
         update_calls.append((str(target), str(cwd)))
         return service.GraphifyCommandResult(["graphify", "update"], 0, "", "")
 
@@ -382,9 +406,10 @@ def test_scoped_rebuild_elevates_when_local_decider_requests_it(
         api_timeout=600,
         max_concurrency=2,
         no_cluster=True,
+        out_dir=None,
     ):
         extract_calls.append((str(target), str(cwd), backend, model or ""))
-        graph_path = Path(cwd) / "graphify-out" / "graph.json"
+        graph_path = Path(out_dir) / "graph.json"
         graph_path.parent.mkdir(parents=True, exist_ok=True)
         graph_path.write_text(json.dumps({
             "nodes": [{"id": "keep", "label": "main.py", "source_file": "src/main.py"}],
@@ -1241,10 +1266,10 @@ def test_scoped_rebuild_reads_utf8_graphs_and_reports_skipped_folders(monkeypatc
     monkeypatch.setattr(main, "SETTINGS_FILE", state_dir / "settings.json")
     monkeypatch.setattr(main, "_REBUILD_STATUS", {"status": "idle", "last_run": None})
 
-    def fake_run_graphify_update(target, *, cwd=None, timeout=300):
+    def fake_run_graphify_update(target, *, cwd=None, timeout=300, out_dir=None):
         scan_root = Path(cwd)
         if scan_root == site:
-            graph_path = scan_root / "graphify-out" / "graph.json"
+            graph_path = Path(out_dir) / "graph.json"
             graph_path.parent.mkdir(parents=True)
             graph = {"nodes": [{"id": "page", "label": "“Welcome” page", "source_file": "page.md"}], "links": []}
             graph_path.write_bytes(json.dumps(graph, ensure_ascii=False).encode("utf-8"))
@@ -1254,6 +1279,7 @@ def test_scoped_rebuild_reads_utf8_graphs_and_reports_skipped_folders(monkeypatc
 
     main._run_rebuild()
 
+    assert not (site / "graphify-out").exists()
     assert main._REBUILD_STATUS["status"] == "complete"
     merged = json.loads((repo_root / "graphify-out" / "merged-graph.json").read_text(encoding="utf-8"))
     assert [node["label"] for node in merged["nodes"]] == ["“Welcome” page"]

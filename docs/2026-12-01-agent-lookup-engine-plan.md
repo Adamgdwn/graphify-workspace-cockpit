@@ -2385,6 +2385,24 @@ the rest under More; one search runs the lookup `search` over the projects
 and over the document listing and shows both; help is rewritten. Item 3 is
 next.
 
+Item 3 built on Windows on 2026-12-09: building a map writes nothing into
+the chosen folders. Graphify reads the `GRAPHIFY_OUT` environment variable
+for its graph, cache and manifest, so the cockpit sets it to
+`<state>/graph-builds/<folder name>-<path hash>/` for each chosen folder
+(`_graph_build_dir` in `backend/main.py`, `out_dir` in
+`backend/services/graphify_service.py`). The default rebuild of the cockpit
+itself, used only when no folders are chosen, still builds into its own
+git-ignored `graphify-out`. Checked: a test build with the variable set
+gave the same nodes, links and `source_file` values as a normal build, and
+left the source folder unchanged; a real map build of the owner's one
+chosen folder left every file and timestamp in it unchanged, and the map
+still loads with its kept layout. `graphify-out` folders left by earlier
+builds are not removed: the cockpit does not delete the owner's files, and
+two website projects commit theirs. The per-repository graphs the agent
+lookup index reads are still built by each repository's own hooks; this
+change does not touch them. Next: the rest of M2 (plain folders, document
+groups A and B).
+
 M3 built on Windows on 2026-12-09, waiting for the owner's look:
 
 - `backend/services/map_about.py` answers from the graph alone:
@@ -2722,3 +2740,9 @@ when they are reached.
   subscription login (no API key set), 0 errors, 0 denials; harness summary
   and verdict as recorded under Chunk 8b. Harness tests: 10 passed. The
   question file and transcripts stay in git-ignored local state.
+- 2026-12-09T14:07:35-06:00: M2 item 3, map builds write nothing into the
+  chosen folders. Backend suite: 519 passed (one new test for the output
+  setting; three rebuild tests now check the folder is untouched). A real
+  rebuild through the running cockpit completed with no skipped folders;
+  a file listing with modification times of the chosen folder was the same
+  before and after, and its git status unchanged.

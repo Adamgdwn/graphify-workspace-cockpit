@@ -43,6 +43,8 @@ SESSIONS_DIR = WORKSPACE_STATE / "sessions"
 SETTINGS_FILE = WORKSPACE_STATE / "settings.json"
 DECISIONS_FILE = WORKSPACE_STATE / "decisions.json"
 GRAPHS_DIR = WORKSPACE_STATE / "graphs"
+# Each chosen folder's map build, kept here so a build writes nothing into the folder.
+GRAPH_BUILDS_DIR = WORKSPACE_STATE / "graph-builds"
 DEVICES_FILE = WORKSPACE_STATE / "devices.json"
 CONNECTORS_DIR = WORKSPACE_STATE / "connectors"
 CLUSTER_SELECTION_FILE = WORKSPACE_STATE / "cluster-selection.json"

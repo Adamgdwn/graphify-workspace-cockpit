@@ -6,6 +6,16 @@ changed, or fixed in that chunk.
 
 ---
 
+## Map builds write nothing into the chosen folders, part of M2 (2026-12-09)
+
+- Building the code map no longer creates a `graphify-out` folder inside
+  each chosen folder. Each folder's graph, cache and manifest are kept in
+  the cockpit's state under `graph-builds/`, through Graphify's
+  `GRAPHIFY_OUT` setting. The graph itself is unchanged.
+- `graphify-out` folders from earlier builds are left in place; delete them
+  yourself if you no longer want them, except where a project commits its own.
+- Help no longer lists this as an exception to "reports only".
+
 ## Front door: home, menu, one search, help (2026-12-09)
 
 - The home says what Graphify does and shows the owner's two jobs: project

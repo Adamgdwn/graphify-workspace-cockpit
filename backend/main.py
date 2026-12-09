@@ -191,6 +191,7 @@ SESSIONS_DIR = _config.SESSIONS_DIR
 SETTINGS_FILE = _config.SETTINGS_FILE
 DECISIONS_FILE = _config.DECISIONS_FILE
 GRAPHS_DIR = _config.GRAPHS_DIR
+GRAPH_BUILDS_DIR = _config.GRAPH_BUILDS_DIR
 DEVICES_FILE = _config.DEVICES_FILE
 CONNECTORS_DIR = _config.CONNECTORS_DIR
 CLUSTER_SELECTION_FILE = _config.CLUSTER_SELECTION_FILE
@@ -3291,11 +3292,24 @@ def _decide_rebuild_route(scan_roots: list[Path], profile: dict | None) -> dict:
         }
 
 
+def _graph_build_dir(folder: str | Path) -> Path:
+    """Where a chosen folder's graph is built: the cockpit's own state, never the folder.
+
+    The folder name keeps the directory readable; the hash of the full path keeps two
+    folders with the same name apart.
+    """
+    resolved = Path(folder).expanduser().resolve()
+    digest = hashlib.sha256(os.path.normcase(str(resolved)).encode("utf-8")).hexdigest()[:12]
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-", resolved.name).strip("-.")[:40] or "folder"
+    return GRAPH_BUILDS_DIR / f"{name}-{digest}"
+
+
 def _run_graphify_rebuild_command(
     target: str | Path,
     *,
     cwd: str | Path,
     route: dict,
+    out_dir: Path | None = None,
 ) -> GraphifyCommandResult:
     if route.get("route") == "elevated":
         return run_graphify_extract(
@@ -3308,8 +3322,9 @@ def _run_graphify_rebuild_command(
             api_timeout=GRAPH_ESCALATION_API_TIMEOUT,
             max_concurrency=GRAPH_ESCALATION_MAX_CONCURRENCY,
             no_cluster=True,
+            out_dir=out_dir,
         )
-    return run_graphify_update(target, cwd=cwd, timeout=300)
+    return run_graphify_update(target, cwd=cwd, timeout=300, out_dir=out_dir)
 
 
 def _dedupe_raw_graphify_node_ids(graph: dict) -> dict:
@@ -3459,8 +3474,9 @@ def _run_scoped_rebuild(profile: dict, repo_root: Path, route: dict) -> list[str
     removed_node_count = 0
     for index, scan_root in enumerate(scan_roots, start=1):
         try:
-            _run_graphify_rebuild_command(str(scan_root), cwd=scan_root, route=route)
-            source_graph_path = scan_root / "graphify-out" / "graph.json"
+            build_dir = _graph_build_dir(scan_root)
+            _run_graphify_rebuild_command(str(scan_root), cwd=scan_root, route=route, out_dir=build_dir)
+            source_graph_path = build_dir / "graph.json"
             if not source_graph_path.exists():
                 scan_errors.append(f"{scan_root.name}: no graph.json produced")
                 continue
@@ -3539,8 +3555,9 @@ def _run_rebuild() -> None:
             scan_errors: list[str] = []
             for d in scan_dirs:
                 try:
-                    _run_graphify_rebuild_command(d, cwd=d, route=route)
-                    candidate = Path(d) / "graphify-out" / "graph.json"
+                    build_dir = _graph_build_dir(d)
+                    _run_graphify_rebuild_command(d, cwd=d, route=route, out_dir=build_dir)
+                    candidate = build_dir / "graph.json"
                     if candidate.exists():
                         graph_paths.append(str(candidate))
                 except GraphifyServiceError as exc:
