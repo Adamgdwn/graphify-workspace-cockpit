@@ -78,7 +78,7 @@ MACHINE_PREFILTER = ("Windows", "Mac", "Linux")
 ONEDRIVE_PREFILTER = ("OneDrive",)
 GITHUB_PREFILTER = ("github.com",)
 # Raise when the matching rules change, so kept results are read again.
-OUTSIDE_RULES_VERSION = 3
+OUTSIDE_RULES_VERSION = 4
 
 
 @dataclass(frozen=True)
@@ -133,15 +133,22 @@ class Connection:
     mentions: int = 0
     files: set[str] = field(default_factory=set)
     evidence: list[dict] = field(default_factory=list)
+    # Mentions by the top folder of the file they are in ("" for files at the
+    # top), so a map of one project can start each link at the right part.
+    by_folder: dict[str, int] = field(default_factory=dict)
 
     def add(self, file: str, line: int, *, project: str | None = None) -> None:
         self.mentions += 1
         self.files.add(f"{project}/{file}" if project else file)
-        if len(self.evidence) < EVIDENCE_LIMIT:
-            item = {"file": file, "line": line}
-            if project:
-                item["project"] = project
-            self.evidence.append(item)
+        if project is None:
+            # Evidence is kept per top folder, so each part of the project has its own examples.
+            folder = _top_folder(file)
+            kept = self.by_folder.get(folder, 0)
+            self.by_folder[folder] = kept + 1
+            if kept < EVIDENCE_LIMIT:
+                self.evidence.append({"file": file, "line": line})
+        elif len(self.evidence) < EVIDENCE_LIMIT:
+            self.evidence.append({"file": file, "line": line, "project": project})
 
     def to_dict(self) -> dict:
         data = {
@@ -158,6 +165,11 @@ class Connection:
             data["local_project"] = self.local_project
         if self.from_remote:
             data["from_remote"] = True
+        if self.by_folder:
+            data["by_folder"] = {
+                folder: {"mentions": count, "files": sum(1 for file in self.files if _top_folder(file) == folder)}
+                for folder, count in sorted(self.by_folder.items())
+            }
         return data
 
 
@@ -165,6 +177,11 @@ class Connection:
 class Hidden:
     connections: set[tuple[str, str, str]] = field(default_factory=set)
     mentions: int = 0
+
+
+def _top_folder(file: str) -> str:
+    """The first folder of a path inside a project, or "" for a file at its top."""
+    return file.split("/", 1)[0] if "/" in file else ""
 
 
 def _squash(name: str) -> str:

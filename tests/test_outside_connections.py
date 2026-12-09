@@ -110,6 +110,8 @@ def test_outside_connections_reads_both_directions_and_hides_archive(tmp_path: P
     notes = links[("project", "notes", "mentions")]
     assert notes["mentions"] == 1
     assert notes["evidence"] == [{"file": "README.md", "line": 3}]
+    # Mentions are also counted by the top folder they are in ("" for the top), for a map of one folder's parts.
+    assert notes["by_folder"] == {"": {"mentions": 1, "files": 1}}
     assert ("project", "agents", "mentions") not in links
 
     # Other projects that mention this one, by folder name or GitHub name.

@@ -68,7 +68,7 @@ def test_outside_points_merge_by_target_and_start_at_the_matching_point() -> Non
                     {"kind": "machine", "target": "Mac", "direction": "mentions", "mentions": 2, "files": 1,
                      "evidence": [{"file": "README.md", "line": 2}]},
                     {"kind": "project", "target": "Site Builder", "direction": "mentioned_by", "mentions": 5,
-                     "files": 2, "evidence": [{"file": f"d{i}.md", "line": i} for i in range(6)]},
+                     "files": 2, "evidence": [{"file": f"d{i}.md", "line": i} for i in range(12)]},
                 ],
                 "hidden_archive": {"connections": 1, "mentions": 4},
                 "errors": [],
@@ -89,10 +89,42 @@ def test_outside_points_merge_by_target_and_start_at_the_matching_point() -> Non
     mac = result["points"][1]
     assert mac["mentions"] == 3
     assert [link["from"] for link in mac["links"]] == ["repo-1", None]
-    assert len(result["points"][0]["links"][0]["evidence"]) == 3
+    assert len(result["points"][0]["links"][0]["evidence"]) == 10
     assert all(math.isclose(math.hypot(p["position"][0], p["position"][2]), 1.6, abs_tol=1e-3) for p in result["points"])
     assert result["hidden_archive"] == {"connections": 1, "mentions": 4}
     assert result["errors"] == [{"project": "Notes", "error": "timeout"}]
+
+
+def test_a_one_folder_map_starts_each_outside_link_at_the_part_that_makes_it() -> None:
+    # The map shows the parts of one chosen folder, so no point is the folder itself.
+    outside = {"projects": [{"name": "01. Bridge Tool", "connections": [
+        {"kind": "project", "target": "Site Builder", "direction": "mentions", "mentions": 6, "files": 4,
+         "by_folder": {"": {"mentions": 1, "files": 1}, "docs": {"mentions": 4, "files": 2},
+                       "tmp": {"mentions": 1, "files": 1}},
+         "evidence": [{"file": "README.md", "line": 3}, {"file": "docs/a.md", "line": 1},
+                      {"file": "docs/b.md", "line": 9}, {"file": "tmp/x.md", "line": 2}]},
+        {"kind": "project", "target": "Site Builder", "direction": "mentioned_by", "mentions": 2, "files": 1,
+         "evidence": [{"file": "links.md", "line": 1, "project": "Site Builder"}]},
+        {"kind": "machine", "target": "Mac", "direction": "mentions", "mentions": 1, "files": 1,
+         "by_folder": {"docs": {"mentions": 1, "files": 1}}, "evidence": [{"file": "docs/a.md", "line": 4}]},
+    ]}]}
+    labels = {"docs": "docs", "app": "app", "__workspace_docs__": "Workspace Docs"}
+
+    result = outside_points(outside, labels)
+
+    site = next(p for p in result["points"] if p["label"] == "Site Builder")
+    assert site["mentions"] == 8
+    links = [(link["from"], link["direction"], link["mentions"], link["files"]) for link in site["links"]]
+    # A part the map does not show ("tmp") and a mention of the whole folder start at the centre (None).
+    assert links == [
+        ("docs", "mentions", 4, 2),
+        ("__workspace_docs__", "mentions", 1, 1),
+        (None, "mentions", 1, 1),
+        (None, "mentioned_by", 2, 1),
+    ]
+    assert [item["file"] for item in site["links"][0]["evidence"]] == ["docs/a.md", "docs/b.md"]
+    mac = next(p for p in result["points"] if p["label"] == "Mac")
+    assert [(link["from"], link["mentions"]) for link in mac["links"]] == [("docs", 1)]
 
 
 def test_outside_points_count_this_machine_instead_of_drawing_it() -> None:

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "../api/client";
 import type { ActiveCockpitContext, ActiveCockpitContextHandler } from "../domain/cockpitContext";
 import { ItemAbout, LinkAbout, PointAbout, type About, type AboutActions, type ItemRef } from "../map3d/AboutPanels";
-import { MapScene, type LinkEnds, type SceneLabel, type SceneLink, type ScenePoint } from "../map3d/scene";
+import { MAP_CENTRE, MapScene, type LinkEnds, type SceneLabel, type SceneLink, type ScenePoint } from "../map3d/scene";
 import "../map3d/map3d.css";
 
 type SpacePoint = {
@@ -240,7 +240,8 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
         outside: true,
       });
       for (const link of o.links) {
-        if (link.from) links.push({ source: link.from, target: o.id, strength: 0.6, outside: true, color: OUTSIDE_COLORS[o.kind] });
+        // A link with no part to start from belongs to the chosen folder as a whole: it starts at the centre.
+        links.push({ source: link.from ?? MAP_CENTRE, target: o.id, strength: 0.6, outside: true, color: OUTSIDE_COLORS[o.kind] });
       }
     }
     for (const link of betweenShown) {
@@ -409,6 +410,11 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
 
   const selectedPoint = space?.points.find((p) => p.id === selected) ?? null;
   const selectedOutside = outsideShown.find((p) => p.id === selected) ?? null;
+  /** ", docs" when a ring link starts at one part of the chosen folder rather than the folder's own point. */
+  const partName = (link: OutsideLink) => {
+    const part = link.from ? space?.points.find((p) => p.id === link.from)?.label : null;
+    return part && part !== link.project ? `, ${part}` : "";
+  };
   const selectedBetween = selectedLink
     ? betweenShown.find((b) => (b.source === selectedLink.source && b.target === selectedLink.target)
       || (b.source === selectedLink.target && b.target === selectedLink.source)) ?? null
@@ -624,7 +630,7 @@ export function Map3D({ activeContext, onActiveContextChange }: Props) {
                 <div className="map3d-outside-link" key={`${link.project}-${link.direction}-${index}`}>
                   <p>
                     {link.direction === "mentions"
-                      ? <><strong>{link.project}</strong> mentions it {plural(link.mentions, "time")} in {plural(link.files, "file")}.</>
+                      ? <><strong>{link.project}{partName(link)}</strong> mentions it {plural(link.mentions, "time")} in {plural(link.files, "file")}.</>
                       : <>It mentions <strong>{link.project}</strong> {plural(link.mentions, "time")} in {plural(link.files, "file")}.</>}
                   </p>
                   <ul className="map3d-evidence">

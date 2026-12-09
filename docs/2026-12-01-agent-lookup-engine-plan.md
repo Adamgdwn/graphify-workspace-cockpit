@@ -2318,8 +2318,12 @@ M3 built on Windows on 2026-12-09, waiting for the owner's look:
   naming that project in 65 files were counted in 12, a shortcut to the
   maintained application was skipped, and one project showed as six
   points (its folder, its GitHub address and four worktrees). The rules
-  above were corrected (outside rules version 3); this is a fix to M1's
-  ring, not a new slice.
+  above were corrected (outside rules version 4); this is a fix to M1's
+  ring, not a new slice. On a one-folder scope the ring's links also had no
+  point to start from (the "Known" note under M1): each mention now carries
+  its count by top folder (`by_folder`), so it starts at the part whose
+  files hold it, and a mention of the whole folder by another project
+  starts at the map's centre.
 
 Total about 10 to 14 sessions. The remaining screens of the design guide
 (rows 3 to 8) follow, and the Findings, Decisions, Recommendations and

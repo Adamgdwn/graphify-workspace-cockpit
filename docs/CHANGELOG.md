@@ -19,6 +19,12 @@ changed, or fixed in that chunk.
   level.
 - A GitHub address of a project on this computer counts as that project, so
   the project appears once on the ring instead of twice.
+- With one chosen folder, the map's points are its parts, so outside links
+  had nothing to start from and were not drawn. Each mention the folder makes
+  now starts at the part whose files hold it (for example docs or the top
+  files), with that part's own count and examples; a mention of the folder as
+  a whole, made by another project, starts at the centre of the map.
+- A ring link's panel lists up to 10 file:line examples, up from 3.
 
 ## Click anything on the 3D map to see what connects it, slice M3 (2026-12-09)
 

@@ -27,7 +27,8 @@ GROUP_RADIUS = 0.12
 KEPT_LAYOUTS = 24
 OUTSIDE_RING_RADIUS = 1.6
 OUTSIDE_KIND_ORDER = ("project", "github", "machine", "onedrive")
-EVIDENCE_PER_LINK = 3
+EVIDENCE_PER_LINK = 10
+WORKSPACE_DOCS = "__workspace_docs__"  # the map's point for files at the top of a folder
 # platform.system() names, as the outside scan names machines.
 MACHINE_NAMES = {"Windows": "Windows", "Darwin": "Mac", "Linux": "Linux"}
 
@@ -201,8 +202,10 @@ def outside_points(outside: Mapping, point_labels: Mapping[str, str], machine: s
     """The scope's outside connections as points on a ring around the map.
 
     ``point_labels`` maps each map point's id to its label. A chosen project
-    whose name matches a point links from that point; otherwise its links
-    start at the centre of the map (``from`` is null). Two kinds of mention
+    whose name matches a point links from that point. Otherwise the map shows
+    the parts of one project: a mention it makes links from the part whose
+    files hold it (by the connection's ``by_folder``), and the rest start at
+    the centre of the map (``from`` is null). Two kinds of mention
     are not outside and stay off the ring:
 
     - a chosen folder naming another chosen folder becomes one entry in
@@ -247,18 +250,8 @@ def outside_points(outside: Mapping, point_labels: Mapping[str, str], machine: s
                     "links": [],
                 },
             )
-            mentions = int(connection.get("mentions") or 0)
-            entry["mentions"] += mentions
-            entry["links"].append(
-                {
-                    "from": start,
-                    "project": project.get("name"),
-                    "direction": connection.get("direction"),
-                    "mentions": mentions,
-                    "files": int(connection.get("files") or 0),
-                    "evidence": list(connection.get("evidence") or [])[:EVIDENCE_PER_LINK],
-                }
-            )
+            entry["mentions"] += int(connection.get("mentions") or 0)
+            entry["links"].extend(_ring_links(start, project.get("name"), connection, point_labels, by_label))
     order = {kind: rank for rank, kind in enumerate(OUTSIDE_KIND_ORDER)}
     ranked = sorted(
         merged.values(),
@@ -274,6 +267,56 @@ def outside_points(outside: Mapping, point_labels: Mapping[str, str], machine: s
         "this_machine": home,
         "between": sorted(between.values(), key=lambda b: (-b["mentions"], b["source"], b["target"])),
     }
+
+
+def _top_folder(file: str) -> str:
+    return file.split("/", 1)[0] if "/" in file else ""
+
+
+def _part_of(folder: str, point_labels: Mapping[str, str], by_label: Mapping[str, str]) -> str | None:
+    """The map point for a top folder of the one project the map shows ("" is its top-level files)."""
+    if not folder:
+        return WORKSPACE_DOCS if WORKSPACE_DOCS in point_labels else None
+    return folder if folder in point_labels else by_label.get(folder.casefold())
+
+
+def _ring_links(
+    start: str | None,
+    project: object,
+    connection: Mapping,
+    point_labels: Mapping[str, str],
+    by_label: Mapping[str, str],
+) -> list[dict]:
+    """One connection as ring links: from its folder's point, or split by the parts holding the mentions."""
+    evidence = list(connection.get("evidence") or [])
+
+    def link(origin: str | None, mentions: int, files: int, items: list) -> dict:
+        return {
+            "from": origin,
+            "project": project,
+            "direction": connection.get("direction"),
+            "mentions": mentions,
+            "files": files,
+            "evidence": items[:EVIDENCE_PER_LINK],
+        }
+
+    mentions = int(connection.get("mentions") or 0)
+    files = int(connection.get("files") or 0)
+    by_folder = connection.get("by_folder") or {}
+    if start is not None or not by_folder:
+        return [link(start, mentions, files, evidence)]
+    parts: dict[str | None, tuple[int, int, list]] = {}
+    for folder, counts in by_folder.items():
+        origin = _part_of(str(folder), point_labels, by_label)
+        held = [item for item in evidence if _top_folder(str(item.get("file") or "")) == folder]
+        total, in_files, items = parts.get(origin, (0, 0, []))
+        parts[origin] = (total + int(counts["mentions"]), in_files + int(counts["files"]), items + held)
+    if len(parts) == 1:
+        return [link(next(iter(parts)), mentions, files, evidence)]
+    return [
+        link(origin, count, in_files, items)
+        for origin, (count, in_files, items) in sorted(parts.items(), key=lambda kv: -kv[1][0])
+    ]
 
 
 def _add_between(between: dict, start: str, inside: str, project: object, connection: Mapping) -> None:

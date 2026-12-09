@@ -26,6 +26,10 @@ export type SceneLink = {
 
 export type LinkEnds = { source: string; target: string };
 
+/** A link end at the centre of the map: for a link that belongs to the chosen folder as a whole. */
+export const MAP_CENTRE = "map:centre";
+const CENTRE_END: ScenePoint = { id: MAP_CENTRE, label: "", position: [0, 0, 0], radius: 0, color: "#000000" };
+
 export type SceneLabel = { id: string; label: string; x: number; y: number; outside: boolean; selected: boolean };
 
 type Callbacks = {
@@ -225,8 +229,8 @@ export class MapScene {
     const outerColors: number[] = [];
     const chosen: number[] = [];
     for (const link of this.links) {
-      const a = this.points.get(link.source);
-      const b = this.points.get(link.target);
+      const a = this.end(link.source);
+      const b = this.end(link.target);
       if (!a || !b || this.hidden.has(a.id) || this.hidden.has(b.id)) continue;
       if (this.isSelectedLink(link)) {
         chosen.push(...a.position, ...b.position);
@@ -255,6 +259,10 @@ export class MapScene {
     const white: number[] = [];
     for (let i = 0; i < chosen.length / 3; i += 1) white.push(LINK_SELECTED.r, LINK_SELECTED.g, LINK_SELECTED.b);
     add(chosen, white, false);
+  }
+
+  private end(id: string): ScenePoint | undefined {
+    return id === MAP_CENTRE ? CENTRE_END : this.points.get(id);
   }
 
   private isSelectedLink(link: SceneLink): boolean {
@@ -357,8 +365,8 @@ export class MapScene {
     };
     let best: { link: SceneLink; distance: number } | null = null;
     for (const link of this.links) {
-      const a = this.points.get(link.source);
-      const b = this.points.get(link.target);
+      const a = this.end(link.source);
+      const b = this.end(link.target);
       if (!a || !b || this.hidden.has(a.id) || this.hidden.has(b.id)) continue;
       const p = project(a.position);
       const q = project(b.position);
