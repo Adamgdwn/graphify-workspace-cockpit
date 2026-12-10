@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from backend import main
+from backend import main, workspace_scope
 from backend.routes.workspace_scope import suggested_workspace_roots
 from backend.workspace_scope import (
     apply_signal_tiers_to_graph,
@@ -465,3 +466,36 @@ def test_scope_filter_adds_signal_metadata_and_counts(tmp_path: Path) -> None:
     assert stats["signal_counts"]["hidden"] == 1
     assert stats["importance_counts"]["anchor"] == 1
     assert stats["importance_counts"]["hidden"] == 1
+
+
+def test_scope_filter_lists_onedrive_folders_once_per_graph(monkeypatch, tmp_path: Path) -> None:
+    root = tmp_path / "code"
+    root.mkdir()
+    calls = []
+
+    def fake_candidates():
+        calls.append(1)
+        return []
+
+    monkeypatch.setattr(workspace_scope, "_candidate_onedrive_account_roots", fake_candidates)
+    graph = {
+        "nodes": [{"id": f"n{index}", "source_file": f"file{index}.py"} for index in range(50)],
+        "links": [],
+    }
+
+    filtered, _ = filter_workspace_scope_graph(graph, {"root": str(root)}, root)
+
+    assert len(filtered["nodes"]) == 50
+    assert len(calls) == 1
+
+
+def test_path_is_within_matches_folders_not_name_prefixes(tmp_path: Path) -> None:
+    parent = tmp_path / "app"
+
+    assert workspace_scope._path_is_within(parent, parent)
+    assert workspace_scope._path_is_within(parent / "src" / "main.py", parent)
+    assert not workspace_scope._path_is_within(tmp_path / "app2" / "main.py", parent)
+    assert not workspace_scope._path_is_within(tmp_path, parent)
+    assert workspace_scope._path_is_within(parent, Path(parent.anchor))
+    if os.name == "nt":
+        assert workspace_scope._path_is_within(Path(str(parent / "x").upper()), parent)

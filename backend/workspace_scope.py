@@ -5,8 +5,9 @@ from __future__ import annotations
 import os
 import json
 from collections import Counter
+from contextlib import contextmanager
 from contextvars import ContextVar
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -330,11 +331,17 @@ def _basic_exclusion_reasons(path: Path, root: Path) -> list[str]:
 
 
 def _path_is_within(path: Path, parent: Path) -> bool:
-    try:
-        path.relative_to(parent)
-    except ValueError:
-        return False
-    return True
+    """True when `path` is `parent` or below it, compared as text like pathlib does.
+
+    `Path.relative_to` builds every parent of `path` to compare, which made this
+    the main cost of filtering a large graph node by node.
+    """
+    path_key = os.path.normcase(str(path))
+    parent_key = os.path.normcase(str(parent))
+    if path_key == parent_key:
+        return True
+    prefix = parent_key if parent_key.endswith(os.sep) else parent_key + os.sep
+    return path_key.startswith(prefix)
 
 
 def _remove_excluded_include_ancestors(
@@ -391,6 +398,16 @@ def _onedrive_root_keys() -> frozenset[str]:
     if cached is not None:
         return cached
     return frozenset(os.path.normcase(str(root)) for root in _candidate_onedrive_account_roots())
+
+
+@contextmanager
+def _onedrive_roots_listed_once() -> Iterator[None]:
+    """List the OneDrive account folders once for a whole pass, not once per path checked."""
+    token = _ONEDRIVE_ROOT_KEYS.set(_onedrive_root_keys())
+    try:
+        yield
+    finally:
+        _ONEDRIVE_ROOT_KEYS.reset(token)
 
 
 def _is_plain_absolute(path: Path) -> bool:
@@ -639,11 +656,8 @@ def inspect_workspace_scope(
     if not root_path.is_dir():
         raise WorkspaceScopeError(f"Root is not a directory: {root_path}")
 
-    token = _ONEDRIVE_ROOT_KEYS.set(_onedrive_root_keys())
-    try:
+    with _onedrive_roots_listed_once():
         tree = _build_node(root_path, root_path, depth=0, max_depth=max_depth, child_limit=child_limit)
-    finally:
-        _ONEDRIVE_ROOT_KEYS.reset(token)
     return {
         "root": {
             "name": root_path.name,
@@ -1119,38 +1133,39 @@ def filter_workspace_scope_graph(graph: Mapping, profile: Mapping, scan_root: Pa
         if target:
             degree[target] += 1
 
-    for raw_node in graph.get("nodes", []):
-        if not isinstance(raw_node, Mapping):
-            removed_count += 1
-            continue
-        node_id = str(raw_node.get("id") or "")
-        source_path = _resolve_node_source_path(raw_node, scan_root)
-        excluded = False
-        if source_path is not None:
-            if not _path_is_within(source_path, root) or not _path_is_within(source_path, scan_root):
-                excluded = True
-            if any(source_path == excluded_path or _path_is_within(source_path, excluded_path) for excluded_path in excluded_paths):
-                excluded = True
-            if _path_matches_default_exclusion(source_path, root, exclude_patterns):
-                excluded = True
-        if excluded or not node_id:
-            removed_count += 1
-            continue
-        kept = dict(raw_node)
-        for key, value in metadata.items():
-            kept.setdefault(key, value)
-        importance, reason = classify_file_importance(
-            kept,
-            degree=degree[node_id],
-            source_path=source_path,
-            scan_root=scan_root,
-        )
-        kept["importance_tier"] = importance
-        kept["importance_reason"] = reason
-        kept["signal_tier"] = _signal_tier_from_importance(importance, degree=degree[node_id])
-        kept["signal_reason"] = reason
-        kept_nodes.append(kept)
-        kept_ids.add(node_id)
+    with _onedrive_roots_listed_once():
+        for raw_node in graph.get("nodes", []):
+            if not isinstance(raw_node, Mapping):
+                removed_count += 1
+                continue
+            node_id = str(raw_node.get("id") or "")
+            source_path = _resolve_node_source_path(raw_node, scan_root)
+            excluded = False
+            if source_path is not None:
+                if not _path_is_within(source_path, root) or not _path_is_within(source_path, scan_root):
+                    excluded = True
+                if any(source_path == excluded_path or _path_is_within(source_path, excluded_path) for excluded_path in excluded_paths):
+                    excluded = True
+                if _path_matches_default_exclusion(source_path, root, exclude_patterns):
+                    excluded = True
+            if excluded or not node_id:
+                removed_count += 1
+                continue
+            kept = dict(raw_node)
+            for key, value in metadata.items():
+                kept.setdefault(key, value)
+            importance, reason = classify_file_importance(
+                kept,
+                degree=degree[node_id],
+                source_path=source_path,
+                scan_root=scan_root,
+            )
+            kept["importance_tier"] = importance
+            kept["importance_reason"] = reason
+            kept["signal_tier"] = _signal_tier_from_importance(importance, degree=degree[node_id])
+            kept["signal_reason"] = reason
+            kept_nodes.append(kept)
+            kept_ids.add(node_id)
 
     kept_links = []
     for raw_link in graph.get("links", []):

@@ -6,6 +6,22 @@ changed, or fixed in that chunk.
 
 ---
 
+## Fix: Build filters a large folder's graph in seconds (2026-12-10)
+
+- After Graphify built a folder, the cockpit's scope filter listed the home
+  folder again for every node to look for OneDrive accounts, and checked
+  "is this path inside that folder" by building every parent path. On a
+  graph of about 12,900 nodes that step took 264 s; it now takes about
+  18 s, with identical output (same nodes, links and tiers). The OneDrive
+  folders are listed once per graph, as the folder-tree inspection already
+  did, and the inside-folder check compares path text the way pathlib does
+  (`backend/workspace_scope.py`).
+- This step runs inside the cockpit and has no timeout, so a slow filter
+  showed as a Build that stayed "running" with no Graphify process left.
+- Complexity exception: `filter_workspace_scope_graph` scores 34 (radon),
+  unchanged by this fix (its loop was only wrapped). A refactor into
+  smaller steps is due the next time its rules change.
+
 ## Fix: a graph build stops at its timeout (2026-12-10)
 
 - A Graphify build that ran past its timeout (5 minutes for a local build)
