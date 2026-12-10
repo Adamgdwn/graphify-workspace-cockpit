@@ -12,7 +12,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from backend import main
-from backend.services.map_space import LayoutStore, layout_positions, outside_points
+from backend.services.map_space import LayoutStore, layout_positions, map_overlaps, outside_points, point_holding
 
 
 def _length(position) -> float:
@@ -269,3 +269,68 @@ def test_agents_get_the_same_about_answer_by_name(monkeypatch, tmp_path: Path) -
     assert "routes imports config  app-a: src/routes.py" in text
 
     assert about_text(main.map_about_named("config")).startswith("config (code)  app-b: backend/config.py")
+
+
+def test_a_file_is_placed_on_the_chosen_folder_or_the_part_that_holds_it(tmp_path: Path) -> None:
+    site, tools = tmp_path / "Websites", tmp_path / "Tools"
+    place = point_holding([str(site), str(tools)], None)
+    assert place(site / "labs" / "index.html") == str(site)
+    assert place(tools / "x.py") == str(tools)
+    assert place(tmp_path / "Websites2" / "x.py") is None  # a name prefix is not a folder
+    assert place(tmp_path / "elsewhere" / "x.py") is None
+
+    parts = [f"{site}::labs", f"{site}::(root)"]
+    inner = point_holding(parts, str(site))
+    assert inner(site / "labs" / "src" / "a.ts") == f"{site}::labs"
+    assert inner(site / "README.md") == f"{site}::(root)"
+    assert inner(site / "archive" / "a.ts") is None  # no point for that part at this level
+    assert inner(tools / "x.py") is None
+
+
+def test_map_overlaps_keeps_lines_on_the_map_and_counts_the_rest_per_point() -> None:
+    layer = {
+        "status": "ok", "reason": None,
+        "lines": [
+            {"source": "a", "target": "b", "count": 5, "weight": 4.0, "methods": {"exact_file": 5}, "fingerprints": ["f"]},
+            {"source": "a", "target": "outside:far", "count": 3, "weight": 3.0, "methods": {"semantic": 3}, "fingerprints": []},
+        ],
+        "inside": {"b": {"count": 2, "weight": 2.0, "methods": {"exact_file": 2}, "fingerprints": []},
+                   "gone": {"count": 1, "weight": 1.0, "methods": {}, "fingerprints": []}},
+        "ghosts": [{"id": "outside:far", "label": "far"}],
+    }
+
+    result = map_overlaps(layer, ["a", "b"])
+
+    assert result["lines"] == [{"source": "a", "target": "b", "count": 5, "weight": 4.0, "methods": {"exact_file": 5}}]
+    assert result["beyond"] == {"a": {"count": 3, "projects": [{"project": "far", "count": 3}]}}
+    assert result["inside"] == {"b": {"count": 2, "methods": {"exact_file": 2}}}
+
+
+def test_map_overlaps_endpoint_places_a_project_inside_a_chosen_folder_by_its_path(monkeypatch, tmp_path: Path) -> None:
+    client = _client(monkeypatch, tmp_path)
+    monkeypatch.setattr(main, "OVERLAP_STATUS_FILE", tmp_path / "missing-reviews.json")
+    top = {p["label"]: p["id"] for p in client.get("/map/space").json()["points"]}
+    site = Path(top["app-a"]) / "site"  # an indexed project inside app-a, which the graph does not name
+
+    def finding(fingerprint: str, *locations: tuple[str, str]) -> dict:
+        return {"fingerprint": fingerprint, "method": "exact_file", "score": 1.0, "known": False,
+                "locations": [{"repo": repo, "path": path} for repo, path in locations]}
+
+    report = {"status": "ok", "overlaps": [
+        finding("f1", ("site", "index.html"), ("app-b", "backend/config.py")),
+        finding("f2", ("site", "about.html"), ("far", "about.html")),
+    ]}
+
+    class Closed:
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(main._lookup_query, "open_index", lambda path: Closed())
+    monkeypatch.setattr(main._lookup_query, "findings_report", lambda conn, baseline=None: report)
+    monkeypatch.setattr(main._project_pairs, "repo_roots", lambda conn: {"site": site, "far": tmp_path / "far"})
+
+    answer = client.get("/map/overlaps").json()
+
+    assert [(l["source"], l["target"], l["count"]) for l in answer["lines"]] == [
+        tuple(sorted([top["app-a"], top["app-b"]])) + (1,)]
+    assert answer["beyond"][top["app-a"]] == {"count": 1, "projects": [{"project": "far", "count": 1}]}

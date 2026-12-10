@@ -7,6 +7,8 @@ points and links, and kept in a small file so reopening the map costs nothing.
   3D positions inside a sphere of radius 1, and the links between them.
 - ``outside_points`` places the scope's outside connections (other projects,
   machines, GitHub, OneDrive) on a ring around that sphere.
+- ``point_holding`` says which point holds a file on disk, and
+  ``map_overlaps`` shapes the overlap layer into lines between points.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import platform
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -317,6 +320,69 @@ def _ring_links(
         link(origin, count, in_files, items)
         for origin, (count, in_files, items) in sorted(parts.items(), key=lambda kv: -kv[1][0])
     ]
+
+
+ROOT_PART = "(root)"  # the part for files directly in the folder the map shows
+
+
+def point_holding(point_ids: Sequence[str], folder: str | None) -> Callable[[Path], str | None]:
+    """Which point holds a file on disk: the deepest chosen folder holding it at the top level, or, inside
+    ``folder``, the part named by the file's first folder below it (``(root)`` for a file directly in it)."""
+    def key(path: object) -> str:
+        return os.path.normcase(os.path.normpath(str(path)))
+
+    if folder is None:
+        by_key = sorted(((key(p), p) for p in point_ids), key=lambda kp: -len(kp[0]))
+
+        def top(file: Path) -> str | None:
+            here = key(file)
+            for folder_key, point in by_key:
+                if here == folder_key or here.startswith(folder_key.rstrip(os.sep) + os.sep):
+                    return point
+            return None
+        return top
+
+    base = key(folder).rstrip(os.sep) + os.sep
+    parts = {key(p.split("::", 1)[1]): p for p in point_ids if "::" in p}
+
+    def part(file: Path) -> str | None:
+        here = key(file)
+        if not here.startswith(base):
+            return None
+        rest = here[len(base):]
+        return parts.get(rest.split(os.sep, 1)[0] if os.sep in rest else key(ROOT_PART))
+    return part
+
+
+def map_overlaps(layer: Mapping, point_ids: Sequence[str]) -> dict:
+    """The overlap layer (``services.overlap_layer``) for the 3D map: lines between its points, overlap
+    inside each point, and per point the findings shared with projects that are not on the map."""
+    points = set(point_ids)
+    lines, off_map = [], []
+    for line in layer.get("lines") or []:
+        if line["source"] in points and line["target"] in points:
+            lines.append({key: line[key] for key in ("source", "target", "count", "weight", "methods")})
+        else:
+            off_map.append(line)
+    inside = {point: {"count": t["count"], "methods": t["methods"]}
+              for point, t in (layer.get("inside") or {}).items() if point in points}
+    return {"status": layer.get("status", "ok"), "reason": layer.get("reason"), "lines": lines,
+            "inside": inside, "beyond": _beyond(off_map, points)}
+
+
+def _beyond(lines: Sequence[Mapping], points: set[str]) -> dict[str, dict]:
+    """Per point, the findings it shares with projects not on the map, and the projects most shared with."""
+    beyond: dict[str, dict] = {}
+    for line in lines:
+        point, other = (line["source"], line["target"]) if line["source"] in points else (line["target"], line["source"])
+        if point not in points:
+            continue  # neither end is on the map
+        entry = beyond.setdefault(point, {"count": 0, "projects": []})
+        entry["count"] += int(line["count"])
+        entry["projects"].append({"project": str(other).removeprefix("outside:"), "count": int(line["count"])})
+    for entry in beyond.values():
+        entry["projects"] = sorted(entry["projects"], key=lambda p: (-p["count"], p["project"]))[:EVIDENCE_PER_LINK]
+    return beyond
 
 
 def _add_between(between: dict, start: str, inside: str, project: object, connection: Mapping) -> None:

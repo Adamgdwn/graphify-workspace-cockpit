@@ -1,14 +1,18 @@
 // The 3D code map (plan: "The map as a working tool", slices M1, M3 and M4).
 // The server works out every position (/map/space, /map/outside), does the
 // searching (/graph/search, /map/locate), says what a point, a link or an
-// item is and what connects it (/map/about) and checks the folders not chosen
-// for similar files (/map/elsewhere); this screen only draws and asks.
+// item is and what connects it (/map/about), checks the folders not chosen
+// for similar files (/map/elsewhere) and places shared files as lines
+// (/map/overlaps); this screen only draws and asks.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "../api/client";
 import type { ActiveCockpitContext, ActiveCockpitContextHandler } from "../domain/cockpitContext";
 import { ItemAbout, LinkAbout, PointAbout, type About, type AboutActions, type ItemRef } from "../map3d/AboutPanels";
 import { ElsewhereLine, ElsewherePanel, ElsewhereSummary, type Elsewhere, type ElsewhereState } from "../map3d/Elsewhere";
+import {
+  OVERLAP_COLOR, OverlapLineSection, OverlapPointSection, OverlapSummary, findOverlapLine, type MapOverlaps,
+} from "../map3d/OverlapPanels";
 import { MAP_CENTRE, MapScene, type LinkEnds, type SceneLabel, type SceneLink, type ScenePoint } from "../map3d/scene";
 import "../map3d/map3d.css";
 
@@ -132,6 +136,7 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
   const [loading, setLoading] = useState(true);
   const [outside, setOutside] = useState<Outside | null>(null);
   const [outsideState, setOutsideState] = useState<"loading" | "ready" | "none" | "error">("loading");
+  const [overlaps, setOverlaps] = useState<MapOverlaps | null>(null);
   const [elsewhere, setElsewhere] = useState<Elsewhere | null>(null);
   const [elsewhereState, setElsewhereState] = useState<ElsewhereState>("loading");
   const [elsewhereOpen, setElsewhereOpen] = useState(false);
@@ -192,6 +197,21 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
         }
       })
       .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [folder, includeHidden]);
+
+  // Shared files between the points of this level, from the lookup index's overlap check.
+  useEffect(() => {
+    let cancelled = false;
+    setOverlaps(null);
+    const params = new URLSearchParams();
+    if (folder) params.set("folder", folder);
+    if (includeHidden) params.set("include_hidden", "true");
+    getJson<MapOverlaps>(`/map/overlaps${params.size ? `?${params}` : ""}`)
+      .then((data) => !cancelled && setOverlaps(data))
+      .catch((error: Error) => !cancelled && setOverlaps({ status: "error", reason: error.message, lines: [], inside: {}, beyond: {} }));
     return () => {
       cancelled = true;
     };
@@ -275,13 +295,18 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
     for (const link of betweenShown) {
       links.push({ source: link.source, target: link.target, strength: 0.6, outside: true, color: OUTSIDE_COLORS.project });
     }
+    const most = Math.max(1, ...(overlaps?.lines ?? []).map((l) => l.count));
+    for (const line of overlaps?.lines ?? []) {
+      // Faint for one shared file, full strength for the most shared pair on this level.
+      links.push({ source: line.source, target: line.target, strength: 0.4 + 0.6 * (Math.log1p(line.count) / Math.log1p(most)), color: OVERLAP_COLOR });
+    }
     scene.setData(points, links);
     // A new level starts from the home view; outside points arriving later keep the camera where it is.
     if (drawnSpace.current !== space) {
       drawnSpace.current = space;
       scene.home();
     }
-  }, [space, outsideShown, betweenShown, maxWeight]);
+  }, [space, outsideShown, betweenShown, maxWeight, overlaps]);
 
   useEffect(() => {
     sceneRef.current?.setHidden(hiddenPoints);
@@ -445,6 +470,8 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
     const part = link.from ? space?.points.find((p) => p.id === link.from)?.label : null;
     return part && part !== link.project ? `, ${part}` : "";
   };
+  const selectedOverlap = selectedLink ? findOverlapLine(overlaps, selectedLink.source, selectedLink.target) : null;
+  const showOverlapLine = (source: string, target: string) => show({ point: null, link: { source, target }, item: null });
   const selectedBetween = selectedLink
     ? betweenShown.find((b) => (b.source === selectedLink.source && b.target === selectedLink.target)
       || (b.source === selectedLink.target && b.target === selectedLink.source)) ?? null
@@ -638,6 +665,8 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
               {backButton}
               <h2>{pointLabel(selectedLink.source)} ↔ {pointLabel(selectedLink.target)}</h2>
               <p className="map3d-sub">Link between two {levelName}s</p>
+              {selectedOverlap && <OverlapLineSection line={selectedOverlap} label={pointLabel} />}
+              {selectedOverlap && <h3>Code and document links</h3>}
               {aboutNow?.data?.kind === "link" ? <LinkAbout about={aboutNow.data} actions={aboutActions} /> : aboutStatus}
             </div>
           ) : selectedPoint ? (
@@ -656,6 +685,7 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
               {selectedPoint.can_open && (
                 <button type="button" className="gf-btn gf-btn-primary" onClick={() => open(selectedPoint.id)}>Open {selectedPoint.label}</button>
               )}
+              {overlaps && <OverlapPointSection id={selectedPoint.id} data={overlaps} label={pointLabel} onLine={showOverlapLine} />}
               {aboutNow?.data?.kind === "point" ? <PointAbout about={aboutNow.data} level={levelName} actions={aboutActions} /> : aboutStatus}
             </div>
           ) : selectedOutside ? (
@@ -703,6 +733,8 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
                   </li>
                 ))}
               </ul>
+              <h3>Shared files</h3>
+              <OverlapSummary data={overlaps} label={pointLabel} onLine={showOverlapLine} />
               {space?.level === "top" && (
                 <>
                   <ElsewhereSummary state={elsewhereState} data={elsewhere} onOpen={openElsewhere} />

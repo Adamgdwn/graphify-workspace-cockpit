@@ -48,6 +48,7 @@ try:
     from backend.services import evidence_graph as _evidence
     from backend.services import map_about as _map_about_service
     from backend.services import findings as _findings_store
+    from backend.services import map_space as _map_space_service
     from backend.services import overlap_layer as _overlap_layer
     from backend.services import project_pairs as _project_pairs
     from backend.services import lookup_query as _lookup_query
@@ -107,6 +108,7 @@ except ModuleNotFoundError:
     from services import evidence_graph as _evidence
     from services import map_about as _map_about_service
     from services import findings as _findings_store
+    from services import map_space as _map_space_service
     from services import overlap_layer as _overlap_layer
     from services import project_pairs as _project_pairs
     from services import lookup_query as _lookup_query
@@ -1564,8 +1566,15 @@ def _map_elsewhere(refresh: bool) -> dict:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+def _map_overlaps(folder: str | None, point_ids: list[str]) -> dict:
+    """The overlap layer for one level of the 3D map. An indexed project the map's own rule cannot name
+    (one inside a chosen folder, say) is placed by where its files are on disk."""
+    return _overlap_layer_for(folder, _map_space_service.point_holding(point_ids, folder))
+
+
 def _map_space_deps() -> _map_space_routes.MapSpaceDeps:
     return _map_space_routes.MapSpaceDeps(
+        overlaps=_map_overlaps,
         summary=lambda folder, include_hidden: graph_summary(folder, 2, include_hidden),
         outside_connections=lambda refresh: _workspace_scope_routes.get_outside_connections(
             _workspace_scope_deps(), refresh=refresh
@@ -1752,12 +1761,19 @@ def graph_overlap_layer(project: str | None = None) -> dict:
 
     Known (baseline) and dismissed findings are left out, as in the Map's Overlap panel.
     """
+    return _overlap_layer_for(project)
+
+
+def _overlap_layer_for(project: str | None, place_by_path: Callable[[Path], str | None] | None = None) -> dict:
+    """The overlap layer at one level. With ``place_by_path``, a location in a repository the map's rule
+    cannot name is placed by its file's path on disk (the index's folder for the repository plus its path)."""
     graph, index = _evidence_graph()
     conn = _lookup_query.open_index(LOOKUP_INDEX_FILE)
     try:
         report = _lookup_query.findings_report(
             conn, baseline=_findings_store.load_baseline(_findings_store.baseline_path(LOOKUP_INDEX_FILE)),
         )
+        roots = _project_pairs.repo_roots(conn) if conn is not None and place_by_path is not None else {}
     finally:
         if conn is not None:
             conn.close()
@@ -1769,7 +1785,15 @@ def graph_overlap_layer(project: str | None = None) -> dict:
     def active(finding: dict) -> bool:
         return not finding.get("known") and reviews.get(finding["fingerprint"], {}).get("status") != "dismissed"
 
-    layer = _overlap_layer.overlap_layer(report["overlaps"], _location_grouper(graph, index, project), include=active)
+    named = _location_grouper(graph, index, project)
+
+    def group_of(repo: str, path: str) -> str | None:
+        group = named(repo, path)
+        if group is None and place_by_path is not None and repo in roots:
+            group = place_by_path(roots[repo] / path)
+        return group
+
+    layer = _overlap_layer.overlap_layer(report["overlaps"], group_of, include=active)
     return {"status": "ok", "reason": None, **layer}
 
 

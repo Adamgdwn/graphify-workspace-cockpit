@@ -6,6 +6,20 @@ changed, or fixed in that chunk.
 
 ---
 
+## Map: lines between folders that share files (2026-12-10)
+
+- The 3D map now draws an amber line between two folders that share
+  files, stronger where more is shared. The lines come from the same
+  findings as Overlaps and gaps, less those marked known or dismissed. A
+  project that sits inside a chosen folder is placed on that folder (or on
+  the part of it that holds the file) by its path, so its overlaps no
+  longer go missing (`GET /map/overlaps`, `backend/services/map_space.py`).
+- Clicking a line says how many files the two share and of what kind,
+  with a link to Overlaps and gaps. Clicking a folder lists the folders it
+  shares with, the overlaps repeated inside it, and the projects off the
+  map it shares most with. The side panel lists the largest shared pairs
+  (`frontend/src/map3d/OverlapPanels.tsx`).
+
 ## Fix: the clean-up list no longer ties up the cockpit (2026-12-10)
 
 - The clean-up check (M6) looked for each file's name in the whole

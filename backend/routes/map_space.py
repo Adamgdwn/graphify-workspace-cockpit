@@ -7,20 +7,22 @@
 - ``GET /map/about``: what one item, point or link is and what connects it
   (slice M3).
 - ``GET /map/elsewhere``: similar items in the folders not chosen (slice M4).
+- ``GET /map/overlaps``: lines between the points whose projects share files,
+  from the lookup index's overlap findings (the Overlaps screen's pairs).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 from fastapi import APIRouter
 
 try:
-    from backend.services.map_space import LayoutStore, map_space, outside_points, this_machine
+    from backend.services.map_space import LayoutStore, map_space, map_overlaps, outside_points, this_machine
 except ModuleNotFoundError:  # launched from inside backend/ (uvicorn main:app)
-    from services.map_space import LayoutStore, map_space, outside_points, this_machine
+    from services.map_space import LayoutStore, map_space, map_overlaps, outside_points, this_machine
 
 
 @dataclass(frozen=True)
@@ -32,6 +34,8 @@ class MapSpaceDeps:
     elsewhere: Callable[[bool], dict]
     layout_file: Callable[[], Path]
     write_json_atomic: Callable[[Path, object], None]
+    # The overlap layer for one level (folder or None) whose points have these ids.
+    overlaps: Callable[[str | None, list[str]], Mapping] = lambda folder, point_ids: {"lines": [], "inside": {}}
 
 
 def create_map_space_router(deps_factory: Callable[[], MapSpaceDeps]) -> APIRouter:
@@ -51,6 +55,14 @@ def create_map_space_router(deps_factory: Callable[[], MapSpaceDeps]) -> APIRout
         top = deps.summary(None, False)
         labels = {str(n["id"]): str(n.get("label") or n["id"]) for n in top.get("nodes") or [] if n.get("id")}
         return outside_points(deps.outside_connections(refresh), labels, this_machine())
+
+    @router.get("/map/overlaps")
+    def get_map_overlaps(folder: str | None = None, include_hidden: bool = False) -> dict:
+        """Lines between the points whose files overlap (the lookup index's overlap findings)."""
+        deps = deps_factory()
+        summary = deps.summary(folder, include_hidden)
+        point_ids = [str(n["id"]) for n in summary.get("nodes") or [] if n.get("id")]
+        return map_overlaps(deps.overlaps(folder, point_ids), point_ids)
 
     @router.get("/map/locate")
     def get_map_locate(node_id: str) -> dict:
