@@ -2,6 +2,8 @@
 // It only draws: positions come from the server (/map/space, /map/outside).
 // It renders when something changes and stops when nothing moves.
 // A click picks a point, or else the link nearest the pointer (slice M3).
+// A picked point lights its own lines and its neighbours and fades the rest;
+// a picked line lights its two ends.
 
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -30,7 +32,7 @@ export type LinkEnds = { source: string; target: string };
 export const MAP_CENTRE = "map:centre";
 const CENTRE_END: ScenePoint = { id: MAP_CENTRE, label: "", position: [0, 0, 0], radius: 0, color: "#000000" };
 
-export type SceneLabel = { id: string; label: string; x: number; y: number; outside: boolean; selected: boolean };
+export type SceneLabel = { id: string; label: string; x: number; y: number; outside: boolean; selected: boolean; faded: boolean };
 
 type Callbacks = {
   onPick: (id: string | null) => void;
@@ -47,6 +49,7 @@ const LABEL_HEIGHT = 19;
 const LINK_COLOR = new THREE.Color("#7fb8c0");
 const LINK_SELECTED = new THREE.Color("#f4fffd");
 const LINK_PICK_PX = 6; // how close to a link, in pixels, a click must land
+const FADED_OPACITY = 0.18; // points and lines outside the picked point's connections
 
 export class MapScene {
   private renderer: THREE.WebGLRenderer;
@@ -61,6 +64,8 @@ export class MapScene {
   private selected: string | null = null;
   private selectedLink: LinkEnds | null = null;
   private hovered: string | null = null;
+  /** The picked point and its neighbours, or a picked line's two ends: null when nothing is picked. */
+  private focus: Set<string> | null = null;
   private halo: THREE.Mesh;
   private frame = 0;
   private disposed = false;
@@ -121,7 +126,7 @@ export class MapScene {
     for (const point of points) {
       const mesh = new THREE.Mesh(
         this.sphere,
-        new THREE.MeshLambertMaterial({ color: point.color, emissive: point.color, emissiveIntensity: point.outside ? 0.25 : 0.35 }),
+        new THREE.MeshLambertMaterial({ color: point.color, emissive: point.color, emissiveIntensity: point.outside ? 0.25 : 0.35, transparent: true }),
       );
       mesh.position.set(...point.position);
       mesh.scale.setScalar(point.radius);
@@ -141,10 +146,8 @@ export class MapScene {
         this.group.add(ring);
       }
     }
-    this.buildLinks();
     if (this.selected && !this.points.has(this.selected)) this.selected = null;
-    this.updateHalo();
-    this.requestRender();
+    this.refresh();
   }
 
   setHidden(ids: Set<string>): void {
@@ -153,23 +156,56 @@ export class MapScene {
     for (const child of this.group.children) {
       if (child.userData.ringFor) child.visible = !ids.has(child.userData.ringFor);
     }
-    this.buildLinks();
-    if (this.selected && ids.has(this.selected)) this.select(null);
-    this.requestRender();
+    if (this.selected && ids.has(this.selected)) this.selected = null;
+    this.refresh();
   }
 
   select(id: string | null, flyTo = false): void {
     this.selected = id && this.points.has(id) ? id : null;
-    this.updateHalo();
+    this.refresh();
     if (flyTo && this.selected) this.flyTo(this.selected);
-    this.requestRender();
   }
 
   /** Mark one link (either direction) as selected, or none. */
   selectLink(link: LinkEnds | null): void {
     this.selectedLink = link;
+    this.refresh();
+  }
+
+  /** Work out what is in focus, then redraw the lines, fade the points and move the halo. */
+  private refresh(): void {
+    this.focus = this.focusSet();
     this.buildLinks();
+    for (const [id, mesh] of this.meshes) {
+      (mesh.material as THREE.Material).opacity = this.isFaded(id) ? FADED_OPACITY : 1;
+    }
+    for (const child of this.group.children) {
+      const ring = child.userData.ringFor as string | undefined;
+      if (ring) ((child as THREE.Mesh).material as THREE.Material).opacity = this.isFaded(ring) ? FADED_OPACITY * 0.7 : 0.7;
+    }
+    this.updateHalo();
     this.requestRender();
+  }
+
+  private focusSet(): Set<string> | null {
+    const link = this.selectedLink;
+    if (link) return new Set([link.source, link.target]);
+    if (!this.selected) return null;
+    const focus = new Set([this.selected]);
+    for (const l of this.links) {
+      if (l.source === this.selected) focus.add(l.target);
+      if (l.target === this.selected) focus.add(l.source);
+    }
+    return focus;
+  }
+
+  private isFaded(id: string): boolean {
+    return !!this.focus && !this.focus.has(id);
+  }
+
+  /** A line touching the picked point, or the picked line itself. */
+  private isLit(link: SceneLink): boolean {
+    return this.selected !== null && !this.selectedLink && (link.source === this.selected || link.target === this.selected);
   }
 
   home(): void {
@@ -223,42 +259,40 @@ export class MapScene {
         (child.material as THREE.Material).dispose();
       }
     }
-    const inner: number[] = [];
-    const innerColors: number[] = [];
-    const outer: number[] = [];
-    const outerColors: number[] = [];
-    const chosen: number[] = [];
+    // Lines are plain or dashed (outside), and lit, ordinary or faded; the picked line is white.
+    const buckets = new Map<string, { positions: number[]; colors: number[]; dashed: boolean; opacity: number }>();
+    const put = (key: string, dashed: boolean, opacity: number, a: ScenePoint, b: ScenePoint, color: THREE.Color) => {
+      let bucket = buckets.get(key);
+      if (!bucket) buckets.set(key, (bucket = { positions: [], colors: [], dashed, opacity }));
+      bucket.positions.push(...a.position, ...b.position);
+      bucket.colors.push(color.r, color.g, color.b, color.r, color.g, color.b);
+    };
     for (const link of this.links) {
       const a = this.end(link.source);
       const b = this.end(link.target);
       if (!a || !b || this.hidden.has(a.id) || this.hidden.has(b.id)) continue;
-      if (this.isSelectedLink(link)) {
-        chosen.push(...a.position, ...b.position);
-        continue;
-      }
-      const positions = link.outside ? outer : inner;
-      const colors = link.outside ? outerColors : innerColors;
-      positions.push(...a.position, ...b.position);
-      const color = new THREE.Color(link.color ?? LINK_COLOR).multiplyScalar(0.35 + 0.65 * link.strength);
-      colors.push(color.r, color.g, color.b, color.r, color.g, color.b);
+      const dashed = !!link.outside;
+      const base = new THREE.Color(link.color ?? LINK_COLOR);
+      if (this.isSelectedLink(link)) put("chosen", false, 1, a, b, LINK_SELECTED);
+      else if (this.isLit(link)) put(`lit-${dashed}`, dashed, 1, a, b, base.lerp(LINK_SELECTED, 0.25));
+      else if (this.focus) put(`faded-${dashed}`, dashed, FADED_OPACITY, a, b, base.multiplyScalar(0.35 + 0.65 * link.strength));
+      else put(`plain-${dashed}`, dashed, dashed ? 0.75 : 0.8, a, b, base.multiplyScalar(0.35 + 0.65 * link.strength));
     }
-    const add = (positions: number[], colors: number[], dashed: boolean) => {
-      if (!positions.length) return;
+    // Faded first, picked last, so the lit lines draw on top.
+    const order = ["faded-false", "faded-true", "plain-false", "plain-true", "lit-false", "lit-true", "chosen"];
+    for (const key of order) {
+      const bucket = buckets.get(key);
+      if (!bucket) continue;
       const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-      geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-      const material = dashed
-        ? new THREE.LineDashedMaterial({ vertexColors: true, dashSize: 0.05, gapSize: 0.04, transparent: true, opacity: 0.75 })
-        : new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8 });
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(bucket.positions, 3));
+      geometry.setAttribute("color", new THREE.Float32BufferAttribute(bucket.colors, 3));
+      const material = bucket.dashed
+        ? new THREE.LineDashedMaterial({ vertexColors: true, dashSize: 0.05, gapSize: 0.04, transparent: true, opacity: bucket.opacity })
+        : new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: bucket.opacity });
       const lines = new THREE.LineSegments(geometry, material);
-      if (dashed) lines.computeLineDistances();
+      if (bucket.dashed) lines.computeLineDistances();
       this.group.add(lines);
-    };
-    add(inner, innerColors, false);
-    add(outer, outerColors, true);
-    const white: number[] = [];
-    for (let i = 0; i < chosen.length / 3; i += 1) white.push(LINK_SELECTED.r, LINK_SELECTED.g, LINK_SELECTED.b);
-    add(chosen, white, false);
+    }
   }
 
   private end(id: string): ScenePoint | undefined {
@@ -312,6 +346,7 @@ export class MapScene {
     const ranked = [...this.points.values()]
       .filter((p) => !this.hidden.has(p.id))
       .sort((a, b) => Number(b.id === this.selected) - Number(a.id === this.selected)
+        || Number(!this.isFaded(b.id)) - Number(!this.isFaded(a.id))
         || Number(b.id === this.hovered) - Number(a.id === this.hovered)
         || Number(!!b.outside) - Number(!!a.outside)
         || b.radius - a.radius);
@@ -328,7 +363,7 @@ export class MapScene {
       const w = Math.min(220, point.label.length * 6.6 + 14);
       if (taken.some((t) => x < t.x + t.w && t.x < x + w && Math.abs(t.y - y) < LABEL_HEIGHT)) continue;
       taken.push({ x, y, w });
-      labels.push({ id: point.id, label: point.label, x, y, outside: !!point.outside, selected: point.id === this.selected });
+      labels.push({ id: point.id, label: point.label, x, y, outside: !!point.outside, selected: point.id === this.selected, faded: this.isFaded(point.id) });
     }
     this.callbacks.onLabels(labels);
   }

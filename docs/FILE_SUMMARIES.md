@@ -43,6 +43,7 @@ target file only when the current task needs its details.
 | `backend/lookup.py` | `python -m backend.lookup`: the lookup command line (queries, plus `index add/refresh/remove/list/scan/baseline`, `copies scan/roots` and `documents scan`, the only index writes) and the read-only `graph-lookup` MCP server over stdio (`mcp` subcommand). |
 | `backend/services/evidence_graph.py` | Lookup by ID, adjacency, search ranking and neighbourhood walks over the cockpit's workspace graph, for `/graph/evidence`, `/graph/search` and `/graph/node`. |
 | `backend/services/overlap_layer.py` | Sums overlap findings into lines between Overview groups, overlap inside a group, and ghosts for repositories not on the map, for `GET /graph/overlap-layer`. |
+| `backend/services/overlap_families.py` | Groups overlap findings by the set of projects holding a copy (families), ranked by extra copies, for the 3D map's repeated-code view (`GET /map/families`). |
 | `backend/routes/graph_query.py` | `POST /api/graph/query`: the lookup tools over HTTP, behind the API key and rate limit. |
 | `backend/routes/findings.py` | `GET /api/findings`: every stored finding with locations and a `known` flag, the repository-by-check matrix and check descriptions, for the cockpit's Findings tab (read-only). |
 | `backend/routes/ask.py` | Ask endpoint: maps each Ask mode to a lookup request (search or trace), shapes evidence and follow-ups, and writes session transcripts. |

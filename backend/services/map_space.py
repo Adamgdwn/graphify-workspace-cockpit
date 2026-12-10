@@ -9,6 +9,8 @@ points and links, and kept in a small file so reopening the map costs nothing.
   machines, GitHub, OneDrive) on a ring around that sphere.
 - ``point_holding`` says which point holds a file on disk, and
   ``map_overlaps`` shapes the overlap layer into lines between points.
+- ``families_space`` places the repeated-code view: each project in a
+  family of shared files, and one hub per family joined to its projects.
 """
 
 from __future__ import annotations
@@ -31,6 +33,8 @@ KEPT_LAYOUTS = 24
 OUTSIDE_RING_RADIUS = 1.6
 OUTSIDE_KIND_ORDER = ("project", "github", "machine", "onedrive")
 EVIDENCE_PER_LINK = 10
+FAMILY_SHELL_RADIUS = 1.0  # projects in the repeated-code view sit on this shell
+FAMILY_HUB_SPACING = 0.2  # how far apart family hubs settle between their projects
 WORKSPACE_DOCS = "__workspace_docs__"  # the map's point for files at the top of a folder
 # platform.system() names, as the outside scan names machines.
 MACHINE_NAMES = {"Windows": "Windows", "Darwin": "Mac", "Linux": "Linux"}
@@ -128,14 +132,21 @@ class LayoutStore:
             return {}
         return data if isinstance(data, dict) else {}
 
-    def get_or_make(self, point_ids: Sequence[str], edges: Sequence[Mapping]) -> tuple[dict[str, Position], bool]:
-        """Positions for these points and links, and whether they came from the store."""
-        key = layout_key(point_ids, edges)
+    def get_or_make(
+        self,
+        point_ids: Sequence[str],
+        edges: Sequence[Mapping],
+        make: Callable[[], dict[str, Position]] | None = None,
+        salt: str = "",
+    ) -> tuple[dict[str, Position], bool]:
+        """Positions for these points and links, and whether they came from the store. ``make`` and ``salt``
+        are for a layout other than ``layout_positions``: the salt names it (and anything else it depends on)."""
+        key = layout_key(point_ids, edges) + (f"-{hashlib.sha256(salt.encode()).hexdigest()[:8]}" if salt else "")
         kept = self._load()
         found = kept.get(key)
         if isinstance(found, dict) and set(found) == set(point_ids):
             return {k: tuple(v) for k, v in found.items()}, True  # type: ignore[misc]
-        positions = layout_positions(point_ids, edges)
+        positions = make() if make else layout_positions(point_ids, edges)
         kept.pop(key, None)
         kept[key] = {k: list(v) for k, v in positions.items()}
         while len(kept) > KEPT_LAYOUTS:
@@ -400,4 +411,53 @@ def _add_between(between: dict, start: str, inside: str, project: object, connec
         "mentions": mentions,
         "files": int(connection.get("files") or 0),
         "evidence": list(connection.get("evidence") or [])[:EVIDENCE_PER_LINK],
+    }
+
+
+def families_layout(project_ids: Sequence[str], hubs: Mapping[str, Sequence[str]]) -> dict[str, Position]:
+    """Projects spread over a shell in the order given (so projects in one folder sit together), and each
+    hub settled between the projects it joins: a hub shared by two projects lies between them, one shared
+    by many lies near the middle. Hubs push each other apart; the projects stay put."""
+    shell = dict(zip(project_ids, _sphere_points(len(project_ids), FAMILY_SHELL_RADIUS)))
+    start: dict[str, list[float]] = {p: list(position) for p, position in shell.items()}
+    graph = nx.Graph()
+    graph.add_nodes_from(shell)
+    for hub, members in hubs.items():
+        ends = [shell[m] for m in members if m in shell]
+        start[hub] = [sum(e[axis] for e in ends) / len(ends) for axis in range(3)] if ends else [0.0, 0.0, 0.0]
+        graph.add_node(hub)
+        graph.add_edges_from((hub, m) for m in members if m in shell)
+    if hubs and shell:
+        settled = nx.spring_layout(graph, dim=3, pos=start, fixed=list(shell), k=FAMILY_HUB_SPACING, iterations=200, seed=7)
+        start = {str(n): [float(c) for c in p] for n, p in settled.items()}
+    return {n: (round(p[0], 4), round(p[1], 4), round(p[2], 4)) for n, p in start.items()}
+
+
+def _family_positions(projects: Sequence[Mapping], families: Sequence[Mapping], store: LayoutStore) -> dict[str, Position]:
+    """Kept positions for the projects that share files (side by side when in the same map folder) and hubs."""
+    drawn = [p["id"] for p in sorted(projects, key=lambda p: (p.get("folder") or "\uffff", p["name"])) if p.get("families")]
+    id_of = {p["name"]: p["id"] for p in projects}
+    hubs = {f["id"]: [id_of[name] for name in f["projects"]] for f in families}
+    edges = [{"source": hub, "target": member, "weight": 1} for hub, members in hubs.items() for member in members]
+    positions, _ = store.get_or_make(drawn + list(hubs), edges, make=lambda: families_layout(drawn, hubs),
+                                     salt="families\n" + "\n".join(drawn))
+    return positions
+
+
+def families_space(answer: Mapping, store: LayoutStore, folder_labels: Mapping[str, str]) -> dict:
+    """The repeated-code view (``services.overlap_families``) with positions: the projects that share
+    files with another project, and a hub per family joined to its projects. Projects whose only copies
+    are inside themselves are listed but not drawn."""
+    families = list(answer.get("families") or [])
+    projects = []
+    for project in answer.get("projects") or []:
+        folder = project.get("folder")
+        projects.append({**project, "folder_label": folder_labels.get(folder, folder) if folder else None})
+    positions = _family_positions(projects, families, store) if families else {}
+    return {
+        "status": answer.get("status", "ok"),
+        "reason": answer.get("reason"),
+        "families": [{**f, "position": positions.get(f["id"])} for f in families],
+        "projects": [{**p, "position": positions.get(p["id"])} for p in projects],
+        "left_off": int(answer.get("left_off") or 0),
     }

@@ -334,3 +334,65 @@ def test_map_overlaps_endpoint_places_a_project_inside_a_chosen_folder_by_its_pa
     assert [(l["source"], l["target"], l["count"]) for l in answer["lines"]] == [
         tuple(sorted([top["app-a"], top["app-b"]])) + (1,)]
     assert answer["beyond"][top["app-a"]] == {"count": 1, "projects": [{"project": "far", "count": 1}]}
+
+
+def test_map_families_groups_shared_files_by_project_and_a_family_can_be_marked_intended(monkeypatch, tmp_path: Path) -> None:
+    client = _client(monkeypatch, tmp_path)
+    monkeypatch.setattr(main, "OVERLAP_STATUS_FILE", tmp_path / "overlap-status.json")
+    top = {p["label"]: p["id"] for p in client.get("/map/space").json()["points"]}
+
+    def finding(fingerprint: str, *repos: str, method: str = "exact_file") -> dict:
+        return {"fingerprint": fingerprint, "method": method, "score": 1.0, "known": False,
+                "locations": [{"repo": repo, "path": f"tools/{fingerprint}.py"} for repo in repos]}
+
+    report = {"status": "ok", "overlaps": [
+        finding("t1", "one", "two", "three"),
+        finding("t2", "one", "two", "three"),
+        finding("pair", "one", "far"),
+        finding("whole", "one", "two", method=main._findings_store.FOLDER_COPY),
+    ]}
+
+    class Closed:
+        def close(self) -> None:
+            pass
+
+    roots = {"one": Path(top["app-a"]) / "one", "two": Path(top["app-a"]) / "two",
+             "three": Path(top["app-b"]) / "three", "far": tmp_path / "far"}
+    monkeypatch.setattr(main._lookup_query, "open_index", lambda path: Closed())
+    monkeypatch.setattr(main._lookup_query, "findings_report", lambda conn, baseline=None: report)
+    monkeypatch.setattr(main._project_pairs, "repo_roots", lambda conn: roots)
+
+    answer = client.get("/map/families").json()
+
+    assert [(f["projects"], f["files"], f["extra_copies"]) for f in answer["families"]] == [
+        (["one", "three", "two"], 2, 4), (["far", "one"], 1, 1)]
+    assert all(f["position"] for f in answer["families"])
+    projects = {p["name"]: p for p in answer["projects"]}
+    assert projects["three"]["folder_label"] == "app-b" and projects["three"]["position"]
+    assert projects["far"]["folder"] is None
+
+    client.patch("/overlap/status/t1", json={"status": "triaged"})
+    before = client.get("/overlap/status").json()["pairs"]
+    marked = client.post("/overlap/status/bulk", json={
+        "keys": answer["families"][0]["fingerprints"], "status": "dismissed", "note": "intended"}).json()
+    assert (marked["updated"], marked["status"]) == (2, "dismissed")
+    assert marked["previous"] == {"t1": before["t1"], "t2": None}
+    assert [f["projects"] for f in client.get("/map/families").json()["families"]] == [["far", "one"]]
+
+    client.post("/overlap/status/restore", json={"previous": marked["previous"]})
+    assert client.get("/overlap/status").json()["pairs"] == before
+    assert len(client.get("/map/families").json()["families"]) == 2
+
+
+def test_families_layout_keeps_projects_on_the_shell_and_puts_each_hub_between_its_projects() -> None:
+    from backend.services.map_space import FAMILY_SHELL_RADIUS, families_layout
+
+    projects = [f"project:p{n}" for n in range(8)]
+    hubs = {"family:pair": projects[:2], "family:all": projects}
+
+    positions = families_layout(projects, hubs)
+
+    for project in projects:
+        assert math.isclose(math.dist(positions[project], (0, 0, 0)), FAMILY_SHELL_RADIUS, abs_tol=1e-3)
+    assert math.dist(positions["family:all"], (0, 0, 0)) < math.dist(positions["family:pair"], (0, 0, 0)) < FAMILY_SHELL_RADIUS
+    assert families_layout(projects, hubs) == positions

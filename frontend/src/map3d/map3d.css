@@ -43,6 +43,7 @@
 }
 .map3d-label.is-outside { color: var(--gf-muted); font-style: italic; }
 .map3d-label.is-selected { color: var(--gf-selected-ink); background: var(--gf-selected-bg); font-weight: 600; }
+.map3d-label.is-faded { opacity: 0.35; }
 .map3d-crumb {
   position: absolute; left: var(--gf-space-3); bottom: var(--gf-space-3); padding: 4px 10px; border-radius: 5px;
   background: rgba(9, 19, 28, 0.8); color: var(--gf-muted); font-size: var(--gf-text-sm);
@@ -76,6 +77,10 @@
 .map3d-list button:disabled { color: var(--gf-faint); cursor: default; }
 .map3d-list span { color: var(--gf-muted); font-size: var(--gf-text-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .map3d-list input { accent-color: var(--gf-accent); margin: 0; }
+.map3d-list .map3d-list-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--gf-ink); font-size: var(--gf-text-sm); }
+.map3d-views { display: inline-flex; }
+.map3d-views .gf-btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.map3d-views .gf-btn:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
 .map3d-swatch { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 
 .map3d-outside-link { padding: var(--gf-space-2) 0; border-top: 1px solid var(--gf-line); }

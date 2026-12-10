@@ -9,6 +9,8 @@
 - ``GET /map/elsewhere``: similar items in the folders not chosen (slice M4).
 - ``GET /map/overlaps``: lines between the points whose projects share files,
   from the lookup index's overlap findings (the Overlaps screen's pairs).
+- ``GET /map/families``: the repeated-code view: overlap findings grouped by
+  the set of projects holding a copy, placed as project points and family hubs.
 """
 
 from __future__ import annotations
@@ -20,9 +22,9 @@ from pathlib import Path
 from fastapi import APIRouter
 
 try:
-    from backend.services.map_space import LayoutStore, map_space, map_overlaps, outside_points, this_machine
+    from backend.services.map_space import LayoutStore, families_space, map_space, map_overlaps, outside_points, this_machine
 except ModuleNotFoundError:  # launched from inside backend/ (uvicorn main:app)
-    from services.map_space import LayoutStore, map_space, map_overlaps, outside_points, this_machine
+    from services.map_space import LayoutStore, families_space, map_space, map_overlaps, outside_points, this_machine
 
 
 @dataclass(frozen=True)
@@ -36,6 +38,8 @@ class MapSpaceDeps:
     write_json_atomic: Callable[[Path, object], None]
     # The overlap layer for one level (folder or None) whose points have these ids.
     overlaps: Callable[[str | None, list[str]], Mapping] = lambda folder, point_ids: {"lines": [], "inside": {}}
+    # Overlap findings grouped by the projects holding a copy, given the top level's point ids.
+    families: Callable[[list[str]], Mapping] = lambda point_ids: {"families": [], "projects": [], "left_off": 0}
 
 
 def create_map_space_router(deps_factory: Callable[[], MapSpaceDeps]) -> APIRouter:
@@ -63,6 +67,14 @@ def create_map_space_router(deps_factory: Callable[[], MapSpaceDeps]) -> APIRout
         summary = deps.summary(folder, include_hidden)
         point_ids = [str(n["id"]) for n in summary.get("nodes") or [] if n.get("id")]
         return map_overlaps(deps.overlaps(folder, point_ids), point_ids)
+
+    @router.get("/map/families")
+    def get_map_families() -> dict:
+        """Families of files copied into the same projects, most extra copies first, with positions."""
+        deps = deps_factory()
+        top = deps.summary(None, False)
+        labels = {str(n["id"]): str(n.get("label") or n["id"]) for n in top.get("nodes") or [] if n.get("id")}
+        return families_space(deps.families(list(labels)), store(deps), labels)
 
     @router.get("/map/locate")
     def get_map_locate(node_id: str) -> dict:

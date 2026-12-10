@@ -488,7 +488,11 @@ refreshing the index:
   the same stored scan, not cut to a token budget, each finding with a `known`
   flag. "Dismiss as intended" saves a review status through
   `PATCH /overlap/status/{fingerprint}`, so the fingerprint is the finding's
-  one ID in the page and in the status store.
+  one ID in the page and in the status store. `POST /overlap/status/bulk`
+  (`{"keys": [...], "status": ..., "note": ...}`) sets one status on many
+  findings and returns each one's earlier record as `previous`;
+  `POST /overlap/status/restore` (`{"previous": {...}}`) puts those back.
+  The 3D map's repeated-code view uses them for "This is intended" and Undo.
 - **Map and review.** The Map's Overlap mode shows the same findings (known
   ones left out) with `Show on map`, which outlines the finding's repository
   groups or file nodes. `Triage` (`POST /overlap/triage` with

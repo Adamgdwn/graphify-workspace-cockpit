@@ -50,6 +50,7 @@ try:
     from backend.services import findings as _findings_store
     from backend.services import map_space as _map_space_service
     from backend.services import overlap_layer as _overlap_layer
+    from backend.services import overlap_families as _overlap_families
     from backend.services import project_pairs as _project_pairs
     from backend.services import lookup_query as _lookup_query
     from backend.services import lookup_tools as _lookup_tools
@@ -110,6 +111,7 @@ except ModuleNotFoundError:
     from services import findings as _findings_store
     from services import map_space as _map_space_service
     from services import overlap_layer as _overlap_layer
+    from services import overlap_families as _overlap_families
     from services import project_pairs as _project_pairs
     from services import lookup_query as _lookup_query
     from services import lookup_tools as _lookup_tools
@@ -1572,9 +1574,29 @@ def _map_overlaps(folder: str | None, point_ids: list[str]) -> dict:
     return _overlap_layer_for(folder, _map_space_service.point_holding(point_ids, folder))
 
 
+def _map_families(point_ids: list[str]) -> dict:
+    """Overlap findings grouped by the projects holding a copy, for the 3D map's repeated-code view. A
+    project is on the map when its folder on disk is inside one of the top level's folders. Folder copies
+    are left out: a whole project copied is Stale copies' answer, not repeated code."""
+    report, roots, active = _active_overlap_report(with_roots=True)
+    if report["status"] != "ok":
+        return {"status": report["status"], "reason": report.get("reason"), "families": [], "projects": [], "left_off": 0}
+    holding = _map_space_service.point_holding(point_ids, None)
+
+    def folder_of(project: str) -> str | None:
+        return holding(roots[project]) if project in roots else None
+
+    def include(finding: dict) -> bool:
+        return active(finding) and finding.get("method") != _findings_store.FOLDER_COPY
+
+    return {"status": "ok", "reason": None,
+            **_overlap_families.overlap_families(report["overlaps"], include=include, folder_of=folder_of)}
+
+
 def _map_space_deps() -> _map_space_routes.MapSpaceDeps:
     return _map_space_routes.MapSpaceDeps(
         overlaps=_map_overlaps,
+        families=_map_families,
         summary=lambda folder, include_hidden: graph_summary(folder, 2, include_hidden),
         outside_connections=lambda refresh: _workspace_scope_routes.get_outside_connections(
             _workspace_scope_deps(), refresh=refresh
@@ -1764,27 +1786,34 @@ def graph_overlap_layer(project: str | None = None) -> dict:
     return _overlap_layer_for(project)
 
 
-def _overlap_layer_for(project: str | None, place_by_path: Callable[[Path], str | None] | None = None) -> dict:
-    """The overlap layer at one level. With ``place_by_path``, a location in a repository the map's rule
-    cannot name is placed by its file's path on disk (the index's folder for the repository plus its path)."""
-    graph, index = _evidence_graph()
+def _active_overlap_report(with_roots: bool) -> tuple[dict, dict[str, Path], Callable[[dict], bool]]:
+    """The lookup index's findings report, each indexed project's folder on disk (when asked for), and the
+    rule for an active finding: not known (baseline) and not dismissed on Overlaps and gaps."""
     conn = _lookup_query.open_index(LOOKUP_INDEX_FILE)
     try:
         report = _lookup_query.findings_report(
             conn, baseline=_findings_store.load_baseline(_findings_store.baseline_path(LOOKUP_INDEX_FILE)),
         )
-        roots = _project_pairs.repo_roots(conn) if conn is not None and place_by_path is not None else {}
+        roots = _project_pairs.repo_roots(conn) if conn is not None and with_roots else {}
     finally:
         if conn is not None:
             conn.close()
-    if report["status"] != "ok":
-        return {"status": report["status"], "reason": report.get("reason"), "lines": [], "inside": {},
-                "ghosts": [], "shown_findings": 0}
     reviews = _load_overlap_statuses()
 
     def active(finding: dict) -> bool:
         return not finding.get("known") and reviews.get(finding["fingerprint"], {}).get("status") != "dismissed"
 
+    return report, roots, active
+
+
+def _overlap_layer_for(project: str | None, place_by_path: Callable[[Path], str | None] | None = None) -> dict:
+    """The overlap layer at one level. With ``place_by_path``, a location in a repository the map's rule
+    cannot name is placed by its file's path on disk (the index's folder for the repository plus its path)."""
+    graph, index = _evidence_graph()
+    report, roots, active = _active_overlap_report(with_roots=place_by_path is not None)
+    if report["status"] != "ok":
+        return {"status": report["status"], "reason": report.get("reason"), "lines": [], "inside": {},
+                "ghosts": [], "shown_findings": 0}
     named = _location_grouper(graph, index, project)
 
     def group_of(repo: str, path: str) -> str | None:
@@ -4303,6 +4332,47 @@ def patch_overlap_status(pair_key: str, req: PatchOverlapStatusRequest) -> dict:
     statuses[pair_key] = record
     _save_overlap_statuses(statuses)
     return record
+
+
+class BulkOverlapStatusRequest(BaseModel):
+    keys: list[str] = Field(min_length=1, max_length=5000)
+    status: OverlapWorkflowStatus
+    note: Optional[str] = Field(default=None, max_length=200)
+
+
+@app.post("/overlap/status/bulk")
+def bulk_overlap_status(req: BulkOverlapStatusRequest) -> dict:
+    """Set one review status on many findings at once: the 3D map's "This is intended" marks a whole
+    family of repeated files dismissed. ``previous`` holds each finding's record before (null for none),
+    which ``/overlap/status/restore`` puts back for "Undo"."""
+    statuses = _load_overlap_statuses()
+    now = datetime.now(tz=timezone.utc).isoformat()
+    previous = {key: statuses.get(key) for key in dict.fromkeys(req.keys)}
+    for key in previous:
+        record = {**statuses.get(key, {}), "pair_key": key, "status": req.status, "updated_at": now}
+        record.setdefault("created_at", now)
+        if req.note is not None:
+            record["note"] = req.note
+        statuses[key] = record
+    _save_overlap_statuses(statuses)
+    return {"updated": len(previous), "status": req.status, "previous": previous}
+
+
+class RestoreOverlapStatusRequest(BaseModel):
+    previous: dict[str, Optional[dict]] = Field(min_length=1, max_length=5000)
+
+
+@app.post("/overlap/status/restore")
+def restore_overlap_status(req: RestoreOverlapStatusRequest) -> dict:
+    """Put back the records a bulk change replaced: a record as it was, or none where there was none."""
+    statuses = _load_overlap_statuses()
+    for key, record in req.previous.items():
+        if record is None:
+            statuses.pop(key, None)
+        else:
+            statuses[key] = record
+    _save_overlap_statuses(statuses)
+    return {"restored": len(req.previous)}
 
 
 @app.post("/overlap/triage")

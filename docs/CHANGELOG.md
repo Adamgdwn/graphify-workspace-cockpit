@@ -6,6 +6,34 @@ changed, or fixed in that chunk.
 
 ---
 
+## Map: repeated code, highlighted connections, outside ring off (2026-12-10)
+
+Asked for by the owner after looking at the overlap lines: the map should tell
+the story of the same files copied into several projects, not of what the code
+names outside. This goes beyond slice M8 of the map plan.
+
+- Picking a point lights its own lines and the points they reach and fades
+  everything else; picking a line lights its two ends.
+- What the code names outside the chosen folders (GitHub repositories, other
+  projects) is no longer drawn by default. The side panel counts them and has a
+  switch to show them on the outer ring again.
+- A "Repeated code" view (switch beside "Folders"): overlap findings grouped
+  by the set of projects that hold a copy (`GET /map/families`,
+  `backend/services/overlap_families.py`). Each family is an amber hub joined
+  to every project holding a copy; projects sit on an outer shell, grouped by
+  map folder, and each hub settles between its projects. Families are ranked
+  by extra copies (every copy past the first). Known and dismissed findings
+  and whole-folder copies are left out, as are families with no project in
+  the chosen folders (counted).
+- "This is intended" marks a whole family's findings dismissed in one step
+  (`POST /overlap/status/bulk`), so deliberate copies such as shared standards
+  leave this view and Overlaps and gaps. "Undo" puts each finding's earlier
+  review record back exactly (`POST /overlap/status/restore`).
+- The layout store can keep a layout made by another rule (`make` and `salt`
+  on `LayoutStore.get_or_make`).
+
+---
+
 ## Map: lines between folders that share files (2026-12-10)
 
 - The 3D map now draws an amber line between two folders that share

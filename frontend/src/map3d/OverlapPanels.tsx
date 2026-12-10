@@ -21,7 +21,7 @@ function count(n: number, one: string, many = `${one}s`): string {
   return `${n.toLocaleString()} ${n === 1 ? one : many}`;
 }
 
-function kinds(methods: Record<string, number>): string {
+export function kinds(methods: Record<string, number>): string {
   return Object.entries(methods)
     .sort((a, b) => b[1] - a[1])
     .map(([method, n]) => `${n.toLocaleString()} ${methodWords(method, n)}`)

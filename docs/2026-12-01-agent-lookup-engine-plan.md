@@ -1,7 +1,7 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 Status: Active. Plain search and reading remain the agent default. New cockpit features are paused by owner decision on 2026-12-03. The cockpit's look and feel is being unified (owner decision 2026-12-07; see "Cockpit look and feel"), and the code map is gaining outside connections (owner decision 2026-12-08; see "Outside connections on the code map"). On 2026-12-08 the owner also approved turning the map into a working tool for overlaps and waste, built in 3D (see "The map as a working tool"; slice M1 built 2026-12-08, waiting for the owner's look).
 Progress: Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) integration complete on 2026-12-03; Chunk 14 (retained, verified inventories) integration complete on 2026-12-03; Chunk 15 (Working Copies release comparisons) delivered from retained inventory
 Evidence: `docs/2026-12-01-purpose-audit.md`
@@ -2815,6 +2815,31 @@ M5 built on Windows on 2026-12-09, waiting for the owner's look:
 - Not yet: "new since the baseline" (M8 covers progress); behaviour that
   files cannot show, such as a route the keeper keeps but redirects; plain
   folders (M2). Separate pairs list the stored findings only.
+
+#### Beyond M8: repeated code on the map (owner request, 2026-12-10)
+
+Drift from the slices above, asked for by the owner after the overlap lines:
+the map should show the same files copied into several projects, not the
+outside ring. Built 2026-12-10, waiting for the owner's look.
+
+- Picking a point lights its lines and neighbours and fades the rest.
+- The outside ring is off until switched on.
+- "Repeated code" view: active overlap findings (not known, not dismissed,
+  not whole-folder copies) grouped by the exact set of projects holding a
+  copy, ranked by extra copies; `GET /map/families`,
+  `backend/services/overlap_families.py`. Projects sit on a shell grouped
+  by map folder; each family's hub settles between its projects
+  (`families_layout`; a spring layout of the whole graph left 33 to 52 of
+  88 points almost touching, the fixed shell none).
+- "This is intended" dismisses a family's findings in one step
+  (`POST /overlap/status/bulk`); Undo restores each earlier record
+  (`POST /overlap/status/restore`).
+- On the owner's index: 51 families across the chosen folders, 980 files
+  and 2,543 extra copies; the largest are a UI kit (80 files in 14
+  projects), a 611-file pair, `src/lib` in 3 projects and a `db` set in 18
+  projects. Many small families are shared standards, which "This is
+  intended" clears. 471 findings shared only between projects outside the
+  chosen folders are left off.
 
 Total about 10 to 14 sessions. The remaining screens of the design guide
 (rows 3 to 8) follow, and the Findings, Decisions, Recommendations and

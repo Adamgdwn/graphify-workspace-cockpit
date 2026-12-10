@@ -3,12 +3,16 @@
 // searching (/graph/search, /map/locate), says what a point, a link or an
 // item is and what connects it (/map/about), checks the folders not chosen
 // for similar files (/map/elsewhere) and places shared files as lines
-// (/map/overlaps); this screen only draws and asks.
+// (/map/overlaps), and groups files copied into the same projects for the
+// repeated-code view (/map/families); this screen only draws and asks.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "../api/client";
 import type { ActiveCockpitContext, ActiveCockpitContextHandler } from "../domain/cockpitContext";
 import { ItemAbout, LinkAbout, PointAbout, type About, type AboutActions, type ItemRef } from "../map3d/AboutPanels";
+import {
+  FamiliesOverview, FamilyDetail, FamilyProjectDetail, familyScene, familyTitle, useFamilies, type Family,
+} from "../map3d/Families";
 import { ElsewhereLine, ElsewherePanel, ElsewhereSummary, type Elsewhere, type ElsewhereState } from "../map3d/Elsewhere";
 import {
   OVERLAP_COLOR, OverlapLineSection, OverlapPointSection, OverlapSummary, findOverlapLine, type MapOverlaps,
@@ -136,6 +140,12 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
   const [loading, setLoading] = useState(true);
   const [outside, setOutside] = useState<Outside | null>(null);
   const [outsideState, setOutsideState] = useState<"loading" | "ready" | "none" | "error">("loading");
+  // What the code names outside the chosen folders is context, not overlap: off until asked for.
+  const [showOutside, setShowOutside] = useState(false);
+  // Folders and their links, or the repeated-code view: files copied into the same projects.
+  const [view, setView] = useState<"folders" | "families">("folders");
+  const families = useFamilies(view === "families");
+  const [marking, setMarking] = useState(false);
   const [overlaps, setOverlaps] = useState<MapOverlaps | null>(null);
   const [elsewhere, setElsewhere] = useState<Elsewhere | null>(null);
   const [elsewhereState, setElsewhereState] = useState<ElsewhereState>("loading");
@@ -254,17 +264,29 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
   }, []);
   useEffect(() => loadElsewhere(false), [loadElsewhere]);
 
-  const outsideShown = useMemo(() => (space?.level === "top" && outside ? outside.points : []), [space, outside]);
+  const outsideShown = useMemo(() => (space?.level === "top" && showOutside && outside ? outside.points : []), [space, outside, showOutside]);
   const betweenShown = useMemo(() => (space?.level === "top" && outside?.between ? outside.between : []), [space, outside]);
   const pointLabel = (id: string) => space?.points.find((p) => p.id === id)?.label ?? id;
   const drawnSpace = useRef<Space | null>(null);
 
   const maxWeight = useMemo(() => Math.max(1, ...(space?.links ?? []).map((l) => l.weight)), [space]);
 
-  // Hand the points to the scene whenever the level or the outside ring changes.
+  // Hand the points to the scene whenever the view, the level or the outside ring changes.
+  const drawnView = useRef(view);
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
+    if (view === "families") {
+      const { points, links } = familyScene(families.data);
+      scene.setData(points, links);
+      if (drawnView.current !== view || drawnSpace.current !== null) {
+        drawnView.current = view;
+        drawnSpace.current = null;
+        scene.home();
+      }
+      return;
+    }
+    drawnView.current = view;
     const points: ScenePoint[] = (space?.points ?? []).map((p) => ({
       id: p.id,
       label: p.label,
@@ -306,14 +328,15 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
       drawnSpace.current = space;
       scene.home();
     }
-  }, [space, outsideShown, betweenShown, maxWeight, overlaps]);
+  }, [space, outsideShown, betweenShown, maxWeight, overlaps, view, families.data]);
 
   useEffect(() => {
     sceneRef.current?.setHidden(hiddenPoints);
   }, [hiddenPoints]);
 
   useEffect(() => {
-    sceneRef.current?.select(selected, true);
+    // A family hub's projects are spread round the shell: keep the whole view rather than fly in.
+    sceneRef.current?.select(selected, view === "folders");
     const point = space?.points.find((p) => p.id === selected);
     if (point) onActiveContextChange?.({ kind: "cluster", source: "map", clusterId: point.id, label: point.label });
   }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -358,6 +381,12 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
   }
 
   function showLink(link: LinkEnds) {
+    // A line in the repeated-code view is explained by its family.
+    const family = [link.source, link.target].find((id) => id.startsWith("family:"));
+    if (view === "families" && family) {
+      show({ point: family, link: null, item: null });
+      return;
+    }
     // A link to the outside ring is explained by its outside point.
     const outsideEnd = [link.source, link.target].find((id) => id.startsWith("outside:"));
     if (outsideEnd) show({ point: outsideEnd, link: null, item: null });
@@ -440,6 +469,7 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
 
   function pickResult(result: SearchResult) {
     setResults([]);
+    if (view !== "folders") switchView("folders");
     pickedQuery.current = result.label;
     setQuery(result.label);
     show({ point: selected, link: null, item: { id: result.id, label: result.label } });
@@ -534,6 +564,27 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
     setElsewhereOpen(true);
   }
 
+  function switchView(next: "folders" | "families") {
+    clearSelection();
+    setView(next);
+  }
+
+  async function markIntended(family: Family) {
+    setMarking(true);
+    try {
+      await families.markIntended(family);
+      clearSelection();
+    } catch (error) {
+      setNotice(`Could not mark ${familyTitle(family)}: ${(error as Error).message}`);
+    } finally {
+      setMarking(false);
+    }
+  }
+
+  const selectedFamily = view === "families" ? families.data?.families.find((f) => f.id === selected) ?? null : null;
+  const selectedProject = view === "families" ? families.data?.projects.find((p) => p.id === selected) ?? null : null;
+  const pickInView = (id: string) => show({ point: id, link: null, item: null });
+
   function togglePoint(id: string) {
     setHiddenPoints((current) => {
       const next = new Set(current);
@@ -586,11 +637,16 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
           )}
         </div>
         <div className="map3d-actions">
-          {space?.level === "project" && (
+          <div className="map3d-views" role="group" aria-label="What the map shows">
+            <button type="button" className="gf-btn map3d-toggle" aria-pressed={view === "folders"} onClick={() => switchView("folders")}>Folders</button>
+            <button type="button" className="gf-btn map3d-toggle" aria-pressed={view === "families"} onClick={() => switchView("families")}
+              title="Files copied into the same projects, grouped">Repeated code</button>
+          </div>
+          {view === "folders" && space?.level === "project" && (
             <button type="button" className="gf-btn" onClick={backToAll}>← All folders</button>
           )}
           <button type="button" className="gf-btn" onClick={() => sceneRef.current?.home()}>Home view</button>
-          <button
+          {view === "folders" && <button
             type="button"
             className="gf-btn map3d-toggle"
             aria-pressed={includeHidden}
@@ -598,7 +654,7 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
             title="Hidden items are tests, archive copies and other low-signal items"
           >
             {includeHidden ? `Hide the ${plural(space?.hidden ?? 0, "hidden item")} again` : `Show ${plural(space?.hidden ?? 0, "hidden item")}`}
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -611,7 +667,7 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
             {labels.map((label) => (
               <span
                 key={label.id}
-                className={`map3d-label${label.outside ? " is-outside" : ""}${label.selected ? " is-selected" : ""}`}
+                className={`map3d-label${label.outside ? " is-outside" : ""}${label.selected ? " is-selected" : ""}${label.faded ? " is-faded" : ""}`}
                 style={{ transform: `translate(${label.x}px, ${label.y}px)` }}
               >
                 {label.label}
@@ -619,17 +675,19 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
             ))}
           </div>
           <div className="map3d-crumb">
-            {space?.level === "project" ? <>All folders › <strong>{folderLabel || pathTail(space.folder ?? "", 1)}</strong></> : <strong>All folders</strong>}
-            {space ? <span> · {plural(space.points.length, levelName)} · {plural(space.items, "item")}</span> : null}
+            {view === "families" ? (
+              <><strong>Repeated code</strong>{families.data ? <span> · {plural(families.data.families.length, "family", "families")} · {plural(families.data.projects.filter((p) => p.families > 0).length, "project")}</span> : null}</>
+            ) : space?.level === "project" ? <>All folders › <strong>{folderLabel || pathTail(space.folder ?? "", 1)}</strong></> : <strong>All folders</strong>}
+            {view === "folders" && space ? <span> · {plural(space.points.length, levelName)} · {plural(space.items, "item")}</span> : null}
           </div>
-          {loading && <p className="map3d-overlay" role="status">Loading the map…</p>}
-          {!loading && spaceError && (
+          {view === "folders" && loading && <p className="map3d-overlay" role="status">Loading the map…</p>}
+          {view === "folders" && !loading && spaceError && (
             <div className="map3d-overlay">
               <p>The map could not load: {spaceError}</p>
               <p><a href="#scope">Choose folders on Scope →</a></p>
             </div>
           )}
-          {!loading && !spaceError && space && space.points.length === 0 && (
+          {view === "folders" && !loading && !spaceError && space && space.points.length === 0 && (
             <div className="map3d-overlay">
               <p>Nothing to show at this level.</p>
               {space.hidden > 0 && !includeHidden ? <button type="button" className="gf-btn" onClick={() => setIncludeHidden(true)}>Show hidden items</button> : null}
@@ -638,7 +696,18 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
         </div>
 
         <aside className="gf-panel map3d-side" aria-label="Details">
-          {selectedItem ? (
+          {view === "families" ? (
+            <div className="gf-panel-body map3d-detail">
+              {selectedFamily && families.data ? (
+                <FamilyDetail family={selectedFamily} data={families.data} back={backButton} marking={marking} onMark={markIntended} onPick={pickInView} />
+              ) : selectedProject && families.data ? (
+                <FamilyProjectDetail project={selectedProject} data={families.data} back={backButton} onPick={pickInView} />
+              ) : (
+                <FamiliesOverview data={families.data} state={families.state} error={families.error} marked={families.marked}
+                  onUndo={() => void families.undo().catch((error: Error) => setNotice(`Could not undo: ${error.message}`))} onPick={pickInView} />
+              )}
+            </div>
+          ) : selectedItem ? (
             <div className="gf-panel-body map3d-detail">
               {backButton}
               <h2>{selectedItem.label}</h2>
@@ -744,7 +813,16 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
                   {outsideState === "error" && <p className="gf-help">Outside connections could not be read.</p>}
                   {outsideState === "ready" && outside && (
                     <>
-                      <ul className="map3d-list">
+                      <p className="gf-help">
+                        The code names {plural(outside.points.length, "repository or project", "repositories and projects")} outside these folders.
+                        {showOutside ? " They are drawn on the outer ring." : " They are left off the map so shared files stand out."}
+                      </p>
+                      {outside.points.length > 0 && (
+                        <button type="button" className="gf-btn map3d-toggle" aria-pressed={showOutside} onClick={() => setShowOutside((value) => !value)}>
+                          {showOutside ? "Hide what the code names outside" : "Show what the code names outside"}
+                        </button>
+                      )}
+                      {showOutside && <ul className="map3d-list">
                         {outside.points.map((point) => (
                           <li key={point.id}>
                             <i className="map3d-swatch" style={{ background: OUTSIDE_COLORS[point.kind] }} aria-hidden="true" />
@@ -752,8 +830,7 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
                             <span>{OUTSIDE_NAMES[point.kind]}</span>
                           </li>
                         ))}
-                      </ul>
-                      {outside.points.length === 0 && <p className="gf-help">No outside connections found.</p>}
+                      </ul>}
                       {betweenShown.length > 0 && (
                         <>
                           <h3>Between the chosen folders</h3>
