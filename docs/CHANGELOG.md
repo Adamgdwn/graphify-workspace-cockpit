@@ -6,6 +6,16 @@ changed, or fixed in that chunk.
 
 ---
 
+## Fix: a graph build stops at its timeout (2026-12-10)
+
+- A Graphify build that ran past its timeout (5 minutes for a local build)
+  was reported as timed out, but on Windows only the launcher process was
+  stopped: Graphify's worker processes held the output open and kept
+  running (33 minutes over a whole code folder, until stopped by hand).
+  The cockpit now stops the whole process tree on a timeout (`taskkill /T`
+  on Windows, the process group elsewhere), so the build ends when the
+  timeout says it does (`backend/services/graphify_service.py`).
+
 ## Progress since the last check: M8 (2026-12-09)
 
 - New **Progress** screen (`#progress`, under More) and a fourth card on

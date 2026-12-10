@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -74,7 +76,7 @@ def test_run_graphify_prefers_signed_python_module(monkeypatch, tmp_path: Path) 
         calls.append(args[0])
         return subprocess.CompletedProcess(args=args[0], returncode=0, stdout="ok", stderr="")
 
-    monkeypatch.setattr(service.subprocess, "run", fake_run)
+    monkeypatch.setattr(service, "_run_process", fake_run)
 
     service.run_graphify_update(tmp_path, cwd=tmp_path)
 
@@ -87,7 +89,7 @@ def test_run_graphify_maps_application_control_block(monkeypatch, tmp_path: Path
     def fake_run(*_args, **_kwargs):
         raise OSError("[WinError 4551] An Application Control policy has blocked this file")
 
-    monkeypatch.setattr(service.subprocess, "run", fake_run)
+    monkeypatch.setattr(service, "_run_process", fake_run)
 
     with pytest.raises(service.GraphifyServiceError) as exc:
         service.run_graphify_update(tmp_path, cwd=tmp_path)
@@ -102,13 +104,28 @@ def test_run_graphify_update_maps_timeout(monkeypatch, tmp_path: Path) -> None:
     def fake_run(*_args, **kwargs):
         raise subprocess.TimeoutExpired(cmd=kwargs.get("args", "graphify"), timeout=300)
 
-    monkeypatch.setattr(service.subprocess, "run", fake_run)
+    monkeypatch.setattr(service, "_run_process", fake_run)
 
     with pytest.raises(service.GraphifyServiceError) as exc:
         service.run_graphify_update(tmp_path, cwd=tmp_path)
 
     assert exc.value.code == service.GRAPHIFY_TIMEOUT
     assert exc.value.status_code == 504
+
+
+def test_timeout_stops_the_processes_the_command_started(tmp_path: Path) -> None:
+    # Graphify starts worker processes that hold the output open. Before the fix, a timeout stopped
+    # only the direct child and then waited for the workers, so a build ran on long past its timeout.
+    started = tmp_path / "grandchild-started"
+    grandchild = f"import pathlib, time; pathlib.Path({str(started)!r}).write_text('x'); time.sleep(60)"
+    child = f"import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {grandchild!r}]); time.sleep(60)"
+
+    begun = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        service._run_process([sys.executable, "-c", child], cwd=None, timeout=3, env=None)
+
+    assert started.exists()
+    assert time.monotonic() - begun < 20
 
 
 def test_run_graphify_update_sends_output_outside_the_folder(monkeypatch, tmp_path: Path) -> None:
@@ -119,7 +136,7 @@ def test_run_graphify_update_sends_output_outside_the_folder(monkeypatch, tmp_pa
         seen.append(kwargs.get("env"))
         return subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
 
-    monkeypatch.setattr(service.subprocess, "run", fake_run)
+    monkeypatch.setattr(service, "_run_process", fake_run)
 
     service.run_graphify_update(tmp_path, cwd=tmp_path)
     service.run_graphify_update(tmp_path, cwd=tmp_path, out_dir=tmp_path / "elsewhere")
@@ -139,7 +156,7 @@ def test_run_graphify_update_maps_command_failure(monkeypatch, tmp_path: Path) -
             stderr="bad graph path",
         )
 
-    monkeypatch.setattr(service.subprocess, "run", fake_run)
+    monkeypatch.setattr(service, "_run_process", fake_run)
 
     with pytest.raises(service.GraphifyServiceError) as exc:
         service.run_graphify_update(tmp_path, cwd=tmp_path)
@@ -162,7 +179,7 @@ def test_run_graphify_extract_builds_provider_command(monkeypatch, tmp_path: Pat
             stderr="",
         )
 
-    monkeypatch.setattr(service.subprocess, "run", fake_run)
+    monkeypatch.setattr(service, "_run_process", fake_run)
 
     result = service.run_graphify_extract(
         tmp_path,

@@ -17,6 +17,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -30,6 +31,7 @@ GRAPHIFY_TIMEOUT = "GRAPHIFY_TIMEOUT"
 GRAPHIFY_COMMAND_FAILED = "GRAPHIFY_COMMAND_FAILED"
 GRAPHIFY_BLOCKED = "GRAPHIFY_BLOCKED"
 GRAPHIFY_VERSION_UNKNOWN = "GRAPHIFY_VERSION_UNKNOWN"
+KILL_WAIT_S = 30  # how long to wait for a stopped process tree to close its output
 
 
 
@@ -194,11 +196,9 @@ def _run_graphify(
         )
 
     try:
-        completed = subprocess.run(
+        completed = _run_process(
             [*prefix, *[str(arg) for arg in args]],
             cwd=str(cwd) if cwd is not None else None,
-            capture_output=True,
-            text=True,
             timeout=timeout,
             env=env,
         )
@@ -248,6 +248,54 @@ def _run_graphify(
             stdout=result.stdout,
         )
     return result
+
+
+def _run_process(
+    command: Sequence[str],
+    *,
+    cwd: str | None,
+    timeout: float,
+    env: dict | None,
+) -> subprocess.CompletedProcess:
+    """Run ``command`` and capture its output; past ``timeout`` stop it and every process it started.
+
+    ``subprocess.run`` stops only the direct child on timeout. Graphify starts worker processes (and on
+    Windows a virtualenv's python.exe is itself a launcher for the real interpreter); those hold the
+    output pipes open, so ``run`` would wait for them and the build would carry on long after its timeout.
+    """
+    process = subprocess.Popen(
+        list(command),
+        cwd=cwd,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=os.name != "nt",  # its own process group, so the group can be stopped
+    )
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _stop_tree(process)
+        try:
+            stdout, stderr = process.communicate(timeout=KILL_WAIT_S)
+        except subprocess.TimeoutExpired:
+            stdout, stderr = None, None
+        raise subprocess.TimeoutExpired(process.args, timeout, output=stdout, stderr=stderr) from None
+    return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
+
+
+
+def _stop_tree(process: subprocess.Popen) -> None:
+    """Stop ``process`` and every process it started."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True,
+                       timeout=KILL_WAIT_S, check=False)
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+    process.kill()  # in case the tree stop missed it; harmless when already gone
 
 
 def _graphify_module_available(module: str = GRAPHIFY_MODULE) -> bool:
