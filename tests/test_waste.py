@@ -202,6 +202,53 @@ def test_the_answer_is_kept_for_an_hour(tmp_path: Path) -> None:
     assert ask({"root": "b"})["total"] == 4
 
 
+def test_two_screens_asking_together_work_the_answer_out_once(tmp_path: Path) -> None:
+    import threading
+
+    cache = tmp_path / "waste.json"
+    runs: list[int] = []
+    started = threading.Event()
+
+    def slow():
+        runs.append(1)
+        started.set()
+        time.sleep(0.5)
+        return {"total": len(runs)}
+
+    def ask(answers):
+        answers.append(waste.saved_check({"root": "a"}, tmp_path / "index", {}, cache,
+                                         lambda path, data: path.write_text(json.dumps(data), encoding="utf-8"),
+                                         compute=slow))
+
+    answers: list[dict] = []
+    first = threading.Thread(target=ask, args=(answers,))
+    first.start()
+    started.wait(5)
+    second = threading.Thread(target=ask, args=(answers,))
+    second.start()
+    first.join(10)
+    second.join(10)
+
+    assert runs == [1]
+    assert [answer["total"] for answer in answers] == [1, 1]
+
+
+def test_a_name_counts_only_as_a_whole_word_in_another_file() -> None:
+    texts = waste.Texts({
+        "src/utils.py": "def helper(): pass  # utils",
+        "src/app.py": "from myutils import x\nimport report_builder",
+        "docs/My Notes.md": "see Release%20Plan.md",
+        "docs/Release Plan.md": "plan",
+        "src/report_builder.py": "",
+    }, 0)
+
+    assert not texts.named_elsewhere(["utils.py", "utils"], "src/utils.py")  # only inside "myutils"
+    assert texts.named_elsewhere(["report_builder.py", "report_builder"], "src/report_builder.py")
+    assert texts.named_elsewhere(["Release Plan.md", "Release%20Plan.md"], "docs/Release Plan.md")
+    assert not texts.named_elsewhere(["My Notes.md", "My%20Notes.md"], "docs/My Notes.md")
+    assert texts.named_elsewhere(["def helper"], "src/app.py")  # words in no file name: the whole block is read
+
+
 def test_the_screen_and_agents_get_the_same_answer(project, tmp_path, monkeypatch, capsys) -> None:
     from backend import lookup
 

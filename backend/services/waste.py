@@ -438,15 +438,24 @@ def _worktree_work(uncommitted: int, unpushed: int, unknown: bool) -> str:
 # ------------------------------------------------------------- text reading
 
 
+_WORD = re.compile(r"[\w$]+")  # the same characters as _word_char
+
+
 @dataclass
 class Texts:
-    """A project's text files, lower-cased into one block so a name can be looked for across all of them."""
+    """A project's text files, lower-cased into one block so a name can be looked for across all of them.
+
+    Looking for a file's name in the whole block once per file took minutes on a project of thousands of
+    files, so the first look notes, for every word in this project's file names, which files hold that
+    word whole; a name is then looked for only in the files that hold all of its words.
+    """
 
     files: dict[str, str]
     not_read: int
     blob: str = ""
     starts: list[int] = field(default_factory=list)
     order: list[str] = field(default_factory=list)
+    _holders: dict[str, set[int]] | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         pieces, position = [], 0
@@ -460,16 +469,56 @@ class Texts:
     def _owner(self, at: int) -> str:
         return self.order[bisect.bisect_right(self.starts, at) - 1]
 
+    def _text(self, number: int) -> str:
+        end = self.starts[number + 1] - 1 if number + 1 < len(self.starts) else len(self.blob)
+        return self.blob[self.starts[number]:end]
+
+    def _word_holders(self) -> dict[str, set[int]]:
+        """For each word in a file name here (as named, or with spaces as %20), the files holding it whole."""
+        if self._holders is None:
+            wanted: set[str] = set()
+            for path in self.order:
+                name = PurePosixPath(path).name.lower()
+                wanted.update(_WORD.findall(name))
+                wanted.update(_WORD.findall(name.replace(" ", "%20")))
+            holders: dict[str, set[int]] = {word: set() for word in wanted}
+            for number in range(len(self.order)):
+                for word in wanted.intersection(_WORD.findall(self._text(number))):
+                    holders[word].add(number)
+            self._holders = holders
+        return self._holders
+
     def named_elsewhere(self, names: Sequence[str], own: str) -> bool:
         """Whether any of ``names`` appears as a whole word in a file other than ``own``."""
+        holders = self._word_holders()
         for name in names:
             needle = name.lower()
-            at = self.blob.find(needle)
-            while at != -1:
-                if _bounded(self.blob, at, len(needle)) and self._owner(at) != own:
+            words = _WORD.findall(needle)
+            if not words or any(word not in holders for word in words):
+                if self._in_block(needle, own):  # not a file-name word: look through every file
                     return True
-                at = self.blob.find(needle, at + 1)
+                continue
+            for number in set.intersection(*(holders[word] for word in words)):
+                if self.order[number] != own and _holds(self._text(number), needle):
+                    return True
         return False
+
+    def _in_block(self, needle: str, own: str) -> bool:
+        at = self.blob.find(needle)
+        while at != -1:
+            if _bounded(self.blob, at, len(needle)) and self._owner(at) != own:
+                return True
+            at = self.blob.find(needle, at + 1)
+        return False
+
+
+def _holds(text: str, needle: str) -> bool:
+    at = text.find(needle)
+    while at != -1:
+        if _bounded(text, at, len(needle)):
+            return True
+        at = text.find(needle, at + 1)
+    return False
 
 
 def _word_char(ch: str) -> bool:

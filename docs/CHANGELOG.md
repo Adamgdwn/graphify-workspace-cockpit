@@ -6,6 +6,21 @@ changed, or fixed in that chunk.
 
 ---
 
+## Fix: the clean-up list no longer ties up the cockpit (2026-12-10)
+
+- The clean-up check (M6) looked for each file's name in the whole
+  project's text once per file. On a project of thousands of files that
+  ran for more than 20 minutes and slowed every other screen (the
+  Overlaps list took about 3 minutes to load instead of 5 seconds). It
+  now notes once, for every word in the project's file names, which files
+  hold that word, and looks for a name only in those files; names whose
+  words are in no file name are still looked for everywhere
+  (`backend/services/waste.py`).
+- A kept answer (the clean-up list and the check of folders not chosen)
+  is now worked out once when two screens ask for it together; the
+  second waits for the first instead of doing the same work beside it
+  (`backend/services/kept_answer.py`).
+
 ## Fix: Build filters a large folder's graph in seconds (2026-12-10)
 
 - After Graphify built a folder, the cockpit's scope filter listed the home
