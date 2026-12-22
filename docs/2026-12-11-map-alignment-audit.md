@@ -2,7 +2,7 @@
 
 Created: 2026-12-11
 Last updated: 2026-12-22
-Status: audit and interview complete; the owner approved slice R1 on 2026-12-22 and it is built, waiting for the check on the owner's 13-folder scope; R2 to R5 wait for the owner's go-ahead
+Status: audit and interview complete; the owner approved slice R1 on 2026-12-22 and it is built and has run on the owner's real folders, waiting for the owner's look; R2 to R5 wait for the owner's go-ahead
 Audience: the owner and any agent continuing the map work in
 `docs/2026-12-01-agent-lookup-engine-plan.md` ("The map as a working tool")
 

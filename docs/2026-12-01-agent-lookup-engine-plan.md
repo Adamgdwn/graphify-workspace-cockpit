@@ -2,7 +2,7 @@
 
 Created: 2026-12-01
 Last updated: 2026-12-22
-Status: Active. Plain search and reading remain the agent default. New cockpit features are paused by owner decision on 2026-12-03. The cockpit's look and feel is being unified (owner decision 2026-12-07; see "Cockpit look and feel"), and the code map is gaining outside connections (owner decision 2026-12-08; see "Outside connections on the code map"). On 2026-12-08 the owner also approved turning the map into a working tool for overlaps and waste, built in 3D (see "The map as a working tool"; slice M1 built 2026-12-08, waiting for the owner's look). On 2026-12-11 an alignment audit and owner interview set the map's main purpose as merging or retiring projects and proposed slices R1 to R5; see `docs/2026-12-11-map-alignment-audit.md`. The owner approved R1 on 2026-12-22; it is built and waiting for the check on the owner's 13-folder scope.
+Status: Active. Plain search and reading remain the agent default. New cockpit features are paused by owner decision on 2026-12-03. The cockpit's look and feel is being unified (owner decision 2026-12-07; see "Cockpit look and feel"), and the code map is gaining outside connections (owner decision 2026-12-08; see "Outside connections on the code map"). On 2026-12-08 the owner also approved turning the map into a working tool for overlaps and waste, built in 3D (see "The map as a working tool"; slice M1 built 2026-12-08, waiting for the owner's look). On 2026-12-11 an alignment audit and owner interview set the map's main purpose as merging or retiring projects and proposed slices R1 to R5; see `docs/2026-12-11-map-alignment-audit.md`. The owner approved R1 on 2026-12-22; it is built and has run on the owner's real folders, and is waiting for the owner's look.
 Progress: Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) integration complete on 2026-12-03; Chunk 14 (retained, verified inventories) integration complete on 2026-12-03; Chunk 15 (Working Copies release comparisons) delivered from retained inventory
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
@@ -2846,8 +2846,10 @@ outside ring. Built 2026-12-10, waiting for the owner's look.
 Built on the Mac on 2026-12-22, from the alignment audit of 2026-12-11. R2 to
 R5 are not approved. R1 passes when every chosen folder is either mapped or
 listed with the reason it was skipped, and unchecked folders look different
-from folders with no overlap. The check on the owner's real 13-folder scope
-(on Windows) is still to do.
+from folders with no overlap. On the owner's real folders (Windows,
+2026-12-22) 8 of 9 were mapped and compared and the ninth was listed as over
+the time limit; the findings and next steps are in
+`docs/2026-12-22-session-handoff.md`. Waiting for the owner's look.
 
 - One rebuild runs three steps over the chosen folders: map, lookup index,
   copy check (`_run_scoped_rebuild` in `backend/main.py`, then
@@ -3098,3 +3100,8 @@ when they are reached.
   was checked at 1440 by 900 and 390 wide; no sideways scroll. Highest
   complexity in the new code 18 (`_copies`, flat list of answers). Not yet
   run on the owner's 13-folder scope.
+- 2026-12-22T14:55:00-06:00: R1 on the owner's real folders, on Windows. The
+  saved 13-folder scope was out of date (11 folders had moved), so the owner
+  approved 9 folders holding the same work. 56 minutes; 8 mapped and compared,
+  1 listed as over the 20-minute limit; one lookup problem reported (an index
+  entry pointing at an old path). The grey outline was not seen on real data.

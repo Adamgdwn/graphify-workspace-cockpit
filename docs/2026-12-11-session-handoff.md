@@ -2,6 +2,7 @@
 
 Created: 2026-12-11
 Last updated: 2026-12-22
+Superseded by: `docs/2026-12-22-session-handoff.md` (kept as the record of that day)
 Why: the owner is restarting Windows for updates. This note is enough to resume
 without the chat thread.
 
@@ -140,5 +141,5 @@ remembered choices (R5). The cockpit stays read-only throughout.
   view comes from `backend/services/overlap_families.py`.
 
 Milestone status: M1 is complete. M2 to M8 are built and waiting for the owner's
-look. R1 is built (2026-12-22) and waiting for the check on the owner's 13-folder
-scope. R2 to R5 are proposed and waiting for the owner's go.
+look. R1 is built and has run on the owner's real folders (2026-12-22); it is
+waiting for the owner's look. R2 to R5 are proposed and waiting for the owner's go.
