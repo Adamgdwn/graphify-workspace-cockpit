@@ -1,7 +1,7 @@
 # Session Handoff: 2026-12-11
 
 Created: 2026-12-11
-Last updated: 2026-12-11
+Last updated: 2026-12-22
 Why: the owner is restarting Windows for updates. This note is enough to resume
 without the chat thread.
 
@@ -62,9 +62,10 @@ without the chat thread.
 ## Plan drift (flagged to the owner)
 
 These decisions change the map's purpose from "show the shape" to "support merge
-or retire". The audit proposes new slices R1 to R5, outside M1 to M8. **The owner
-has not yet said go.** Ask before starting R1. When they agree, record the go in
-the audit doc and in "The map as a working tool" in
+or retire". The audit proposes new slices R1 to R5, outside M1 to M8. **Update
+2026-12-22: the owner approved R1 and it is built; R2 to R5 still need a go.** The
+rest of this note is as written on 2026-12-11. Ask before starting each one. When
+they agree, record the go in the audit doc and in "The map as a working tool" in
 `docs/2026-12-01-agent-lookup-engine-plan.md`.
 
 ## Next, in order (once the owner says go)
@@ -139,4 +140,5 @@ remembered choices (R5). The cockpit stays read-only throughout.
   view comes from `backend/services/overlap_families.py`.
 
 Milestone status: M1 is complete. M2 to M8 are built and waiting for the owner's
-look. R1 to R5 are proposed and waiting for the owner's go.
+look. R1 is built (2026-12-22) and waiting for the check on the owner's 13-folder
+scope. R2 to R5 are proposed and waiting for the owner's go.

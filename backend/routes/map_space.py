@@ -9,6 +9,8 @@
 - ``GET /map/elsewhere``: similar items in the folders not chosen (slice M4).
 - ``GET /map/overlaps``: lines between the points whose projects share files,
   from the lookup index's overlap findings (the Overlaps screen's pairs).
+  Both give ``coverage``: which chosen folders are on the map, which were
+  skipped and why, and which were compared for copies (slice R1).
 - ``GET /map/families``: the repeated-code view: overlap findings grouped by
   the set of projects holding a copy, placed as project points and family hubs.
 """
@@ -40,6 +42,8 @@ class MapSpaceDeps:
     overlaps: Callable[[str | None, list[str]], Mapping] = lambda folder, point_ids: {"lines": [], "inside": {}}
     # Overlap findings grouped by the projects holding a copy, given the top level's point ids.
     families: Callable[[list[str]], Mapping] = lambda point_ids: {"families": [], "projects": [], "left_off": 0}
+    # Which chosen folders are on the map and compared for copies, for one level's point ids.
+    coverage: Callable[[str | None, list[str]], Mapping | None] = lambda folder, point_ids: None
 
 
 def create_map_space_router(deps_factory: Callable[[], MapSpaceDeps]) -> APIRouter:
@@ -51,7 +55,8 @@ def create_map_space_router(deps_factory: Callable[[], MapSpaceDeps]) -> APIRout
     @router.get("/map/space")
     def get_map_space(folder: str | None = None, include_hidden: bool = False) -> dict:
         deps = deps_factory()
-        return map_space(deps.summary(folder, include_hidden), store(deps))
+        space = map_space(deps.summary(folder, include_hidden), store(deps))
+        return {**space, "coverage": deps.coverage(folder, [point["id"] for point in space["points"]])}
 
     @router.get("/map/outside")
     def get_map_outside(refresh: bool = False) -> dict:
@@ -66,7 +71,8 @@ def create_map_space_router(deps_factory: Callable[[], MapSpaceDeps]) -> APIRout
         deps = deps_factory()
         summary = deps.summary(folder, include_hidden)
         point_ids = [str(n["id"]) for n in summary.get("nodes") or [] if n.get("id")]
-        return map_overlaps(deps.overlaps(folder, point_ids), point_ids)
+        layer = map_overlaps(deps.overlaps(folder, point_ids), point_ids)
+        return {**layer, "coverage": deps.coverage(folder, point_ids)}
 
     @router.get("/map/families")
     def get_map_families() -> dict:

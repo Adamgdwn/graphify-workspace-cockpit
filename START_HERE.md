@@ -1,6 +1,6 @@
 # Start Here
 
-Last Updated: 2026-12-08
+Last Updated: 2026-12-22
 Status: The agent lookup engine plan is active. Plain search and reading are the default. New cockpit features are paused; the cockpit's look is being unified screen by screen under `docs/2026-12-07-cockpit-design-guide.md` (owner decision 2026-12-07). On 2026-12-08 the owner approved outside connections on the code map and turning the map into a 3D working tool for overlaps and waste (see "The map as a working tool" in the plan; slice M1, the 3D map, built 2026-12-08 and waiting for the owner's look).
 Progress: Chunks 0 to 6 task complete, Chunk 7 integration complete (one repository rebuild deferred); Chunk 8 (measurement gate) task complete: no arm met the pre-recorded pass bar (the lookup service used 95% of native tokens, needing 75%; the Graphify CLI arm used 121%), so plain search stays the default, Graphify-first instructions are now optional, and the lookup service stays an optional tool (its `kind` defect fixed); Chunk 9 (findings pipeline for overlaps and gaps) task complete; Chunk 10 (cockpit as a client): slices 10a (Findings tab), 10b (embedding tier) and 10c (overlap review on findings; old semantic pass retired), 10d (Evidence as scoped requests and search), 10e (Ask through the lookup tools) and 10f (overlap size and lines to outside work on the Map) task complete, and Chunk 10 integration complete on 2026-12-03 with the real index built; Chunk 11 (working copies across folders) integration complete on 2026-12-03 with the first real copy scan (slices 11a copy inventory, 11b which copy is current, 11c who made the changes, 11d the Working copies view and Command Center card); Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) integration complete on 2026-12-03; Chunk 14 (retained, verified inventories) integration complete on 2026-12-03; Chunk 15 (Working Copies release comparisons) delivered from retained inventory; the CNS line from GitHub `main` (CNS API and store, Phase 2 complete 2026-06-28; architectural convergence 2026-07-08, Verandi build pending) merged in on 2026-12-02
 Owner: Adam Goodwin
@@ -13,8 +13,8 @@ historical build log by default.
 
 1. Run `git status --short`.
 2. Read `AGENTS.md`.
-3. Read `docs/2026-12-09-session-handoff.md` for the latest shutdown note (the
-   2026-12-07 one is the previous). Work directly on `main` on every machine:
+3. Read `docs/2026-12-11-session-handoff.md` for the latest shutdown note (the
+   2026-12-09 and 2026-12-07 ones came before it). Work directly on `main` on every machine:
    pull before starting, push when a piece of work is done.
 4. Read `docs/2026-12-01-agent-lookup-engine-plan.md` (the active plan). Its
    evidence is in `docs/2026-12-01-purpose-audit.md`.

@@ -24,6 +24,7 @@ def _disable_graphify_module(monkeypatch) -> None:
 @pytest.fixture(autouse=True)
 def _graph_builds_in_tmp(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(main, "GRAPH_BUILDS_DIR", tmp_path / "builds")
+    monkeypatch.setattr(main, "LOOKUP_INDEX_FILE", tmp_path / "lookup" / "lookup-index.sqlite3")
 
 
 def test_graphify_status_reports_missing_cli(monkeypatch) -> None:

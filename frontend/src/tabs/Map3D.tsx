@@ -13,6 +13,9 @@ import { ItemAbout, LinkAbout, PointAbout, type About, type AboutActions, type I
 import {
   FamiliesOverview, FamilyDetail, FamilyProjectDetail, familyScene, familyTitle, useFamilies, type Family,
 } from "../map3d/Families";
+import {
+  CoverageLine, CoverageNote, CoveragePanel, UNCHECKED_COLOR, coverageOf, isUnchecked, type Coverage,
+} from "../map3d/Coverage";
 import { ElsewhereLine, ElsewherePanel, ElsewhereSummary, type Elsewhere, type ElsewhereState } from "../map3d/Elsewhere";
 import {
   OVERLAP_COLOR, OverlapLineSection, OverlapPointSection, OverlapSummary, findOverlapLine, type MapOverlaps,
@@ -42,6 +45,8 @@ type Space = {
   hidden: number;
   points: SpacePoint[];
   links: { source: string; target: string; weight: number }[];
+  /** Null for a map that was not made from chosen folders. */
+  coverage?: Coverage | null;
 };
 
 type Evidence = { file: string; line: number; project?: string };
@@ -150,6 +155,7 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
   const [elsewhere, setElsewhere] = useState<Elsewhere | null>(null);
   const [elsewhereState, setElsewhereState] = useState<ElsewhereState>("loading");
   const [elsewhereOpen, setElsewhereOpen] = useState(false);
+  const [coverageOpen, setCoverageOpen] = useState(false);
   const [rechecking, setRechecking] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedLink, setSelectedLink] = useState<LinkEnds | null>(null);
@@ -292,8 +298,9 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
       label: p.label,
       position: p.position,
       radius: 0.03 + 0.024 * Math.log10(1 + p.items),
-      color: p.documents > p.code ? COLOR_DOCS : COLOR_CODE,
+      color: isUnchecked(space?.coverage, p.id) ? UNCHECKED_COLOR : p.documents > p.code ? COLOR_DOCS : COLOR_CODE,
       marked: p.key > 0,
+      outline: isUnchecked(space?.coverage, p.id),
     }));
     const links: SceneLink[] = (space?.links ?? []).map((l) => ({
       source: l.source,
@@ -359,6 +366,7 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
     const current: Selection = { point: selected, link: selectedLink, item: selectedItem };
     if (current.point || current.link || current.item) setTrail((t) => [...t.slice(-19), current]);
     setElsewhereOpen(false);
+    setCoverageOpen(false);
     setSelectedItem(next.item);
     setSelectedLink(next.link);
     setSelected(next.point);
@@ -367,6 +375,7 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
   function clearSelection() {
     setTrail([]);
     setElsewhereOpen(false);
+    setCoverageOpen(false);
     setSelectedItem(null);
     setSelectedLink(null);
     setSelected(null);
@@ -564,6 +573,16 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
     setElsewhereOpen(true);
   }
 
+  function openCoverage() {
+    if (view !== "folders") setView("folders");
+    clearSelection();
+    setCoverageOpen(true);
+  }
+
+  const coverage = space?.coverage ?? null;
+  // At the top level each point is a chosen folder; inside one, every part shares that folder's check.
+  const uncheckedShown = sortedPoints.filter((p) => isUnchecked(coverage, p.id)).length;
+
   function switchView(next: "folders" | "families") {
     clearSelection();
     setView(next);
@@ -604,6 +623,7 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
             {elsewhereState === "loading" || elsewhereState === "ready" ? <><ElsewhereLine state={elsewhereState} data={elsewhere} onOpen={openElsewhere} /> · </> : null}
             <a href="#scope">Change&nbsp;folders&nbsp;→</a>
           </p>
+          {coverage && <CoverageLine coverage={coverage} onOpen={openCoverage} />}
         </div>
         <div className="map3d-copilot-home" ref={copilotHome} />
         <div className="map3d-search" role="search">
@@ -754,6 +774,7 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
               {selectedPoint.can_open && (
                 <button type="button" className="gf-btn gf-btn-primary" onClick={() => open(selectedPoint.id)}>Open {selectedPoint.label}</button>
               )}
+              <CoverageNote folder={coverageOf(coverage, space?.level === "project" ? folder : selectedPoint.id)} />
               {overlaps && <OverlapPointSection id={selectedPoint.id} data={overlaps} label={pointLabel} onLine={showOverlapLine} />}
               {aboutNow?.data?.kind === "point" ? <PointAbout about={aboutNow.data} level={levelName} actions={aboutActions} /> : aboutStatus}
             </div>
@@ -784,6 +805,11 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
               <button type="button" className="map3d-back" onClick={() => setElsewhereOpen(false)}>← All points</button>
               <ElsewherePanel data={elsewhere} checking={rechecking} onRecheck={() => loadElsewhere(true)} />
             </div>
+          ) : coverageOpen && coverage ? (
+            <div className="gf-panel-body map3d-detail">
+              <button type="button" className="map3d-back" onClick={() => setCoverageOpen(false)}>← All points</button>
+              <CoveragePanel coverage={coverage} />
+            </div>
           ) : (
             <div className="gf-panel-body map3d-detail">
               <h2>{space?.level === "project" ? "Parts of this folder" : "Folders on this map"}</h2>
@@ -798,12 +824,13 @@ export function Map3D({ activeContext, onActiveContextChange, copilotHome }: Pro
                       aria-label={`Show ${point.label}`}
                     />
                     <button type="button" onClick={() => show({ point: point.id, link: null, item: null })} disabled={hiddenPoints.has(point.id)}>{point.label}</button>
-                    <span>{point.items.toLocaleString()}</span>
+                    <span>{isUnchecked(coverage, point.id) ? "not checked · " : ""}{point.items.toLocaleString()}</span>
                   </li>
                 ))}
               </ul>
               <h3>Shared files</h3>
-              <OverlapSummary data={overlaps} label={pointLabel} onLine={showOverlapLine} />
+              {space?.level === "project" && <CoverageNote folder={coverageOf(coverage, folder)} />}
+              <OverlapSummary data={overlaps} unchecked={uncheckedShown} label={pointLabel} onLine={showOverlapLine} />
               {space?.level === "top" && (
                 <>
                   <ElsewhereSummary state={elsewhereState} data={elsewhere} onOpen={openElsewhere} />

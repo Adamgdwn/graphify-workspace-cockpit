@@ -316,6 +316,7 @@ exist inside the container.
 | `RECOMMEND_MODEL_DEFAULT` | `local-balanced:latest` | Local Ollama model for chat, recommendations, and overlap triage |
 | `SEMANTIC_MODEL_DEFAULT` | `nomic-embed-text:latest` | Local Ollama embedding model for semantic overlap analysis |
 | `OLLAMA_KEEP_ALIVE` | `30m` | How long Ollama keeps the local model resident between requests (sent per-request). Keeps the model warm so CPU-only machines avoid a cold reload each interaction. Duration (`30m`), seconds, `0` to unload immediately, or `-1` to stay loaded. |
+| `GRAPH_REBUILD_TIMEOUT` | `1200` | Seconds one chosen folder may take during a map rebuild before it is stopped and listed on the map as skipped |
 | `GRAPH_ESCALATION_ENABLED` | `false` | Enables automatic local-vs-elevated routing during graph generation |
 | `GRAPH_ESCALATION_BACKEND` | unset | Graphify `extract` backend used when the local router elevates (`gemini`, `claude`, `openai`, `deepseek`, `ollama`, etc.) |
 | `GRAPH_ESCALATION_MODEL` | unset | Optional model override for the elevated backend |
@@ -405,6 +406,7 @@ STATE_DIR       Persistent state directory (default: workspace/state)
 CORS_ORIGINS    Comma-separated allowed origins (default: http://localhost:5173)
 OLLAMA_URL      Ollama base URL (default: http://localhost:11434)
 OLLAMA_KEEP_ALIVE  Keep the local model warm between requests (default: 30m)
+GRAPH_REBUILD_TIMEOUT  Seconds per folder in a map rebuild (default: 1200)
 GRAPH_ESCALATION_ENABLED  Enable automatic graph escalation (default: false)
 GRAPH_ESCALATION_BACKEND  Elevated Graphify extract backend when enabled
 API_KEY         Optional API key for non-local deployments

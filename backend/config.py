@@ -104,6 +104,9 @@ OLLAMA_KEEP_ALIVE = (
     os.environ.get("OLLAMA_KEEP_ALIVE") or "30m"
 ).strip() or "30m"
 
+# Seconds one folder's local graph build may take before it is stopped and reported as skipped.
+GRAPH_REBUILD_TIMEOUT = env_int("GRAPH_REBUILD_TIMEOUT", 1200)
+
 GRAPH_ESCALATION_ENABLED = env_bool("GRAPH_ESCALATION_ENABLED", False)
 GRAPH_ESCALATION_BACKEND = os.environ.get("GRAPH_ESCALATION_BACKEND", "").strip()
 GRAPH_ESCALATION_MODEL = os.environ.get("GRAPH_ESCALATION_MODEL", "").strip()

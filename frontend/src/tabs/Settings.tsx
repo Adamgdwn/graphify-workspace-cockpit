@@ -8,6 +8,7 @@ import {
   setStoredApiKey,
 } from "../api/client";
 import { API } from "../config";
+import { rebuildProgressText, type RebuildProgress } from "../domain/rebuildProgress";
 import { useToast } from "../components/Toast";
 import { WorkingStatus } from "../components/WorkingStatus";
 
@@ -75,6 +76,7 @@ interface RebuildStatus {
   status: "idle" | "running" | "complete" | "error";
   last_run: string | null;
   error?: string | null;
+  progress?: RebuildProgress | null;
   code?: string | null;
   route?: "evaluating" | "local" | "elevated" | null;
   escalation?: {
@@ -145,6 +147,8 @@ function ollamaModelAvailable(models: string[], model: string | undefined): bool
 }
 
 function rebuildRouteLabel(status: RebuildStatus | null): string {
+  const progress = rebuildProgressText(status?.progress);
+  if (progress) return progress;
   if (status?.route === "elevated") {
     const backend = status.escalation?.backend ? ` via ${status.escalation.backend}` : "";
     return `Running elevated graph extraction${backend}...`;

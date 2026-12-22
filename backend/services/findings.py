@@ -31,6 +31,10 @@ rules: generated folders, likely secrets and minified files are left out, and
 so are hidden entries, links and cloud-only files, because reading a
 cloud-only file downloads it. The walk opens no file.
 
+When one indexed folder holds another, a file belongs to the deepest one, so
+nothing is compared with itself. Folders excluded on Scope are left out of the
+indexed folder that holds them.
+
 A baseline file beside the index records the fingerprints already known, so
 that answers can show only new findings.
 """
@@ -44,13 +48,13 @@ import re
 import sqlite3
 import subprocess
 import tempfile
-from collections import defaultdict, deque
-from dataclasses import dataclass, field
+from collections import Counter, defaultdict, deque
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from functools import lru_cache
 from itertools import combinations
 from pathlib import Path, PurePosixPath
-from typing import Callable, Iterable, Iterator, Literal, Protocol, Sequence
+from typing import Callable, Iterable, Iterator, Literal, Mapping, Protocol, Sequence
 
 from . import lookup_query as lq
 
@@ -150,6 +154,11 @@ class RepoListing:
     paths: tuple[str, ...] | None
     git: bool = True
 
+    @property
+    def stopped(self) -> bool:
+        """The walk of a plain folder reached its limit, so later files are not listed."""
+        return not self.git and self.paths is not None and len(self.paths) >= MAX_FOLDER_FILES
+
 
 @dataclass(frozen=True)
 class Check:
@@ -180,6 +189,8 @@ class ScanResult:
     unlisted: tuple[str, ...]  # repositories git could not list
     scanned_at: str
     semantic: str = "off"  # the semantic tier's status line
+    compared: Mapping[str, int] = field(default_factory=dict)  # files read per listed repository
+    stopped: tuple[str, ...] = ()  # plain folders listed only up to MAX_FOLDER_FILES
 
 
 # --------------------------------------------------------------------- scan
@@ -196,16 +207,17 @@ SemanticTier = Callable[[Sequence[SourceFile], Sequence[Finding]], SemanticOutco
 
 
 def scan(conn: sqlite3.Connection, manifest: Manifest | None = None,
-         semantic: SemanticTier | None = None) -> ScanResult:
+         semantic: SemanticTier | None = None, excluded: Iterable[Path] = ()) -> ScanResult:
     """Scan every indexed repository and replace the stored findings.
 
     ``semantic`` (``semantic_findings.make_tier``) adds the embedding tier
-    after the others; without it the tier is recorded as off.
+    after the others; without it the tier is recorded as off. ``excluded`` are
+    the folders left out on Scope.
     """
     manifest = manifest or default_manifest()
     rows = conn.execute("SELECT name, root FROM repos ORDER BY name").fetchall()
     listings = [list_repo(name, Path(root)) for name, root in rows]
-    files, skipped = read_files(listings)
+    files, skipped = read_files(own_files(listings, excluded))
     statuses = run_checks(listings, manifest, lq.repo_problems(conn))
     overlaps = find_overlaps(files)
     semantic_status = "off"
@@ -221,9 +233,38 @@ def scan(conn: sqlite3.Connection, manifest: Manifest | None = None,
         unlisted=tuple(listing.name for listing in listings if listing.paths is None),
         scanned_at=datetime.now(tz=timezone.utc).isoformat(timespec="seconds"),
         semantic=semantic_status,
+        compared=_files_per_repo(listings, files),
+        stopped=tuple(listing.name for listing in listings if listing.stopped),
     )
     write_findings(conn, result)
     return result
+
+
+def own_files(listings: Sequence[RepoListing], excluded: Iterable[Path] = ()) -> list[RepoListing]:
+    """The listings with each file in one place only: a file inside another listed repository belongs to
+    that one, and a folder in ``excluded`` is left out of the repository that holds it."""
+    inner = [_folder_key(listing.root) for listing in listings if listing.paths is not None]
+    inner += [_folder_key(path) for path in excluded]
+    trimmed = []
+    for listing in listings:
+        base = _folder_key(listing.root)
+        taken = tuple(folder[len(base):] for folder in inner if folder != base and folder.startswith(base))
+        if taken and listing.paths:
+            paths = tuple(p for p in listing.paths if not os.path.normcase(os.path.normpath(p)).startswith(taken))
+            listing = replace(listing, paths=paths)
+        trimmed.append(listing)
+    return trimmed
+
+
+def _folder_key(path: Path) -> str:
+    """A folder's path for prefix comparison, ending in one separator."""
+    return os.path.normcase(os.path.realpath(path)).rstrip(os.sep) + os.sep
+
+
+def _files_per_repo(listings: Iterable[RepoListing], files: Iterable[SourceFile]) -> dict[str, int]:
+    """How many files were read from each repository that could be listed."""
+    read = Counter(file.repo for file in files)
+    return {listing.name: read[listing.name] for listing in listings if listing.paths is not None}
 
 
 def is_git_folder(root: Path) -> bool:
@@ -703,6 +744,8 @@ def write_findings(conn: sqlite3.Connection, result: ScanResult) -> None:
         "files_skipped": str(result.files_skipped),
         "unlisted": ",".join(result.unlisted),
         "semantic": result.semantic,
+        "compared": json.dumps(dict(result.compared), ensure_ascii=False),
+        "stopped": json.dumps(list(result.stopped), ensure_ascii=False),
     }
     conn.execute("BEGIN IMMEDIATE")
     try:

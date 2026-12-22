@@ -10,6 +10,7 @@ import { DECISION_CLASSIFICATIONS, type DecisionClassification } from "../domain
 import type { ActiveCockpitContext } from "../domain/cockpitContext";
 import type { Finding, FindingLocation } from "../domain/findings";
 import type { ActiveCockpitContextHandler } from "../domain/cockpitContext";
+import { rebuildProgressText, type RebuildProgress } from "../domain/rebuildProgress";
 import type { WorkspaceScopeProfile } from "../components/WorkspaceScopePicker";
 import { WorkingStatus } from "../components/WorkingStatus";
 import { MapOverlapPanel } from "../components/MapOverlapPanel";
@@ -167,6 +168,7 @@ interface RebuildStatus {
   status: "idle" | "running" | "complete" | "error";
   last_run: string | null;
   error?: string | null;
+  progress?: RebuildProgress | null;
   code?: string | null;
   route?: "evaluating" | "local" | "elevated" | null;
   escalation?: {
@@ -279,6 +281,8 @@ function shouldOpenExpandedEvidence(summary: GraphSummary, project?: string): bo
 }
 
 function rebuildGateStatusText(status: RebuildStatus): string {
+  const progress = rebuildProgressText(status.progress);
+  if (progress) return progress;
   if (status.route === "elevated") {
     const backend = status.escalation?.backend ? ` via ${status.escalation.backend}` : "";
     return `Elevated graph extraction is running${backend}...`;

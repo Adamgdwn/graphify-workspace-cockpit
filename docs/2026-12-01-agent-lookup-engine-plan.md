@@ -1,8 +1,8 @@
 # Agent Lookup Engine Plan
 
 Created: 2026-12-01
-Last updated: 2026-12-11
-Status: Active. Plain search and reading remain the agent default. New cockpit features are paused by owner decision on 2026-12-03. The cockpit's look and feel is being unified (owner decision 2026-12-07; see "Cockpit look and feel"), and the code map is gaining outside connections (owner decision 2026-12-08; see "Outside connections on the code map"). On 2026-12-08 the owner also approved turning the map into a working tool for overlaps and waste, built in 3D (see "The map as a working tool"; slice M1 built 2026-12-08, waiting for the owner's look). On 2026-12-11 an alignment audit and owner interview set the map's main purpose as merging or retiring projects and proposed slices R1 to R5; see `docs/2026-12-11-map-alignment-audit.md`.
+Last updated: 2026-12-22
+Status: Active. Plain search and reading remain the agent default. New cockpit features are paused by owner decision on 2026-12-03. The cockpit's look and feel is being unified (owner decision 2026-12-07; see "Cockpit look and feel"), and the code map is gaining outside connections (owner decision 2026-12-08; see "Outside connections on the code map"). On 2026-12-08 the owner also approved turning the map into a working tool for overlaps and waste, built in 3D (see "The map as a working tool"; slice M1 built 2026-12-08, waiting for the owner's look). On 2026-12-11 an alignment audit and owner interview set the map's main purpose as merging or retiring projects and proposed slices R1 to R5; see `docs/2026-12-11-map-alignment-audit.md`. The owner approved R1 on 2026-12-22; it is built and waiting for the check on the owner's 13-folder scope.
 Progress: Chunks 0 to 6, 8 and 9 task complete and Chunk 7 integration complete (one repository rebuild deferred); plain search stays the agent default (Chunk 8); Chunk 10 (slices 10a to 10f) and Chunk 11 (working copies across folders, slices 11a to 11d) integration complete on 2026-12-03, with the real index built and the first copy scan run in the owner's state; Chunk 12 (business documents by name; Linux and Mac installs) integration complete on 2026-12-03; Chunk 13 (safe scans on Mac and Linux, documents in the cockpit) integration complete on 2026-12-03; Chunk 14 (retained, verified inventories) integration complete on 2026-12-03; Chunk 15 (Working Copies release comparisons) delivered from retained inventory
 Evidence: `docs/2026-12-01-purpose-audit.md`
 
@@ -2841,6 +2841,28 @@ outside ring. Built 2026-12-10, waiting for the owner's look.
   intended" clears. 471 findings shared only between projects outside the
   chosen folders are left off.
 
+#### R1, one honest refresh (owner's go 2026-12-22)
+
+Built on the Mac on 2026-12-22, from the alignment audit of 2026-12-11. R2 to
+R5 are not approved. R1 passes when every chosen folder is either mapped or
+listed with the reason it was skipped, and unchecked folders look different
+from folders with no overlap. The check on the owner's real 13-folder scope
+(on Windows) is still to do.
+
+- One rebuild runs three steps over the chosen folders: map, lookup index,
+  copy check (`_run_scoped_rebuild` in `backend/main.py`, then
+  `backend/services/map_refresh.py`). The lookup and copy steps never lose a
+  map that was built; their problems are in `lookup_problems`.
+- A chosen folder that is not in the index is added, so agent lookups can use
+  it too. One that is already there keeps its own graph file. No project is
+  dropped from the index.
+- The meaning-based tier runs again only if the last check had it.
+- What was mapped or skipped is kept in the merged graph; what was compared is
+  read from the index, so a later `index scan` shows on the map as well.
+- The copy check leaves out folders excluded on Scope, and a file belongs to
+  the deepest indexed project holding it.
+- Limit per folder: `GRAPH_REBUILD_TIMEOUT`, 1200 seconds.
+
 Total about 10 to 14 sessions. The remaining screens of the design guide
 (rows 3 to 8) follow, and the Findings, Decisions, Recommendations and
 Work queue screens may shrink or go once M5 to M7 exist; that is decided
@@ -3066,3 +3088,13 @@ when they are reached.
   900 and 390 wide: the owner's data before any check, and a test answer
   with new, gone and changed items and past checks; no sideways scroll.
   Highest complexity in the new code 15 (`compare`, flat assembly).
+- 2026-12-22T13:50:00-06:00: R1, one honest refresh, on the Mac. Backend
+  suite: 603 passed, 2 skipped, 1 failed. The failure is
+  `test_local_documents_are_read_once_and_cloud_only_ones_never` in
+  `tests/test_document_text.py`; it failed on this Mac before the change too.
+  Sixteen new tests in `tests/test_map_refresh.py`. Frontend build passed. A
+  real rebuild of seven made-up folders gave 3 mapped and 4 listed with a
+  reason (empty, no readable files, over the time limit, excluded). The map
+  was checked at 1440 by 900 and 390 wide; no sideways scroll. Highest
+  complexity in the new code 18 (`_copies`, flat list of answers). Not yet
+  run on the owner's 13-folder scope.

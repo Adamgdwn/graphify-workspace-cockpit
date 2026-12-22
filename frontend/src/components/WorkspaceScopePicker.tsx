@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { apiErrorMessage, apiFetch } from "../api/client";
+import { rebuildProgressText, type RebuildProgress } from "../domain/rebuildProgress";
 import { useToast } from "./Toast";
 import { WorkingStatus } from "./WorkingStatus";
 import "./workspaceScope.css";
@@ -67,6 +68,9 @@ interface RebuildStatus {
   error?: string | null;
   /** Chosen folders left out of the map, each with the reason. */
   skipped?: string[];
+  progress?: RebuildProgress | null;
+  /** What went wrong in the lookup and copy check; the map itself is fine. */
+  lookup_problems?: string[];
   code?: string | null;
   route?: "evaluating" | "local" | "elevated" | null;
   escalation?: {
@@ -122,6 +126,8 @@ function uniqueOptions(values: Array<string | null | undefined>): string[] {
 }
 
 function rebuildStatusText(status: RebuildStatus): string {
+  const progress = rebuildProgressText(status.progress);
+  if (progress) return progress;
   if (status.route === "elevated") {
     const backend = status.escalation?.backend ? ` via ${status.escalation.backend}` : "";
     return `Elevated graph extraction is running${backend}.`;
@@ -522,13 +528,17 @@ export function WorkspaceScopePicker({
             pollRef.current = null;
             setGenerating(false);
             const skipped = status.skipped ?? [];
-            if (skipped.length) {
-              const text = `Map generated without ${skipped.length} ${skipped.length === 1 ? "folder" : "folders"}: ${skipped.join("; ")}`;
+            const problems = status.lookup_problems ?? [];
+            if (skipped.length || problems.length) {
+              const text = [
+                skipped.length ? `Map generated without ${skipped.length} ${skipped.length === 1 ? "folder" : "folders"}: ${skipped.join("; ")}` : "Map generated",
+                ...problems,
+              ].join(". ");
               setMessage(null);
               setError(text);
               addToast(text, "error");
             } else {
-              setMessage("Scoped map generated.");
+              setMessage("Scoped map generated, and its folders checked for copies.");
               addToast("Scoped map generated", "success");
             }
             onGenerated?.();

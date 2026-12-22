@@ -48,11 +48,13 @@ try:
     from backend.services import evidence_graph as _evidence
     from backend.services import map_about as _map_about_service
     from backend.services import findings as _findings_store
+    from backend.services import map_refresh as _map_refresh
     from backend.services import map_space as _map_space_service
     from backend.services import overlap_layer as _overlap_layer
     from backend.services import overlap_families as _overlap_families
     from backend.services import project_pairs as _project_pairs
     from backend.services import lookup_query as _lookup_query
+    from backend.services import semantic_findings as _semantic_findings
     from backend.services import lookup_tools as _lookup_tools
     from backend.services import working_copy_report as _copy_report
     from backend.services import waste as _waste
@@ -63,6 +65,7 @@ try:
     from backend.routes import workspace_scope as _workspace_scope_routes
     from backend.services.graphify_service import (
         GRAPHIFY_MISSING,
+        GRAPHIFY_TIMEOUT,
         GraphifyServiceError,
         get_graphify_status,
         run_graphify_extract,
@@ -109,11 +112,13 @@ except ModuleNotFoundError:
     from services import evidence_graph as _evidence
     from services import map_about as _map_about_service
     from services import findings as _findings_store
+    from services import map_refresh as _map_refresh
     from services import map_space as _map_space_service
     from services import overlap_layer as _overlap_layer
     from services import overlap_families as _overlap_families
     from services import project_pairs as _project_pairs
     from services import lookup_query as _lookup_query
+    from services import semantic_findings as _semantic_findings
     from services import lookup_tools as _lookup_tools
     from services import working_copy_report as _copy_report
     from services import waste as _waste
@@ -124,6 +129,7 @@ except ModuleNotFoundError:
     from routes import workspace_scope as _workspace_scope_routes
     from services.graphify_service import (
         GRAPHIFY_MISSING,
+        GRAPHIFY_TIMEOUT,
         GraphifyServiceError,
         get_graphify_status,
         run_graphify_extract,
@@ -1574,6 +1580,20 @@ def _map_overlaps(folder: str | None, point_ids: list[str]) -> dict:
     return _overlap_layer_for(folder, _map_space_service.point_holding(point_ids, folder))
 
 
+def _map_coverage(folder: str | None, point_ids: list[str]) -> dict | None:
+    """Which chosen folders this map covers and which were compared for copies (plan slice R1)."""
+    graph, _ = _evidence_graph()
+    meta = graph.get("_meta")
+    scope = meta.get("workspace_scope") if isinstance(meta, dict) else None
+    if not isinstance(scope, dict):
+        return None  # a map not made from chosen folders
+    chosen = [Path(str(path)) for path in scope.get("included_paths") or []]
+    holding = _map_space_service.point_holding(point_ids, None)
+    # Inside one folder, or on a one-folder map that opens on its parts, the points are not folders.
+    folders_shown = folder is None and (not point_ids or any(holding(path) for path in chosen))
+    return _map_refresh.coverage(scope, _map_refresh.read_index_state(LOOKUP_INDEX_FILE), holding if folders_shown else None)
+
+
 def _map_families(point_ids: list[str]) -> dict:
     """Overlap findings grouped by the projects holding a copy, for the 3D map's repeated-code view. A
     project is on the map when its folder on disk is inside one of the top level's folders. Folder copies
@@ -1597,6 +1617,7 @@ def _map_space_deps() -> _map_space_routes.MapSpaceDeps:
     return _map_space_routes.MapSpaceDeps(
         overlaps=_map_overlaps,
         families=_map_families,
+        coverage=_map_coverage,
         summary=lambda folder, include_hidden: graph_summary(folder, 2, include_hidden),
         outside_connections=lambda refresh: _workspace_scope_routes.get_outside_connections(
             _workspace_scope_deps(), refresh=refresh
@@ -1742,10 +1763,13 @@ def graph_evidence(
     }
 
 
-def _location_grouper(graph: dict, index: _evidence.EvidenceGraph, project: str | None) -> Callable[[str, str], str | None]:
+def _location_grouper(
+    graph: dict, index: _evidence.EvidenceGraph, project: str | None, roots: Mapping[str, Path] | None = None,
+) -> Callable[[str, str], str | None]:
     """Map a finding location (repository, path) to the Overview group holding it at this level.
 
-    Returns None when the repository is not on the map, or is outside the drilled-in project.
+    Returns None when the repository is not on the map, or is outside the drilled-in project. With ``roots``
+    (each indexed repository's folder), a repository that only shares its name with a folder on the map is not on it.
     Groups follow /graph/summary exactly, so the IDs are the Overview's node IDs.
     """
     selection = _load_cluster_selection()
@@ -1766,6 +1790,10 @@ def _location_grouper(graph: dict, index: _evidence.EvidenceGraph, project: str 
     rootless = set() if templates else {
         str(path).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] for path in scope.get("included_paths", [])
     }
+    for repo, root in (roots or {}).items():
+        shown = templates.get(repo, {}).get("source_root")
+        if shown and os.path.normcase(os.path.realpath(shown)) != os.path.normcase(os.path.realpath(root)):
+            del templates[repo]
 
     def group_of(repo: str, path: str) -> str | None:
         if repo in templates:
@@ -1814,7 +1842,7 @@ def _overlap_layer_for(project: str | None, place_by_path: Callable[[Path], str 
     if report["status"] != "ok":
         return {"status": report["status"], "reason": report.get("reason"), "lines": [], "inside": {},
                 "ghosts": [], "shown_findings": 0}
-    named = _location_grouper(graph, index, project)
+    named = _location_grouper(graph, index, project, roots)
 
     def group_of(repo: str, path: str) -> str | None:
         group = named(repo, path)
@@ -1929,6 +1957,7 @@ NOTES_DIR            = WORKSPACE_STATE / "notes"
 RECOMMEND_MODEL_DEFAULT = _config.RECOMMEND_MODEL_DEFAULT
 SEMANTIC_MODEL_DEFAULT = _config.SEMANTIC_MODEL_DEFAULT
 OLLAMA_KEEP_ALIVE = _config.OLLAMA_KEEP_ALIVE
+GRAPH_REBUILD_TIMEOUT = _config.GRAPH_REBUILD_TIMEOUT
 GRAPH_ESCALATION_ENABLED = _config.GRAPH_ESCALATION_ENABLED
 GRAPH_ESCALATION_BACKEND = _config.GRAPH_ESCALATION_BACKEND
 GRAPH_ESCALATION_MODEL = _config.GRAPH_ESCALATION_MODEL
@@ -3441,6 +3470,9 @@ def _decide_rebuild_route(scan_roots: list[Path], profile: dict | None) -> dict:
         }
 
 
+NO_CODE_FILES = "No code files found"  # what Graphify prints when a folder holds nothing it can read
+
+
 def _graph_build_dir(folder: str | Path) -> Path:
     """Where a chosen folder's graph is built: the cockpit's own state, never the folder.
 
@@ -3473,7 +3505,7 @@ def _run_graphify_rebuild_command(
             no_cluster=True,
             out_dir=out_dir,
         )
-    return run_graphify_update(target, cwd=cwd, timeout=300, out_dir=out_dir)
+    return run_graphify_update(target, cwd=cwd, timeout=GRAPH_REBUILD_TIMEOUT, out_dir=out_dir)
 
 
 def _dedupe_raw_graphify_node_ids(graph: dict) -> dict:
@@ -3543,6 +3575,7 @@ def _write_scoped_graph_metadata(
     profile: dict,
     scanned_root_count: int,
     removed_node_count: int,
+    coverage: dict,
 ) -> None:
     graph = normalize_graph(json.loads(graph_path.read_text(encoding="utf-8")), require_link_targets=True)
     meta = graph.get("_meta")
@@ -3555,6 +3588,7 @@ def _write_scoped_graph_metadata(
         "excluded_paths": list(profile.get("excluded_paths") or []),
         "scanned_root_count": scanned_root_count,
         "removed_node_count": removed_node_count,
+        "coverage": coverage,
         "generated_at": datetime.now(tz=timezone.utc).isoformat(),
     }
     graph["_meta"] = meta
@@ -3607,8 +3641,59 @@ def _merge_graph_outputs(graph_paths: list[str], out_path: Path) -> None:
     write_json_atomic(out_path, _merge_normalized_graphs(graph_paths))
 
 
+def _report_rebuild(phase: str, folder: str | None, number: int | None, total: int | None) -> None:
+    """What the running rebuild is on: the phase (map, index or copies) and the folder with its number."""
+    _REBUILD_STATUS["progress"] = {"phase": phase, "folder": folder, "number": number, "total": total}
+
+
+def _skip_reason(exc: Exception) -> str:
+    """Why a chosen folder is not on the map, in words for the screen."""
+    if not isinstance(exc, GraphifyServiceError):
+        return str(exc)
+    if exc.code == GRAPHIFY_TIMEOUT:
+        return (f"reading it took longer than the limit of {GRAPH_REBUILD_TIMEOUT / 60:g} minutes"
+                " (GRAPH_REBUILD_TIMEOUT sets the limit)")
+    if NO_CODE_FILES in f"{exc.stdout or ''}{exc.stderr or ''}":  # Graphify exits with an error for an empty folder
+        return _map_refresh.NOTHING_TO_MAP
+    return f"{exc.code}: {exc.message}"
+
+
+def _build_scoped_folder(scan_root: Path, destination: Path, profile: dict, route: dict) -> tuple[Path | None, int, str]:
+    """One chosen folder's filtered graph, how many items the filter removed, and why it was skipped (or "")."""
+    try:
+        build_dir = _graph_build_dir(scan_root)
+        _run_graphify_rebuild_command(str(scan_root), cwd=scan_root, route=route, out_dir=build_dir)
+        source_graph_path = build_dir / "graph.json"
+        if not source_graph_path.exists():
+            return None, 0, "no graph.json produced"
+        filtered_path, stats = _filtered_scoped_graph_path(
+            source_graph_path=source_graph_path, destination_path=destination, profile=profile, scan_root=scan_root,
+        )
+    except Exception as exc:  # one folder must not stop the others; the reason is shown on the map
+        return None, 0, _skip_reason(exc)
+    if not stats["kept_node_count"]:
+        return None, int(stats["removed_node_count"]), _map_refresh.NOTHING_TO_MAP
+    return filtered_path, int(stats["removed_node_count"]), ""
+
+
+def _refresh_lookup_for(folders: list[_map_refresh.ChosenFolder], profile: dict) -> dict[str, str]:
+    """The lookup index and copy check for the folders just mapped; the problems by folder path."""
+    def semantic(earlier: str) -> _findings_store.SemanticTier | None:
+        if earlier == "off":
+            return None  # the last check did not compare meaning, so this one does not either
+        model = earlier.split(", threshold", 1)[0] if ", threshold" in earlier else SEMANTIC_MODEL_DEFAULT
+        url = os.environ.get("OLLAMA_URL", _semantic_findings.DEFAULT_OLLAMA_URL)
+        return _semantic_findings.make_tier(LOOKUP_INDEX_FILE, url, model)
+
+    return _map_refresh.refresh_lookup(
+        LOOKUP_INDEX_FILE, folders, excluded=[Path(path) for path in profile.get("excluded_paths") or []],
+        semantic=semantic, write_json=write_json_atomic, report=_report_rebuild,
+    )
+
+
 def _run_scoped_rebuild(profile: dict, repo_root: Path, route: dict) -> list[str]:
-    """Build each chosen folder's graph and merge them; return the folders skipped, with why."""
+    """Build each chosen folder's graph and merge them, then bring the lookup index and copy check up to
+    date for the same folders. Return the folders skipped, with why."""
     scan_roots = workspace_scope_scan_roots(profile)
     if not scan_roots:
         raise GraphifyServiceError(
@@ -3618,44 +3703,51 @@ def _run_scoped_rebuild(profile: dict, repo_root: Path, route: dict) -> list[str
         )
 
     scoped_graph_dir = repo_root / "graphify-out" / "scoped"
-    graph_paths: list[str] = []
-    scan_errors: list[str] = []
+    folders: list[_map_refresh.ChosenFolder] = []
+    skipped: list[dict] = []
     removed_node_count = 0
     for index, scan_root in enumerate(scan_roots, start=1):
-        try:
-            build_dir = _graph_build_dir(scan_root)
-            _run_graphify_rebuild_command(str(scan_root), cwd=scan_root, route=route, out_dir=build_dir)
-            source_graph_path = build_dir / "graph.json"
-            if not source_graph_path.exists():
-                scan_errors.append(f"{scan_root.name}: no graph.json produced")
-                continue
-            filtered_path, stats = _filtered_scoped_graph_path(
-                source_graph_path=source_graph_path,
-                destination_path=scoped_graph_dir / f"{index:03d}-{scan_root.name}.json",
-                profile=profile,
-                scan_root=scan_root,
-            )
-            removed_node_count += int(stats["removed_node_count"])
-            graph_paths.append(str(filtered_path))
-        except GraphifyServiceError as exc:
-            scan_errors.append(f"{scan_root.name}: {exc.code}: {exc.message}")
-        except Exception as exc:
-            scan_errors.append(f"{scan_root.name}: {exc}")
+        _report_rebuild("map", scan_root.name, index, len(scan_roots))
+        graph_path, removed, reason = _build_scoped_folder(
+            scan_root, scoped_graph_dir / f"{index:03d}-{scan_root.name}.json", profile, route,
+        )
+        removed_node_count += removed
+        folders.append(_map_refresh.ChosenFolder(scan_root, graph_path, _graph_build_dir(scan_root)))
+        if reason:
+            skipped.append({"path": str(scan_root), "name": scan_root.name, "reason": reason})
 
+    graph_paths = [str(folder.graph) for folder in folders if folder.graph is not None]
+    skipped_lines = [f"{item['name']}: {item['reason']}" for item in skipped]
     if not graph_paths:
-        reason = scan_errors[0] if scan_errors else "No graphs produced by saved workspace scope"
-        raise GraphifyServiceError("WORKSPACE_SCOPE_REBUILD_EMPTY", reason, status_code=503)
+        raise GraphifyServiceError("WORKSPACE_SCOPE_REBUILD_EMPTY", skipped_lines[0], status_code=503)
 
+    # A folder both chosen and excluded is not read; say so rather than leave it out unmentioned.
+    skipped += [
+        {"path": path, "name": Path(path).name, "reason": "excluded on Scope"}
+        for path in profile.get("included_paths") or []
+        if not any(Path(path) == root or _is_within_path(Path(path), root) for root in scan_roots)
+    ]
+    coverage = {"mapped": [str(folder.path) for folder in folders if folder.graph is not None], "skipped": skipped}
     out_path = repo_root / "graphify-out" / "merged-graph.json"
+
+    def save_metadata() -> None:
+        _write_scoped_graph_metadata(
+            out_path, profile=profile, scanned_root_count=len(graph_paths),
+            removed_node_count=removed_node_count, coverage=coverage,
+        )
+
     _merge_graph_outputs(graph_paths, out_path)
-    _write_scoped_graph_metadata(
-        out_path,
-        profile=profile,
-        scanned_root_count=len(graph_paths),
-        removed_node_count=removed_node_count,
-    )
+    save_metadata()
     _activate_rebuild_graph(out_path)
-    return scan_errors
+    # The map is saved and active from here on: a problem with the lookup is reported, never a lost map.
+    problems = _refresh_lookup_for(folders, profile)
+    if problems:
+        coverage["lookup_problems"] = problems
+        save_metadata()
+        _REBUILD_STATUS["lookup_problems"] = [
+            f"{Path(path).name}: {problem}" if path else problem for path, problem in problems.items()
+        ]
+    return skipped_lines
 
 
 def _run_rebuild() -> None:
@@ -3668,6 +3760,8 @@ def _run_rebuild() -> None:
         "route": "evaluating",
         "escalation": None,
         "skipped": [],
+        "progress": None,
+        "lookup_problems": [],
     })
     skipped: list[str] = []
     try:
@@ -3748,6 +3842,7 @@ def _run_rebuild() -> None:
             "route": route["route"],
             "escalation": route,
             "skipped": skipped,
+            "progress": None,
         })
     except GraphifyServiceError as exc:
         _set_rebuild_error(exc)
@@ -3793,6 +3888,8 @@ def rebuild_status() -> dict:
         "route": _REBUILD_STATUS.get("route"),
         "escalation": _REBUILD_STATUS.get("escalation"),
         "skipped": _REBUILD_STATUS.get("skipped") or [],
+        "progress": _REBUILD_STATUS.get("progress") if _REBUILD_STATUS.get("status") == "running" else None,
+        "lookup_problems": _REBUILD_STATUS.get("lookup_problems") or [],
     }
 
 

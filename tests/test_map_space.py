@@ -191,6 +191,7 @@ def _client(monkeypatch, tmp_path: Path) -> TestClient:
     monkeypatch.setattr(main, "DEFAULT_GRAPH", str(graph))
     monkeypatch.setattr(main, "WORKSPACE_SCOPE_FILE", tmp_path / "missing-scope.json")
     monkeypatch.setattr(main, "SCAN_DIRS_FILE", tmp_path / "missing-scan-dirs.json")
+    monkeypatch.setattr(main, "LOOKUP_INDEX_FILE", tmp_path / "state" / "lookup-index.sqlite3")
     monkeypatch.setattr(main, "MAP_LAYOUT_FILE", tmp_path / "state" / "map-layout.json")
     monkeypatch.setattr(main, "_graph_cache", None)
     monkeypatch.setattr(main, "_summary_cache", {})

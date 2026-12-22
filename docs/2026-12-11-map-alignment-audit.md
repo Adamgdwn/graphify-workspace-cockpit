@@ -1,8 +1,8 @@
 # Code Map Alignment Audit and Owner Interview
 
 Created: 2026-12-11
-Last updated: 2026-12-11
-Status: audit and interview complete; the new slices below wait for the owner's go-ahead
+Last updated: 2026-12-22
+Status: audit and interview complete; the owner approved slice R1 on 2026-12-22 and it is built, waiting for the check on the owner's 13-folder scope; R2 to R5 wait for the owner's go-ahead
 Audience: the owner and any agent continuing the map work in
 `docs/2026-12-01-agent-lookup-engine-plan.md` ("The map as a working tool")
 
@@ -86,7 +86,8 @@ Each slice delivers the backend answer first, then the view.
 - **R1, one honest refresh.** One rebuild covers both the map and the copy check over
   the saved scope. It has a longer per-folder limit for large folders and shows
   progress. The map always states what it covers: folders mapped, folders skipped
-  with the reason, and when copies were last checked.
+  with the reason, and when copies were last checked. **Owner's go: 2026-12-22.
+  Built 2026-12-22;** see "R1, one honest refresh" in the plan.
 - **R2, projects as points.** Real projects (git repositories and folders with a
   project manifest) inside the chosen folders become points, grouped under their top
   folder.

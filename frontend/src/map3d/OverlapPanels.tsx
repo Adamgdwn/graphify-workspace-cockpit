@@ -2,6 +2,7 @@
 // (/map/overlaps). The server places every finding; these panels only say what a line or a point shares.
 
 import { methodWords } from "./AboutPanels";
+import { UNCHECKED_COLOR, type Coverage } from "./Coverage";
 
 export type OverlapLine = { source: string; target: string; count: number; weight: number; methods: Record<string, number> };
 export type MapOverlaps = {
@@ -12,6 +13,7 @@ export type MapOverlaps = {
   inside: Record<string, { count: number; methods: Record<string, number> }>;
   /** Findings shared with indexed projects that are not on this map. */
   beyond: Record<string, { count: number; projects: { project: string; count: number }[] }>;
+  coverage?: Coverage | null;
 };
 
 /** Map drawing colour for shared-file lines (the design guide's "needs a look" tone). */
@@ -85,21 +87,36 @@ export function OverlapPointSection({ id, data, label, onLine }: {
   );
 }
 
-/** The lines on this level, most shared first. */
-export function OverlapSummary({ data, label, onLine }: {
+/** The lines on this level, most shared first. `unchecked` counts the folders shown that were not compared. */
+export function OverlapSummary({ data, unchecked, label, onLine }: {
   data: MapOverlaps | null;
+  unchecked: number;
   label: (id: string) => string;
   onLine: (source: string, target: string) => void;
 }) {
   if (!data) return <p className="gf-help" role="status">Reading shared files…</p>;
   if (data.status !== "ok") return <p className="gf-help">Shared files are not known yet: {data.reason ?? "the lookup index has no overlap check."}</p>;
-  if (!data.lines.length) return <p className="gf-help">No files are shared between these points.</p>;
+  const notCompared = unchecked > 0 && (
+    <p className="gf-help">
+      <i className="map3d-swatch is-outline" style={{ borderColor: UNCHECKED_COLOR }} aria-hidden="true" /> {count(unchecked, "outlined grey point")} {unchecked === 1 ? "was" : "were"} not
+      checked for copies, so no line there does not mean no overlap.
+    </p>
+  );
+  if (!data.lines.length) {
+    return (
+      <>
+        <p className="gf-help">{unchecked ? "No files are shared between the points that were compared." : "No files are shared between these points."}</p>
+        {notCompared}
+      </>
+    );
+  }
   return (
     <>
       <p className="gf-help">
         <i className="map3d-swatch" style={{ background: OVERLAP_COLOR }} aria-hidden="true" /> Amber lines join points that share files.
         Click one to see what they share.
       </p>
+      {notCompared}
       <ul className="map3d-list">
         {data.lines.slice(0, 12).map((l) => (
           <li key={`${l.source}|${l.target}`}>

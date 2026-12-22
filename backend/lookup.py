@@ -349,7 +349,7 @@ def _manage_index(args: argparse.Namespace) -> int:
             if args.semantic:
                 semantic = semantic_findings.make_tier(
                     args.index, os.environ.get("OLLAMA_URL", semantic_findings.DEFAULT_OLLAMA_URL), args.model)
-            return _scan(conn, findings_store.manifest_path(args.index), semantic)
+            return _scan(conn, findings_store.manifest_path(args.index), semantic, _excluded_on_scope(args.index))
         if args.action == "baseline":
             count = findings_store.record_baseline(conn, findings_store.baseline_path(args.index))
             print(f"recorded {count} findings as known in {findings_store.baseline_path(args.index).name}")
@@ -383,7 +383,20 @@ def _refresh(conn, names: Sequence[str]) -> int:
     return 1 if failures else 0
 
 
-def _scan(conn, manifest_file: Path, semantic: findings_store.SemanticTier | None = None) -> int:
+def _excluded_on_scope(index_file: Path) -> list[Path]:
+    """The folders excluded on Scope, from the saved scope beside the index: the map's refresh leaves them out too."""
+    from backend.workspace_scope import WorkspaceScopeError, load_workspace_scope_profile
+
+    try:
+        profile = load_workspace_scope_profile(index_file.with_name(WORKSPACE_SCOPE_FILE.name))
+    except WorkspaceScopeError as error:
+        print(f"{WORKSPACE_SCOPE_FILE.name}: {error}; no folder is left out", file=sys.stderr)
+        return []
+    return [Path(path) for path in (profile or {}).get("excluded_paths", [])]
+
+
+def _scan(conn, manifest_file: Path, semantic: findings_store.SemanticTier | None = None,
+          excluded: Sequence[Path] = ()) -> int:
     try:
         manifest = findings_store.load_manifest(manifest_file)
     except ValueError as error:
@@ -392,7 +405,7 @@ def _scan(conn, manifest_file: Path, semantic: findings_store.SemanticTier | Non
     if conn.execute("SELECT count(*) FROM repos").fetchone()[0] == 0:
         print("the index holds no repositories; add one with: index add ROOT", file=sys.stderr)
         return 1
-    result = findings_store.scan(conn, manifest, semantic)
+    result = findings_store.scan(conn, manifest, semantic, excluded)
     methods = Counter(finding.method for finding in result.findings if finding.kind == "overlap")
     failed = sum(1 for status in result.checks.values() if status == "fail")
     print(f"compared {result.files_read} files ({result.files_skipped} skipped); "

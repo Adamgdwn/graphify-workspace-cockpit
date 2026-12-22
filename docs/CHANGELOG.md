@@ -6,6 +6,33 @@ changed, or fixed in that chunk.
 
 ---
 
+## Map: one honest refresh, slice R1 (2026-12-22)
+
+One rebuild now updates the map, the lookup index and the copy check over the
+same chosen folders, and the map says what it covers.
+
+- After the map is built, the rebuild adds or updates each mapped folder in the
+  lookup index and compares the files again
+  (`backend/services/map_refresh.py`). Projects outside the chosen folders stay
+  in the index. An indexed project keeps its own graph file. If the lookup or
+  the copy check fails, the new map is kept and the problem is reported.
+- Each folder gets 20 minutes instead of 5 (`GRAPH_REBUILD_TIMEOUT`, in
+  seconds). A folder that runs over is stopped and listed as skipped.
+- `GET /graph/rebuild/status` reports the step (map, index, copies), the folder
+  and its number out of the total. Scope, Settings and the old map show it.
+- `GET /map/space` and `GET /map/overlaps` carry a `coverage` block: which
+  chosen folders are mapped, why the others are not, and which were compared
+  for copies and when. The map shows it as one line under the scope name, with
+  the reasons in the side panel.
+- A folder not compared for copies is drawn as a grey outline and its panel
+  says so, so it no longer looks like a folder with no overlap.
+- A folder with nothing Graphify can read is reported as "nothing to map".
+- Changed behaviour of the copy check, including `index scan`: folders excluded
+  on Scope are not compared, and a file inside nested indexed projects belongs
+  to the deepest one, so it is no longer reported as a copy of itself.
+- Fixed: a project that only shares its name with a folder on the map no longer
+  has its overlaps drawn on that folder.
+
 ## Map: repeated code, highlighted connections, outside ring off (2026-12-10)
 
 Asked for by the owner after looking at the overlap lines: the map should tell

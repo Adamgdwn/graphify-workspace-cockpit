@@ -16,6 +16,7 @@ export type ScenePoint = {
   color: string;
   outside?: boolean;
   marked?: boolean; // holds key items: drawn with a ring
+  outline?: boolean; // drawn as an open wire ball: a folder not compared for copies
 };
 
 export type SceneLink = {
@@ -126,7 +127,9 @@ export class MapScene {
     for (const point of points) {
       const mesh = new THREE.Mesh(
         this.sphere,
-        new THREE.MeshLambertMaterial({ color: point.color, emissive: point.color, emissiveIntensity: point.outside ? 0.25 : 0.35, transparent: true }),
+        new THREE.MeshLambertMaterial({
+          color: point.color, emissive: point.color, emissiveIntensity: point.outside ? 0.25 : 0.35, transparent: true, wireframe: !!point.outline,
+        }),
       );
       mesh.position.set(...point.position);
       mesh.scale.setScalar(point.radius);
